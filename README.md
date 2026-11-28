@@ -1,4 +1,56 @@
 # HSM-to-C Framework
 
 The tool of the Cyberiada project that turns a Hierarchical State Machine
-diagram into a C program.
+diagram into a C program. The diagram is stored in the CyberiadaML GraphML
+format; the tool writes the C code of the machine for the C dispatcher
+`hsm-dispatcher-c`, adds the hardware abstraction layer (HAL) of the platform
+and of the project, the entry point and the build files, then builds the
+program and uploads or runs it. The platforms are Arduino Uno and the Linux
+console; the console platform is the test bench of the diagrams.
+
+The code is distributed under the GNU General Public License (version 3). The
+platform HAL sources and templates in `platforms`, copied into the generated
+programs, are distributed under the GNU Lesser General Public License
+(version 3).
+
+## Documentation
+
+The documentation is located in the `docs` directory and contains:
+
+* The architecture - `ARCHITECTURE.md`
+* The interface specification: the commands, the HAL files, the generated
+  code, the platform HAL - `SPECIFICATION.md`
+* The comments of a diagram - `COMMENTS.md`
+
+## Usage
+
+    hsmc-gencode diagram.graphml out/blink           # write the program
+    hsmc-build diagram.graphml                       # generate and build
+    hsmc-build diagram.graphml --upload /dev/ttyACM0 # Arduino Uno: upload
+    hsmc-build --platform LinuxConsole diagram.graphml --run < scenario.in
+    hsmc-check diagram.graphml                       # compile the action code
+
+The platform is `platform/` of `CGML_META` in the diagram or `--platform`.
+The project HAL is `hal/<platform>.json` beside the diagram or in its parent
+directory (`--project` names another place). On the Linux console the program
+reads the events from the standard input: an event name a line, `+N` to
+advance the clock by N ms.
+
+## Tests
+
+    cmake -B build && cd build && ctest
+
+The tests generate every diagram of `test/graphs` for the Linux console,
+build it, feed it its scenario and compare the output with the expected trace;
+they compile the same diagrams for Arduino Uno when `arduino-cli` is
+installed.
+
+## Requirements
+
+* Python 3.8 or later
+* `hsm-dispatcher-py` 0.2 or later (`hsmd.reader`), with the `CyberiadaML`
+  module or `cyberiadaml-py`
+* `hsm-dispatcher-c` - the dispatcher sources, installed or in the sibling
+  directory `../hsm-dispatcher-c`
+* `gcc`, `make` - the Linux console platform and `hsmc-check`
+* `arduino-cli` with the `arduino:avr` core - the Arduino Uno platform

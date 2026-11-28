@@ -1,0 +1,57 @@
+# The Comments of an HSM-to-C Diagram
+
+Document version: 0.1 (2026-11-28)
+
+The states and the transitions carry the action text; the comments carry the
+rest of the C program. The keys are the convention comments of
+`hsm-to-python` (see its `docs/COMMENTS.md`) with C content, in the same two
+forms: a formal comment named by the key, or an informal comment whose first
+line is the key. The key ignores case, underscores, extra spaces and a
+trailing colon; the same key used twice appends its content.
+
+```
+ the diagram                                 the program
+ ─────────────────────────────────           ─────────────────────────────────────
+ CGML_META platform/ ArduinoUno ──────────▶  the platform: templates, HAL, build
+           platformLanguage/ C
+ Init Scripts: util.h util.c  ────────────▶  the files copied, util.h included by sm.c
+ Global Initialization        ────────────▶  sm.c, file scope, after the includes
+ the states, the transitions  ────────────▶  sm.c, the state handlers
+ Loop                         ────────────▶  sm.c, sm_loop(): every pass of the loop
+ Arguments, CGML_COMPONENT    ──▶ ignored, with a warning
+ any other comment            ──▶ not in the program
+```
+
+## Global Initialization
+
+C code at the file scope of `sm.c`: the variables of the diagram, the helper
+functions, the `#include` of the C library. The variables are visible to every
+block of the diagram and to the `Loop` code:
+
+```
+#include <stdio.h>
+
+int time_mode;
+int red, green;
+```
+
+Every block of the diagram is C code in a function of `sm.c`, so a variable
+declared in a block is local to that block.
+
+## Init Scripts
+
+The names of files beside the diagram, separated by spaces or lines. They are
+copied into the program; the `.h` files are included by `sm.c` before the
+`Global Initialization` code, the `.c` and `.cpp` files are built with it.
+
+## Loop
+
+C code run in every pass of the loop of the platform, after the loop actions
+of the HAL. The platforms without a loop do not run it.
+
+## The meta information
+
+`platform/` in `CGML_META` selects the platform (`ArduinoUno`,
+`LinuxConsole`); `--platform` of the commands overrides it, so one diagram is
+built for the device and tested on the console. `platformLanguage/ C` marks the
+diagram for the editor plugin.

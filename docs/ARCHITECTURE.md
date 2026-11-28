@@ -1,0 +1,223 @@
+# The HSM-to-C Framework Architecture
+
+Document version: 0.1 (2026-11-28)
+
+The framework turns a Hierarchical State Machine (HSM) diagram, stored in the
+CyberiadaML-GraphML format (CGML, PNST 1044-2025), into a C program for a
+chosen platform: the C code of the machine, the copies of the dispatcher and
+of the hardware abstraction layer (HAL), the entry point and the build files.
+It builds the program and, for a controller, uploads it. The first platforms
+are Arduino Uno and the Linux console; the console platform is also the test
+bench of the framework.
+
+The generator is a local Python tool. It does not run the machine itself: the
+generated program runs on the C dispatcher `hsm-dispatcher-c`. It reads the
+diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
+(`hsmd.reader`), shared with `hsm-to-python`.
+
+```
+      the project                    hsm-to-c                           the program (out dir)
+ +-------------------+          +-------------------+            +------------------------+
+ | diagram.graphml   | -- read >|  hsmd.reader      |            | sm.h  signal enum,     |
+ | hal/<P>.json      |          |       |  Machine  |            |       the_sm, sm_init()|
+ | hal/... sources   | -- HAL >-|       v           |            | sm.c  state handlers   |
+ +-------------------+          |  hsmc.gencode     | -- write > | hsm.c/h  dispatcher    |
+                                |       ^           |            | HAL sources            |
+ platforms/<P>/                 |       |           |            | entry file, build file |
+ +-------------------+          |  hsmc.manifest    |            +------------------------+
+ | platform.json     | -- HAL >-|  hsmc.platform    |                        |
+ | templates, HAL    |          +-------------------+                        |
+ +-------------------+                    |                                  |
+                                          +--- build: arduino-cli | make ----+
+ hsm-dispatcher-c/hsm.{c,h} -- copy -------------------------------------->  |
+                                                                  upload or run
+```
+
+## Decisions
+
+| No | Topic | Decision |
+|---|---|---|
+| D1 | the HAL in the text of the diagram | plain C calls and bare event names; no `CGML_COMPONENT` |
+| D2 | the HAL description | JSON files of the project and of the platform, the fields of the lapki-compiler `Component` |
+| D3 | the events | the HAL dispatches them itself from the loop context; the generator polls nothing |
+| D4 | the time events | the timer module of the platform HAL |
+| D5 | the signals | the generated `sm.h`: the enum of all signals and the instance `the_sm` |
+| D6 | the names of the time events | `TIME_TICK`, `TIME_TICK_1S`, `TIME_TICK_1M`, `TIME_TICK_1H` (as `hsm-to-python`), the one-shot `TIMER_ELAPSED` |
+| D7 | the language | the machine in C; the HAL headers are a C interface, the bodies may be C++ |
+| D8 | the build | Arduino Uno: an arduino-cli sketch; Linux: a Makefile |
+| D9 | the entry point | generated from a template of the platform; no application layer |
+| D10 | several machines in a document | one machine a program, `--main NAME` |
+
+## The model
+
+`hsmd.reader.load()` returns the machines of the document with the submachine
+states inlined and the structure checked (the pseudostates, the transitions
+from them). The action text is kept verbatim: for this generator it is C. The
+generator adds its own checks of what the C machine does not support (see
+the specification) and reads the meta information the reader does not keep
+(`platform`, `platformLanguage`) from the document itself.
+
+## The HAL
+
+The HAL is the C code the diagram calls and the code that raises the events.
+It comes in two parts described by the same JSON format: the platform HAL,
+shipped with the framework (the timer, the console of the Linux platform), and
+the project HAL (the buttons, the display of a particular device).
+
+```
+ hal/<P>.json                     platforms/<P>/platform.json
+ +-------------------------+      +-----------------------------+
+ | components:             |      | id, language, templates,    |
+ |   buttons: importFiles, |      | build, upload, run commands |
+ |     buildFiles, init,   |      | components:                 |
+ |     loopActions,        |      |   timer: ... TIME_TICK_1S,  |
+ |     signals: KEY_OK ... |      |          TIMER_ELAPSED      |
+ +-------------------------+      +-----------------------------+
+              |                                  |
+              +------------ hsmc.manifest -------+
+                                 |
+             includes, files, init calls, loop calls, signal names
+```
+
+A component lists the headers the machine includes, the files copied into the
+program, the initialization function, the functions called in every pass of
+the loop, the events it raises and, for the documentation and the editors, the
+functions the diagram may call. The platform components come first, then the
+project components, each file in its own order.
+
+## The events
+
+The C dispatcher is synchronous: `CybMsm_dispatch()` runs one event to
+completion and returns. The HAL that detects an event dispatches it at once:
+
+```
+ entry file              HAL module                 dispatcher               sm.c
+ +-------------+         +----------------+         +---------------+        +---------------+
+ | loop pass   | - call >| scan the pins, |         |               |        |               |
+ |             |         | the clock      | - sig > | CybMsm_       | - evt >| state handler |
+ |             |         |                |         | dispatch      |        |               |
+ +-------------+         +----------------+         +---------------+        +---------------+
+                                 ^                                                   |
+                                 +------------------ hal_*() calls ------------------+
+```
+
+The generator emits no event checks; the components only name their events,
+so that the signal enum and the check of the diagram know them. An event is
+dispatched from the loop context only: never from an interrupt and never from
+an action of the machine (the dispatcher refuses a nested dispatch, see the
+dispatcher README). An interrupt sets a flag that the module's loop function
+turns into an event.
+
+The signals are numbered by the generator in `sm.h`: the signals of the
+components first, then the events of the diagram no component raises (the
+generator warns about them). The HAL includes `sm.h` and calls
+`SIGNAL_DISPATCH(&the_sm, KEY_OK_SIG)`. A component signal unused by the
+diagram is still numbered and reaches the top state, which ignores it.
+
+## The generated code
+
+One C function per state, in the style of the dispatcher (M. Samek):
+
+```
+ diagram                                sm.c
+ Setup                                  static CybState state_Setup(void *const me, const CybEvt *const e)
+   entry/ hal_led_light(0, 0);          {   switch (e->sig) {
+   KEY_LEFT [time_mode > 60]/               case CYB_ENTRY_SIG: hal_led_light(0, 0); return CYB_HANDLED();
+     time_mode -= 60;                       case KEY_LEFT_SIG:  if (time_mode > 60) {
+ Setup --KEY_OK/--> Game                                            time_mode -= 60; return CYB_HANDLED(); }
+                                                                break;
+                                            case KEY_OK_SIG:    return Q_TRAN(&state_Game);
+                                            }
+                                            return Q_SUPER(&CybHsm_top);
+                                        }
+```
+
+* a transition runs its behaviour in the handler and returns `Q_TRAN()`, the
+  dispatcher then exits and enters the states: the order `actionFirst`;
+* an event not taken by a state (no transition, false guards) goes to the
+  enclosing state through `Q_SUPER()`: the default propagation `block`;
+* the initial pseudostate of a composite state is the `CYB_INIT_SIG` case of
+  the state; a choice is a handler of its own that answers `CYB_INIT_SIG`
+  with its branches. The dispatcher sends `CYB_INIT_SIG` to every state it
+  enters last, so a choice is resolved after the exits of the first segment
+  (behaviour, exit, choice, behaviour, entry - as `hsmd`);
+* `#line` directives name the element of every block, so the compiler reports
+  a mistake of the action text by the element of the diagram.
+
+## The entry point
+
+The platform owns the entry point. Its template is filled with the calls the
+components declare and becomes the entry file of the program; the template
+decides whether a loop exists:
+
+```
+ ArduinoUno main.ino.in        LinuxConsole main.c.in               a platform without a loop
+ void setup(void)              int main(int argc, char **argv)      int main(void)
+ {                             {                                    {
+     ${hal_init}                   cyb_console_args(argc, argv);        ${hal_init}
+     sm_init();                    ${hal_init}                          sm_init();
+ }                                 sm_init();                           start_scheduler();
+ void loop(void)                   while (!the_sm_finished          }
+ {                                        && cyb_console_running()) {
+     ${hal_loop}                       ${hal_loop}
+     ${loop_code}                      ${loop_code}
+ }                                 }
+                                   return 0;
+                               }
+```
+
+## The platforms
+
+| Platform | Entry | Build | Upload / run | Time |
+|---|---|---|---|---|
+| `ArduinoUno` | `<sketch>.ino` | `arduino-cli compile --fqbn arduino:avr:uno` | `arduino-cli upload --port` | `millis()` |
+| `LinuxConsole` | `main.c` | `make` (gcc) | the program, stdin to the terminal | a virtual clock, or the wall clock with `--realtime` |
+
+The Linux console platform is the test HAL: its console module reads the
+events from the standard input (an event name, `+N` to advance the virtual
+clock by N ms), and its trace header prints the states entered and left. The
+project gives its own stubs of the device HAL for this platform; they print
+their calls. A scenario file fed to the program gives a reproducible trace.
+
+## The dispatcher
+
+The dispatcher sources are copied into every program. The generator finds
+them in `HSMC_DISPATCHER_DIR`, in the installed `share/hsm-dispatcher-c`, or in
+the sibling source tree `../hsm-dispatcher-c`. The generator depends on these
+properties of the dispatcher: the `CYB_INIT_SIG` drill-down after a
+transition, the local transitions between a composite state and its substates
+(PNST 1044, 6.3.2), the refused nested dispatch and the error hook.
+
+## The tools
+
+| Command | Does |
+|---|---|
+| `hsmc-gencode` | writes the program into a directory |
+| `hsmc-build` | generates and builds; `--upload PORT` (Arduino), `--run` (Linux) |
+| `hsmc-check` | generates and compiles the machine with the host compiler, reports by diagram element (text or JSON) |
+
+The CyberiadaPro plugin runs these commands for the diagrams with
+`platformLanguage/ C` in `CGML_META`.
+
+## The code layout
+
+```
+hsmc/             cli.py, gencode.py, manifest.py, platform.py, check.py, plugin.py
+platforms/        ArduinoUno/, LinuxConsole/: platform.json, templates, HAL sources
+editor-plugin/    plugin.json, i18n, icons
+test/             graphs/<name>.graphml + .in (scenario) + .txt (trace); unit tests
+docs/             ARCHITECTURE.md, SPECIFICATION.md, COMMENTS.md
+```
+
+The tool is distributed under the GNU GPL 3; the platform HAL sources and
+templates, copied into the user programs, under the GNU LGPL 3, as the
+dispatcher.
+
+## Testing
+
+`ctest` runs the unit tests of the modules, then every diagram of
+`test/graphs` on the Linux console platform: generated, compiled with
+`-Wall -Werror`, fed its scenario, the output compared with the expected
+trace; the diagrams expected to be refused must be refused. The same diagrams
+are compiled for Arduino Uno when `arduino-cli` is installed, and the plugin
+is tested in CyberiadaPro when it is available.
