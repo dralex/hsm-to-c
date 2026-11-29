@@ -1,0 +1,57 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hsm-to-c"
+version = "0.1.0"
+description = "C programs of the CyberiadaML state machine diagrams on the C HSM dispatcher"
+readme = "README.md"
+requires-python = ">=3.8"
+authors = [{name = "Alexey Fedoseev", email = "aleksey@fedoseev.net"}]
+dependencies = ["hsm-dispatcher-py>0.2.1"]
+classifiers = [
+    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: C",
+]
+
+# the CyberiadaML module of libcyberiadamlpp-py and the C dispatcher sources
+# (hsm-dispatcher-c) are required as well; both come from their own source
+# trees or Debian packages, not from a package index
+
+[project.scripts]
+hsmc-gencode = "hsmc.cli:gencode"
+hsmc-build = "hsmc.cli:build"
+hsmc-check = "hsmc.cli:check"
+
+[tool.setuptools]
+packages = ["hsmc"]
+
+# the platforms and the editor plugin under the install prefix;
+# python3 -m hsmc plugin copies the plugin into the plugin folder of the editor
+[tool.setuptools.data-files]
+"share/hsm-to-c/platforms" = ["platforms/LICENSE"]
+"share/hsm-to-c/platforms/ArduinoUno" = [
+    "platforms/ArduinoUno/cyb_timer.c",
+    "platforms/ArduinoUno/cyb_timer.h",
+    "platforms/ArduinoUno/cyb_trace.h",
+    "platforms/ArduinoUno/main.ino.in",
+    "platforms/ArduinoUno/platform.json",
+    "platforms/ArduinoUno/sketch.yaml.in",
+]
+"share/hsm-to-c/platforms/LinuxConsole" = [
+    "platforms/LinuxConsole/Makefile.in",
+    "platforms/LinuxConsole/cyb_console.c",
+    "platforms/LinuxConsole/cyb_console.h",
+    "platforms/LinuxConsole/cyb_timer.c",
+    "platforms/LinuxConsole/cyb_timer.h",
+    "platforms/LinuxConsole/cyb_trace.h",
+    "platforms/LinuxConsole/main.c.in",
+    "platforms/LinuxConsole/platform.json",
+]
+"share/cyberiada-pro/plugins/hsm-to-c" = ["editor-plugin/plugin.json"]
+"share/cyberiada-pro/plugins/hsm-to-c/i18n" = ["editor-plugin/i18n/ru.json"]
+"share/cyberiada-pro/plugins/hsm-to-c/icons" = [
+    "editor-plugin/icons/build.svg", "editor-plugin/icons/check.svg",
+    "editor-plugin/icons/generate.svg", "editor-plugin/icons/upload.svg"]

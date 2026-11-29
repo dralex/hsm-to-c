@@ -22,6 +22,7 @@
 
 import json
 import os
+import site
 import string
 import subprocess
 import sys
@@ -35,7 +36,8 @@ HAL_DIR = 'hal'
 ARDUINO_CLI = 'arduino-cli'
 # the source tree of this tool, when it runs from one
 SOURCE_TREE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SHARE_PREFIXES = (sys.prefix, '/usr/local', '/usr')
+# the prefixes of the installed data: this Python, the user base, the system
+SHARE_PREFIXES = (sys.prefix, site.getuserbase(), '/usr/local', '/usr')
 
 
 def _share(name):
