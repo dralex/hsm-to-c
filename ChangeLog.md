@@ -12,6 +12,12 @@ Added:
 - the platforms Arduino Uno (an arduino-cli sketch, the `millis()` timer) and
   the Linux console (the events from the standard input, a virtual clock, the
   trace);
-- the commands `hsmc-gencode`, `hsmc-build` (`--upload`, `--run`) and
-  `hsmc-check` (the findings by element, the diagnostics file of the editor);
-- the CyberiadaPro plugin: generate, check, build, upload.
+- the commands `hsmc-gencode`, `hsmc-build` (`--upload` with the port
+  detected by `arduino-cli board list`, `--run --input`, `--diagnostics`: the
+  compiler errors by element) and `hsmc-check` (the findings by element, the
+  diagnostics file of the editor);
+- `python3 -m hsmc session`: the session of CyberiadaPro on the Linux console,
+  the active states and the fired transitions marked (the trace hooks carry the
+  element identifiers, the console's `--session` mode);
+- the CyberiadaPro plugin: check, generate, build, upload, a scenario run and a
+  step by step run on the console for any C diagram.
