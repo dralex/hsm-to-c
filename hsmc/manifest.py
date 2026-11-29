@@ -34,11 +34,12 @@ FUNCTION_FIELD = 'initializationFunction'
 IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'name',
                   'description', 'initializationParameters')
 PLATFORM_FIELDS = ('id', 'language', 'description', 'files', 'templates', 'build', 'upload',
-                   'run', 'toolchains', 'arduino', 'inputEvents', 'components')
+                   'run', 'toolchains', 'arduino', 'drive', 'inputEvents', 'components')
 TOOLCHAIN_FIELDS = ('id', 'requires', 'env', 'probe', 'install', 'templates', 'build', 'upload',
                     'run')
 PROBE_FIELDS = ('argv', 'output', 'anyFile')
 ARDUINO_FIELDS = ('board', 'fqbn', 'usb')
+DRIVE_FIELDS = ('label', 'marker', 'file', 'usb')
 PROJECT_FIELDS = ('platform', 'components')
 COMMAND_FIELDS = ('build', 'upload', 'run')
 PLATFORM_FILE = 'platform.json'
@@ -166,16 +167,36 @@ class Toolchain:
         return toolchain
 
 
+def _usb(data, where):
+    usb = [v.lower() for v in _strings(data.get('usb', []), where + ', usb')]
+    for ident in usb:
+        if not USB_ID.match(ident):
+            raise ManifestError("{}: '{}' is not a USB vid:pid".format(where, ident))
+    return usb
+
+
 def _arduino(data, where):
     if data is None:
         return None
     if not isinstance(data, dict) or not isinstance(data.get('fqbn'), str):
         raise ManifestError("{}: an object with fqbn expected".format(where))
-    usb = [v.lower() for v in _strings(data.get('usb', []), where + ', usb')]
-    for ident in usb:
-        if not USB_ID.match(ident):
-            raise ManifestError("{}: '{}' is not a USB vid:pid".format(where, ident))
-    return {'board': data.get('board', data['fqbn']), 'fqbn': data['fqbn'], 'usb': usb}
+    return {'board': data.get('board', data['fqbn']), 'fqbn': data['fqbn'],
+            'usb': _usb(data, where)}
+
+
+def _drive(data, where, warnings):
+    """A board uploaded by a copy to its USB drive."""
+    if data is None:
+        return None
+    if not isinstance(data, dict) or not all(isinstance(data.get(k), str)
+                                             for k in ('label', 'file')):
+        raise ManifestError("{}: an object with label and file expected".format(where))
+    _unknown(data, DRIVE_FIELDS, where, warnings)
+    marker = data.get('marker', '')
+    if not isinstance(marker, str):
+        raise ManifestError("{}, marker: a file name expected".format(where))
+    return {'label': data['label'], 'marker': marker, 'file': data['file'],
+            'usb': _usb(data, where)}
 
 
 def _components(data, base, where, warnings):
@@ -218,6 +239,7 @@ class Platform:
         else:
             raise ManifestError("{}, toolchains: a list of toolchains expected".format(path))
         self.arduino = _arduino(data.get('arduino'), path + ', arduino')
+        self.drive = _drive(data.get('drive'), path + ', drive', warnings)
         for source in self.files + [source for source, _ in self.templates] + \
                 [source for t in self.toolchains for source, _ in t.templates]:
             if not os.path.isfile(source):

@@ -42,6 +42,22 @@ packages = ["hsmc"]
     "platforms/ArduinoUno/platform.json",
     "platforms/ArduinoUno/sketch.yaml.in",
 ]
+"share/hsm-to-c/platforms/MicrobitV1" = [
+    "platforms/MicrobitV1/Makefile.in",
+    "platforms/MicrobitV1/cyb_board.c",
+    "platforms/MicrobitV1/cyb_board.h",
+    "platforms/MicrobitV1/cyb_nrf51.h",
+    "platforms/MicrobitV1/cyb_serial.c",
+    "platforms/MicrobitV1/cyb_serial.h",
+    "platforms/MicrobitV1/cyb_startup.c",
+    "platforms/MicrobitV1/cyb_syscalls.c",
+    "platforms/MicrobitV1/cyb_timer.c",
+    "platforms/MicrobitV1/cyb_timer.h",
+    "platforms/MicrobitV1/cyb_trace.h",
+    "platforms/MicrobitV1/main.c.in",
+    "platforms/MicrobitV1/nrf51.ld",
+    "platforms/MicrobitV1/platform.json",
+]
 "share/hsm-to-c/platforms/LinuxConsole" = [
     "platforms/LinuxConsole/Makefile.in",
     "platforms/LinuxConsole/cyb_console.c",

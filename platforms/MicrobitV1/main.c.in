@@ -1,0 +1,39 @@
+/* -----------------------------------------------------------------------------
+ * HSM-to-C platform HAL
+ *
+ * BBC micro:bit v1: the template of the program
+ *
+ * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program. If not, see https://www.gnu.org/licenses/
+ *
+ * ----------------------------------------------------------------------------- */
+
+/* The program ${sketch} on the BBC micro:bit v1 */
+
+#include "cyb_board.h"
+#include "sm.h"
+${hal_includes}
+
+int main(void)
+{
+    ${hal_init}
+    sm_init();
+    while (cyb_board_running()) {
+        ${hal_loop}
+        ${loop_code}
+        cyb_board_wait();
+    }
+    cyb_board_exit(0);
+}

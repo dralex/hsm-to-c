@@ -1,0 +1,102 @@
+# -----------------------------------------------------------------------------
+# HSM-to-C platform HAL
+#
+# BBC micro:bit v1: the template of the Makefile
+#
+# Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
+#
+# This program is free software; you can redistribute it and/or
+# modify it under the terms of the GNU Lesser General Public
+# License as published by the Free Software Foundation; either
+# version 3 of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+# Lesser General Public License for more details.
+#
+# You should have received a copy of the GNU Lesser General Public License
+# along with this program. If not, see https://www.gnu.org/licenses/
+#
+# -----------------------------------------------------------------------------
+
+# The build of the program ${sketch} for the BBC micro:bit v1: gcc-arm-none-eabi
+# and libnewlib-arm-none-eabi; make upload DRIVE=/media/$$USER/MICROBIT
+
+PROGRAM = ${sketch}
+C_SOURCES = ${c_sources}
+CPP_SOURCES = ${cpp_sources}
+
+CROSS ?= arm-none-eabi-
+QEMU ?= qemu-system-arm
+BUILD ?= build
+FLASH_SIZE = 262144
+RAM_SIZE = 16384
+
+CC = $$(CROSS)gcc
+CXX = $$(CROSS)g++
+OBJCOPY = $$(CROSS)objcopy
+SIZE = $$(CROSS)size
+
+ARCH = -mcpu=cortex-m0 -mthumb
+CPPFLAGS = $$(ARCH) $$(MODE) -ffunction-sections -fdata-sections -MMD -MP
+CFLAGS ?= -std=c11 -Wall -Wextra -Os -g
+CXXFLAGS ?= -std=c++11 -Wall -Wextra -Os -g -fno-exceptions -fno-rtti
+LDFLAGS = $$(ARCH) -T nrf51.ld -nostartfiles --specs=nano.specs -Wl,--gc-sections \
+          -Wl,-Map,$$(BUILD)/$$(PROGRAM).map
+ifeq ($$(TRACE),1)
+MODE += -DCYB_TRACE_SERIAL
+endif
+EMULATOR_MODE = -DCYB_EMULATOR -DCYB_TRACE_SERIAL -DCYB_VIRTUAL_CLOCK
+
+OBJECTS = $$(addprefix $$(BUILD)/,$$(C_SOURCES:.c=.o) $$(CPP_SOURCES:.cpp=.o))
+ifeq ($$(strip $$(CPP_SOURCES)),)
+LINK = $$(CC)
+else
+LINK = $$(CXX)
+endif
+ELF = $$(BUILD)/$$(PROGRAM).elf
+HEX = $$(BUILD)/$$(PROGRAM).hex
+QEMU_FLAGS = -M microbit -nographic -monitor none -serial stdio \
+             -semihosting-config enable=on,target=native
+
+.PHONY: all emulator run upload clean FORCE
+
+all: $$(HEX)
+
+$$(HEX): $$(ELF)
+	$$(OBJCOPY) -O ihex $$< $$@
+	@$$(SIZE) $$< | awk -v flash=$$(FLASH_SIZE) -v ram=$$(RAM_SIZE) 'NR == 2 { \
+	    f = $$$$1 + $$$$2; r = $$$$2 + $$$$3; \
+	    printf "The program uses %d bytes (%d%%) of the flash, %d bytes (%d%%) of the RAM.\n", \
+	           f, f * 100 / flash, r, r * 100 / ram }'
+
+$$(ELF): $$(OBJECTS) nrf51.ld
+	$$(LINK) $$(LDFLAGS) -o $$@ $$(OBJECTS)
+
+# the objects follow the mode: TRACE=1, the emulator build
+$$(BUILD)/mode: FORCE
+	@mkdir -p $$(@D)
+	@echo '$$(MODE) $$(CFLAGS) $$(CXXFLAGS)' | cmp -s - $$@ || echo '$$(MODE) $$(CFLAGS) $$(CXXFLAGS)' > $$@
+
+$$(BUILD)/%.o: %.c $$(BUILD)/mode
+	$$(CC) $$(CPPFLAGS) $$(CFLAGS) -c -o $$@ $$<
+
+$$(BUILD)/%.o: %.cpp $$(BUILD)/mode
+	$$(CXX) $$(CPPFLAGS) $$(CXXFLAGS) -c -o $$@ $$<
+
+emulator:
+	@$$(MAKE) --no-print-directory BUILD=build-emu MODE='$$(EMULATOR_MODE)' TRACE=
+
+run: emulator
+	@$$(QEMU) $$(QEMU_FLAGS) -device loader,file=build-emu/$$(PROGRAM).hex
+
+upload: $$(HEX)
+	@test -n "$$(DRIVE)" || { echo "make upload DRIVE=<the directory of the MICROBIT drive>"; exit 2; }
+	cp $$(HEX) "$$(DRIVE)/"
+	sync
+
+clean:
+	rm -rf build build-emu
+
+-include $$(OBJECTS:.o=.d)

@@ -1,0 +1,56 @@
+{
+  "id": "MicrobitV1",
+  "language": "C",
+  "description": "BBC micro:bit v1.3, v1.5 (nRF51822): bare metal, built by the Ubuntu ARM compiler, uploaded by a copy to its drive",
+  "files": ["cyb_trace.h", "cyb_board.h", "cyb_board.c", "cyb_startup.c", "cyb_syscalls.c",
+            "cyb_nrf51.h", "nrf51.ld"],
+  "templates": {"main.c.in": "main.c", "Makefile.in": "Makefile"},
+  "drive": {"label": "MICROBIT", "marker": "DETAILS.TXT", "file": "${sketch}.hex",
+            "usb": ["0d28:0204"]},
+  "toolchains": [
+    {"id": "make",
+     "requires": ["make", "arm-none-eabi-gcc"],
+     "env": {"NEWLIB_DIR": "/usr/lib/arm-none-eabi/newlib"},
+     "probe": {"anyFile": ["${NEWLIB_DIR}/nano.specs"]},
+     "install": "sudo apt install make gcc-arm-none-eabi libnewlib-arm-none-eabi",
+     "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
+     "upload": ["make", "-s", "--no-print-directory", "-C", "${dir}", "upload", "DRIVE=${port}"],
+     "run": ["make", "-s", "--no-print-directory", "-C", "${dir}", "run"]}
+  ],
+  "components": {
+    "timer": {
+      "importFiles": ["cyb_timer.h"],
+      "buildFiles": ["cyb_timer.h", "cyb_timer.c"],
+      "initializationFunction": "cyb_timer_init",
+      "loopActions": ["cyb_timer_update"],
+      "signals": {
+        "TIME_TICK": {"description": "every CYB_TICK_MS (100) ms"},
+        "TIME_TICK_1S": {"description": "every second"},
+        "TIME_TICK_1M": {"description": "every minute"},
+        "TIME_TICK_1H": {"description": "every hour"},
+        "TIMER_ELAPSED": {"description": "the timer started by hal_timer_start() ran out"}
+      },
+      "methods": {
+        "hal_timer_start": {"parameters": [{"name": "ms", "type": "unsigned long"}],
+                            "description": "start the one-shot timer, restart a running one"},
+        "hal_timer_stop": {"description": "stop the timer, no TIMER_ELAPSED"},
+        "hal_timer_left": {"returns": "unsigned long", "description": "the ms left, 0 when stopped"},
+        "hal_time": {"returns": "unsigned long", "description": "the ms since the start"}
+      }
+    },
+    "serial": {
+      "importFiles": ["cyb_serial.h"],
+      "buildFiles": ["cyb_serial.h", "cyb_serial.c"],
+      "initializationFunction": "cyb_serial_init",
+      "loopActions": ["cyb_serial_update"],
+      "methods": {
+        "hal_print": {"parameters": [{"name": "s", "type": "const char *"}],
+                      "description": "print the text on the USB serial port"},
+        "hal_print_int": {"parameters": [{"name": "v", "type": "long"}],
+                          "description": "print the number"},
+        "hal_println": {"parameters": [{"name": "s", "type": "const char *"}],
+                        "description": "print the text and a line end"}
+      }
+    }
+  }
+}

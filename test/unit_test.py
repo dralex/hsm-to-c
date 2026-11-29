@@ -32,7 +32,7 @@ from hsmc import gencode  # pylint: disable=wrong-import-order
 from hsmc import platform as places  # pylint: disable=wrong-import-order
 from hsmc.findings import generator_findings  # pylint: disable=wrong-import-order
 from hsmc.gencode import Generator, GeneratorError, fill  # pylint: disable=wrong-import-order
-from hsmc.manifest import ManifestError, load_project  # pylint: disable=wrong-import-order
+from hsmc.manifest import ManifestError, Platform, load_project  # pylint: disable=wrong-import-order
 
 GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
 BASIC = os.path.join(GRAPHS, 'basic.graphml')
@@ -111,6 +111,25 @@ def test_platform(work):
     other = os.path.join(work, 'other.graphml')
     write(other, text.replace('platformLanguage/ C', 'platformLanguage/ Python'))
     return raises(lambda: Generator(other), GeneratorError, 'platform language is Python')
+
+
+def test_drive(work):
+    """The drive of the micro:bit, the wrong drive sections."""
+    drive = places.load_platform('MicrobitV1', []).drive
+    if drive != {'label': 'MICROBIT', 'marker': 'DETAILS.TXT', 'file': '${sketch}.hex',
+                 'usb': ['0d28:0204']}:
+        return 'the drive: {}'.format(drive)
+    for section, words in [('{"file": "x.hex"}', 'label and file'),
+                           ('{"label": "B", "file": "x.hex", "usb": ["0D28"]}',
+                            'not a USB vid:pid'),
+                           ('{"label": "B", "file": "x.hex", "marker": 1}', 'marker')]:
+        directory = os.path.join(work, 'drive')
+        write(os.path.join(directory, 'platform.json'),
+              '{{"id": "drive", "drive": {}}}'.format(section))
+        problem = raises(lambda d=directory: Platform(d, []), ManifestError, words)
+        if problem:
+            return '{}: {}'.format(section, problem)
+    return None
 
 
 def test_notices(work):
@@ -218,6 +237,7 @@ def main():
         for name, case in [('fill', test_fill), ('project', lambda: test_project(work)),
                            ('duplicate signal', lambda: test_duplicate_signal(work)),
                            ('platform', lambda: test_platform(work)),
+                           ('drive', lambda: test_drive(work)),
                            ('notices', lambda: test_notices(work)),
                            ('never taken', lambda: test_never_taken(work)), ('names', test_names),
                            ('libraries', lambda: test_libraries(work))]:

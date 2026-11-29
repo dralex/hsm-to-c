@@ -75,20 +75,22 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/docs/ARCHITECTURE.md
 
 # the tests need hsmd and the CyberiadaML module in this Python, cc and make;
 # the Arduino test is skipped without an Uno toolchain (arduino-cli, the
-# Ubuntu packages), the editor part of the plugin test without CyberiadaPro
+# Ubuntu packages), the micro:bit test without gcc-arm-none-eabi (its emulator
+# runs without qemu-system-arm), the editor part of the plugin test without
+# CyberiadaPro
 find_package(Python3 3.8 COMPONENTS Interpreter)
 if(Python3_FOUND)
   enable_testing()
   foreach(suite "unit;unit_test.py" "diagrams;graphs_test.py" "build;build_test.py"
           "session;session_test.py" "arduino;arduino_test.py" "export;export_test.py"
-          "plugin;plugin_test.py")
+          "plugin;plugin_test.py" "microbit;microbit_test.py")
     list(GET suite 0 name)
     list(GET suite 1 script)
     add_test(NAME ${name}
              COMMAND ${Python3_EXECUTABLE} -B ${script}
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test)
   endforeach()
-  set_tests_properties(arduino PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(arduino microbit PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # optional per-release suffix (e.g. ubuntu2404) for the package version

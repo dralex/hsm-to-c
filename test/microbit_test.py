@@ -1,0 +1,125 @@
+#!/usr/bin/env python3
+# -----------------------------------------------------------------------------
+#  HSM-to-C conversion tool
+#
+#  The micro:bit test: the diagrams built for the board and run on the emulator
+#
+#  Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
+#
+#  This program is free software: you can redistribute it and/or modify
+#  it under the terms of the GNU General Public License as published by
+#  the Free Software Foundation, either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  This program is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  GNU General Public License for more details.
+#
+#  You should have received a copy of the GNU General Public License
+#  along with this program. If not, see https://www.gnu.org/licenses/
+#
+#  -----------------------------------------------------------------------------
+
+"""Every diagram of test/graphs the generator accepts is built for the BBC
+micro:bit v1 with the warnings as errors; with qemu-system-arm its emulator
+build is fed <name>.in and EOT, and the output must be the console trace
+<name>.txt. Without the ARM compiler the test is skipped (77). Arguments: the
+names to test."""
+
+import glob
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+import testenv
+from hsmc import platform as places  # pylint: disable=wrong-import-order
+from hsmc.gencode import Generator, GeneratorError  # pylint: disable=wrong-import-order
+
+GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
+PLATFORM = 'MicrobitV1'
+CFLAGS = 'CFLAGS=-std=c11 -Wall -Wextra -Werror -Os -g'
+END_OF_INPUT = '\x04'
+SKIPPED = 77
+TIMEOUT = 300
+RUN_TIMEOUT = 60
+SIZE = re.compile(r'^The program uses (\d+) bytes', re.MULTILINE)
+REFUSED = 'REFUSED '
+
+
+def read(path, default=''):
+    if not os.path.isfile(path):
+        return default
+    with open(path, encoding='utf-8') as source:
+        return source.read()
+
+
+def make(outdir, *targets, stdin=None):
+    return subprocess.run(['make', '-s', '--no-print-directory', '-C', outdir, CFLAGS] +
+                          list(targets), input=stdin, capture_output=True, text=True,
+                          timeout=RUN_TIMEOUT if stdin is not None else TIMEOUT, check=False)
+
+
+def test(diagram, workdir, emulator):
+    """(a problem, a note); None, None for a diagram the generator refuses."""
+    name = os.path.splitext(os.path.basename(diagram))[0]
+    base = os.path.join(GRAPHS, name)
+    outdir = os.path.join(workdir, name)
+    try:
+        Generator(diagram, platform=PLATFORM).write(outdir)
+    except GeneratorError:
+        return None, None            # the refused ones are the diagrams test's business
+    result = make(outdir)
+    if result.returncode != 0:
+        return 'the build failed:\n' + result.stdout + result.stderr, None
+    size = SIZE.search(result.stdout)
+    note = '{} bytes'.format(size.group(1)) if size else 'built'
+    expected = read(base + '.txt')
+    if not emulator or expected.startswith(REFUSED):
+        return None, note
+    result = make(outdir, 'emulator')
+    if result.returncode != 0:
+        return 'the emulator build failed:\n' + result.stdout + result.stderr, None
+    try:
+        run = make(outdir, 'run', stdin=read(base + '.in') + END_OF_INPUT)
+    except subprocess.TimeoutExpired:
+        return 'no end on the emulator in {} s'.format(RUN_TIMEOUT), None
+    if run.returncode != 0 or run.stdout != expected:
+        return 'the emulator: exit {}, the output:\n{}{}'.format(run.returncode, run.stdout,
+                                                                run.stderr), None
+    return None, note + ', the emulator trace'
+
+
+def main(names):
+    platform = places.load_platform(PLATFORM, [])
+    toolchain = platform.toolchains[0]
+    reason = places.probe(toolchain)
+    if reason:
+        print('skipped: {} (install: {})'.format(reason, toolchain.install))
+        return SKIPPED
+    emulator = shutil.which(os.environ.get('QEMU', 'qemu-system-arm')) is not None
+    if not emulator:
+        print('no qemu-system-arm: the emulator runs are skipped')
+    diagrams = sorted(glob.glob(os.path.join(GRAPHS, '*.graphml')))
+    if names:
+        diagrams = [d for d in diagrams if os.path.splitext(os.path.basename(d))[0] in names]
+    workdir = tempfile.mkdtemp(prefix='hsmc-microbit-')
+    failed = 0
+    try:
+        for diagram in diagrams:
+            problem, note = test(diagram, workdir, emulator)
+            if problem:
+                print('FAIL {}: {}'.format(os.path.basename(diagram), problem))
+                failed += 1
+            elif note:
+                print('ok   {} ({})'.format(os.path.basename(diagram), note))
+    finally:
+        shutil.rmtree(workdir)
+    return 1 if failed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
