@@ -1,16 +1,17 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.2 (2026-11-29)
+Document version: 0.3 (2026-11-29)
 
 The framework turns a Hierarchical State Machine (HSM) diagram, stored in the
 CyberiadaML-GraphML format (CGML, PNST 1044-2025), into a C program for a
 chosen platform: the C code of the machine, the copies of the dispatcher and
 of the hardware abstraction layer (HAL), the entry point and the build files.
 It builds the program and, for a controller, uploads it, or exports it as an
-Arduino IDE sketch. The first platforms are Arduino Uno and the Linux console;
-the console platform is also the test bench of the framework. Arduino Uno is
-built and uploaded on every Ubuntu from 20.04: by `arduino-cli` or by `make`
-with the Ubuntu packages.
+Arduino IDE sketch. The platforms are Arduino Uno, the BBC micro:bit v1 (v1.3,
+v1.5) and the Linux console; the console platform is also the test bench of
+the framework. Arduino Uno is built and uploaded on every Ubuntu from 20.04: by
+`arduino-cli` or by `make` with the Ubuntu packages. The micro:bit is built
+bare metal by the Ubuntu ARM compiler and uploaded by a copy to its USB drive.
 
 The generator is a local Python tool. It does not run the machine itself: the
 generated program runs on the C dispatcher `hsm-dispatcher-c`. It reads the
@@ -52,6 +53,12 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D11 | the Arduino toolchain | chosen at the build: `arduino-cli` with the `arduino:avr` core when installed, else `make` with `gcc-avr`, `avr-libc`, `avrdude` and the packaged core |
 | D12 | the upload port | `arduino-cli board list`, else the USB serial ports of sysfs |
 | D13 | the Arduino IDE export | a sketch folder, the installed libraries copied into its `src/` |
+| D14 | the micro:bit build | bare metal: `gcc-arm-none-eabi` and newlib of Ubuntu, the startup, the linker script and the registers of the platform; no SDK, no Arduino core |
+| D15 | the micro:bit time base | TIMER0, 1 ms from the 16 MHz crystal: the RTC runs from an RC oscillator (2 %) and the emulator has no RTC |
+| D16 | the micro:bit upload | the `.hex` copied to the USB drive `MICROBIT` of the interface chip |
+| D17 | the micro:bit display | pictures as C strings (`#` on, `.` off) and characters as images (`"♥"`): one font for the symbols, the scrolling and the animations |
+| D18 | the micro:bit modules | idle unless the diagram uses their events (`sm_signal_used`) or calls them |
+| D19 | the micro:bit test bench | the emulator build runs the console scenarios through the UART in `qemu-system-arm -M microbit` |
 
 ## The model
 
@@ -177,6 +184,7 @@ decides whether a loop exists:
 | Platform | Entry | Build | Upload / run | Time |
 |---|---|---|---|---|
 | `ArduinoUno` | `<sketch>.ino` | `arduino-cli compile --fqbn arduino:avr:uno` or `make` (avr-gcc) | `arduino-cli upload` or `avrdude` | `millis()` |
+| `MicrobitV1` | `main.c` | `make` (arm-none-eabi-gcc) | the `.hex` copied to the drive `MICROBIT`; the emulator build in QEMU | TIMER0, 1 ms |
 | `LinuxConsole` | `main.c` | `make` (gcc) | the program, stdin to the terminal | a virtual clock, or the wall clock with `--realtime` |
 
 The Linux console platform is the test HAL: its console module reads the
@@ -248,6 +256,77 @@ copy, so the sketch builds without the library and, with it installed, the
 library is not compiled twice. The bundled libraries are not copied: every IDE
 has them.
 
+## The micro:bit
+
+The micro:bit v1 is an nRF51822 (Cortex-M0, 16 MHz, 256 KB flash, 16 KB RAM)
+with a 5x5 LED matrix, two buttons, a motion sensor (v1.3: MMA8653 and
+MAG3110, v1.5: LSM303AGR), a radio and the interface chip, which gives the USB
+drive and the serial port. The program owns the whole chip: no SDK, no
+softdevice; the platform brings the startup, the linker script, the system
+calls of newlib and the registers it uses.
+
+```
+  main.c                         HAL modules (loop actions)            interrupts (flags, pins)
+ +---------------------+        +-----------------------------+       +------------------------+
+ | board, HAL init     |        | timer   ms -> TIME_TICK...  | <---- | TIMER0  1 ms tick      |
+ | sm_init()           |        | serial  lines -> events     | <---- | UART0   RX ring        |
+ | for (;;) {          | -call> | buttons A, B, AB, long      |       |                        |
+ |   loop actions      |        | display scroll, animate     | ----> | TIMER2  rows 1-3       |
+ |   sm_loop()         |        | pins    touch P0-P2, tone   | ----> | TIMER1  PWM, tone      |
+ |   wait (WFI)        |        | motion  TWI0, gestures      |       |                        |
+ | }                   |        | radio   frames -> event     | <---- | RADIO   frame received |
+ +---------------------+        +-----------------------------+       +------------------------+
+                                       |  SIGNAL_DISPATCH                 ^
+                                       v                                  | hal_*() calls
+                                 dispatcher, sm.c  -----------------------+
+```
+
+The interrupts only count, buffer and drive pins; the events come from the loop
+(D3). The tick wakes the loop every millisecond. A module whose events the
+diagram does not use and which it never calls stays idle: the motion sensor is
+not polled, the radio is off, the touch pins are free.
+
+The display keeps one image of 25 bits. Every way to show something ends in it:
+
+```
+ hal_display_show(".#.#." "#####" ...)  -- picture --+
+ hal_display_symbol("♥")                -- font -----+--> image (25 bits) --> TIMER2: 3 rows x 9 columns,
+ hal_display_image(v), _pixel(x, y, on) -------------+         ^              the 5x5 map, the brightness
+ hal_display_scroll("I ♥ U", ms)  -- loop: a column a step ----+
+ hal_display_animate("↑→↓←", ms)  -- loop: a glyph a frame ----+--> DISPLAY_DONE at the end
+```
+
+The font holds ASCII, Cyrillic, mathematical signs, arrows and symbols. Its
+glyphs are drawn in `glyphs.txt` of the platform; `hsmc.microbit` turns the
+file into `cyb_font.c` and checks the string literals of the diagram against
+it.
+
+The program is uploaded by copying its `.hex` to the drive; the interface chip
+flashes it and mounts the drive again, with `FAIL.TXT` on an error:
+
+```
+ hsmc-build --upload       hsmc.drive                                 the board
+ +---------------+         +--------------------------------+          +-------------------+
+ | build .hex    | ------> | the mounts holding DETAILS.TXT | -- cp -> | MICROBIT drive    |
+ |               |         | else udisksctl mount           |          | interface chip    |
+ |               | <------ | waits for the drive, FAIL.TXT  | <------- | flashes, remounts |
+ +---------------+         +--------------------------------+          +-------------------+
+```
+
+The emulator build replaces the clock by the virtual clock and the serial port
+by the protocol of the Linux console, so every diagram scenario of the tests
+runs on a Cortex-M0 model of the board and must print the trace of the console:
+
+```
+ scenario .in --stdin--> qemu-system-arm -M microbit --UART--> serial module: NAME, +N, EOT
+ trace .txt  <--stdout--          (the emulator build)  <-UART-- ENTER, EXIT, EVENT, prints
+                                                                 EOT: semihosting exit 0
+```
+
+QEMU has no RTC, I2C, ADC or radio: the emulator checks the generated code, the
+dispatcher, the startup, the timer and the serial port; every wait on a
+peripheral has a time limit, so the absent devices read as missing.
+
 ## The dispatcher
 
 The dispatcher sources are copied into every program. The generator finds
@@ -263,7 +342,7 @@ without a true branch).
 | Command | Does |
 |---|---|
 | `hsmc-gencode` | writes the program into a directory |
-| `hsmc-build` | generates and builds, the compiler errors by element; `--toolchain`, `--upload [--port PORT]` (Arduino, the port detected), `--run` (Linux) |
+| `hsmc-build` | generates and builds, the compiler errors by element; `--toolchain`, `--upload [--port PORT]` (Arduino: the port detected; micro:bit: the drive found), `--run` (Linux; micro:bit: the emulator) |
 | `hsmc-export` | writes the Arduino IDE sketch with the libraries copied |
 | `hsmc-check` | generates and compiles the machine with the host compiler, reports by diagram element (text or JSON) |
 
@@ -296,9 +375,9 @@ marks need no name lookup; the human trace of the console stays as it was.
 ## The code layout
 
 ```
-hsmc/             cli.py, gencode.py, manifest.py, platform.py, arduino.py, check.py,
-                  findings.py, plugin.py, session.py
-platforms/        ArduinoUno/, LinuxConsole/: platform.json, templates, HAL sources
+hsmc/             cli.py, gencode.py, manifest.py, platform.py, arduino.py, drive.py,
+                  microbit.py, check.py, findings.py, plugin.py, session.py
+platforms/        ArduinoUno/, MicrobitV1/, LinuxConsole/: platform.json, templates, HAL sources
 editor-plugin/    plugin.json, i18n, icons
 test/             graphs/<name>.graphml + .in (scenario) + .txt (trace); unit tests
 docs/             ARCHITECTURE.md, SPECIFICATION.md, COMMENTS.md
@@ -316,4 +395,7 @@ dispatcher.
 trace; the diagrams expected to be refused must be refused. The same diagrams
 are compiled for Arduino Uno by each toolchain installed, the hsm-box sketch
 is exported and compiled without its library installed, and the plugin is
-tested in CyberiadaPro when it is available.
+tested in CyberiadaPro when it is available. With the ARM compiler the
+diagrams are built for the micro:bit, and with QEMU their scenarios run on the
+emulator build against the console traces; the host compiler tests the parts
+the emulator lacks (the font, the buttons, the gestures, the radio frames).

@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.2 (2026-11-29)
+Document version: 0.3 (2026-11-29)
 
 The interfaces of the framework: the commands, the HAL description files, the
 templates, the generated files, the platform HAL and the diagrams it accepts.
@@ -42,10 +42,12 @@ command of the toolchain; its output is passed through.
   label of the diagram, by element (as `hsmc-check`);
 * `--upload` - runs the upload command of the toolchain on `--port PORT`;
   without it the port is detected (see The Upload Port); a port the user cannot
-  write is an error naming the group `dialout`;
-* `--run` - runs the program (Linux) with the standard output of the command,
-  its input from `--input FILE` or else the standard input; `--realtime` is
-  passed to the program.
+  write is an error naming the group `dialout`; for a platform with `drive`
+  (the micro:bit) `PORT` is the directory of the mounted drive, found when not
+  given (see The micro:bit Drive);
+* `--run` - runs the program (Linux; the micro:bit: its emulator build in QEMU)
+  with the standard output of the command, its input from `--input FILE` or
+  else the standard input; `--realtime` is passed to the Linux program.
 
 `hsmc-export` writes the Arduino IDE sketch of a platform with the `arduino`
 section into `FOLDER/<sketch>`, `<sketch>` being the diagram file name made a
@@ -60,14 +62,15 @@ being the identifier of the diagram element when it is known.
 The exit status is 0 on success, 1 when the diagram is refused or the build,
 the upload, the export or the check fails, 2 on a wrong command line, 3 when no
 toolchain of the platform is installed or its tool (`make`, `cc`,
-`arduino-cli`, `avr-gcc`, `avrdude`) cannot be run; the message names what to
-install.
+`arduino-cli`, `avr-gcc`, `avrdude`, `arm-none-eabi-gcc`, `qemu-system-arm`)
+cannot be run; the message names what to install.
 
 | Variable | Meaning |
 |---|---|
 | `HSMC_TOOLCHAIN` | the toolchain when `--toolchain` is not given |
 | `HSMC_LIBRARIES` | directories of Arduino libraries searched first, `:`-separated |
 | `ARDUINO_DIR` | the packaged Arduino core, `/usr/share/arduino` by default |
+| `NEWLIB_DIR` | the newlib of the ARM compiler, `/usr/lib/arm-none-eabi/newlib` by default |
 | `HSMC_PLATFORMS_DIR`, `HSMC_DISPATCHER_DIR` | the platform files, the dispatcher sources |
 
 `python3 -m hsmc gencode|build|export|check ...` runs the same commands without their
@@ -87,21 +90,23 @@ it in when it is missing):
 | `check` | diagnostics | `check DIAGRAM --json <file>` | |
 | `generate` | files | `gencode DIAGRAM <dir>/<document name>` | |
 | `build` | log, diagnostics | `build DIAGRAM --out <dir>/<document name> --diagnostics <file>` | |
-| `upload` | log, diagnostics | `build ... --upload [--port <port>]` | `platform/ ArduinoUno` |
+| `upload` | log, diagnostics | `build ... --upload [--port <port>]` | `platform/` set |
 | `export` | files | `export DIAGRAM <ide dir>` | `platform/ ArduinoUno` |
 | `scenario` | log | `build DIAGRAM --platform LinuxConsole --out <run dir>/program --run --input <file>` | `make`, `cc` |
 | `run` (session) | log | `session DIAGRAM --tick <tick>` | `make`, `cc` |
 
-The parameters: `main` and `platform` (`ArduinoUno`, `LinuxConsole`; empty: the
-defaults of the commands) of the document, `dir` (the program directory,
-`${document_dir}/build`), `toolchain` (`arduino-cli`, `make`; empty: the first
-installed) and `port` (empty: detected) of build and upload, `ide` (the folder
+The parameters: `main` and `platform` (`ArduinoUno`, `MicrobitV1`,
+`LinuxConsole`; empty: the defaults of the commands) of the document, `dir`
+(the program directory, `${document_dir}/build`), `toolchain` (`arduino-cli`,
+`make`; empty: the first installed) and `port` (the serial port, the micro:bit
+drive; empty: detected) of build and upload, `ide` (the folder
 of the export, `${document_dir}/arduino`), `tick` (the step of the session
 clock, 100 ms) and `scenario` (a `.in` file of the document).
 
 `build`, `upload` and `export` take the toolchain from the command, so they
 are not greyed out by a missing program: the log names the packages to
-install.
+install. `upload` of a platform without an upload (the Linux console) fails
+with one line naming the platform.
 
 `scenario` and `run` take any C diagram to the Linux console: the program is
 built with the console platform and `hal/LinuxConsole.json` of the project,
@@ -168,6 +173,13 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
 * `arduino` - an Arduino board: `board` (its name in the IDE), `fqbn` (the
   arduino-cli board) and `usb` (the `vid:pid` of the board's USB interface);
   it enables the Arduino libraries, the upload port detection and the export;
+* `drive` - a board uploaded by a copy to its USB drive: `label` (the volume
+  label), `marker` (a file of the drive), `file` (the program file, may use
+  `${sketch}`), `usb` (the `vid:pid` of the interface chip); see The micro:bit
+  Drive;
+* `display` - a LED matrix whose texts the generator checks: `glyphs` (the
+  font file of the platform), `pictures` and `texts` (the functions whose
+  string literal arguments are pictures and texts); see The Diagrams;
 * `inputEvents` - `true` when the platform delivers any event of the diagram
   (a console): no warning about the events no component raises;
 * `components` - the components of the platform HAL, as below.
@@ -257,6 +269,47 @@ is given by the first library of its name, else by the first library holding
 it at the top of its sources. A header no library holds (`avr/io.h`,
 `Arduino.h`, `stdio.h`) is left to the compiler; a `libraries` entry not found
 is an error of the `make` build and of the export.
+
+### The micro:bit Makefile
+
+`make` builds `build/<sketch>.hex` (and `.elf`, `.map`) with
+`arm-none-eabi-gcc -mcpu=cortex-m0 -mthumb -Os`, newlib-nano, the platform
+startup and `nrf51.ld`; the C files with `-std=c11 -Wall -Wextra`, the C++ files
+with `-fno-exceptions -fno-rtti`; unused sections are dropped. The flash and
+the RAM used are printed; a program whose data leaves no room for the stack
+(`CYB_STACK_SIZE`, 2 KB) fails to link.
+
+| Target | Does |
+|---|---|
+| `make` | the board program |
+| `make TRACE=1` | the board program with the trace on the serial port |
+| `make emulator` | `build-emu/<sketch>.hex`: the emulator build |
+| `make run` | the emulator build in `qemu-system-arm -M microbit`, the terminal as its serial port |
+| `make upload DRIVE=<dir>` | copies `build/<sketch>.hex` to the drive, syncs |
+| `make clean` | removes `build/` and `build-emu/` |
+
+`CROSS` (`arm-none-eabi-`) and `QEMU` (`qemu-system-arm`) name the tools.
+
+### The micro:bit Drive
+
+```json
+"drive": {"label": "MICROBIT", "marker": "DETAILS.TXT", "file": "${sketch}.hex",
+          "usb": ["0d28:0204"]}
+```
+
+Without `--port` the drive is found:
+
+1. the mounted file systems (`/proc/self/mounts`) whose directory holds the
+   `marker` and is named after the `label` or is the mount of
+   `/dev/disk/by-label/<label>`;
+2. none: `/dev/disk/by-label/<label>` is mounted by `udisksctl mount -b`
+   (no root in a desktop session);
+3. none or several: an error naming the drives found, or telling to connect
+   the board.
+
+The upload command copies the file; then `hsmc-build` waits up to 20 s for
+the drive to come back: a `FAIL.TXT` on it is an error with its text, a drive
+not back is a warning.
 
 ## The HAL Description
 
@@ -375,7 +428,7 @@ a collision. Every block of the diagram is preceded by
 
 ### Timer Module
 
-Both platforms, `cyb_timer.h`.
+All platforms, `cyb_timer.h`.
 
 * `cyb_timer_init()` - the initialization function;
 * `cyb_timer_update()` - the loop action: dispatches the due events;
@@ -390,6 +443,10 @@ Events, in this order when several fall due together:
 * `TIME_TICK` - every `CYB_TICK_MS` (100) ms;
 * `TIME_TICK_1S`, `TIME_TICK_1M`, `TIME_TICK_1H` - every second, minute, hour;
 * `TIMER_ELAPSED` - once, when the started timer runs out.
+
+The micro:bit counts the milliseconds of TIMER0; `unsigned long` wraps after
+49 days, the periods survive the wrap. Its emulator build has the virtual clock
+of the Linux console.
 
 The Linux module adds `cyb_timer_advance(unsigned long ms)`, which moves the
 virtual clock and dispatches every event falling due on the way, in the time
@@ -426,8 +483,9 @@ read, so the reader knows the step is over.
 `CYB_TRACE_ENTER(id, name)` and `CYB_TRACE_EXIT(id, name)` with the identifier
 and the name of the state, `CYB_TRACE_FIRE(id)` when a transition is taken (the
 transition, the state of an internal one, a choice passed). Arduino Uno defines
-them empty. The Linux console defines `CYB_TRACE_EVENT(name)` for its timer too
-and prints:
+them empty, the micro:bit too unless it is built with `TRACE=1` or for the
+emulator: then it prints the lines of the console on its serial port. The
+Linux console defines `CYB_TRACE_EVENT(name)` for its timer too and prints:
 
 | Line | `--session` | When |
 |---|---|---|
@@ -436,6 +494,313 @@ and prints:
 | | `FIRE <id>` | a transition is taken |
 | `EVENT <name>` | `EVENT <name>` | a time event the machine uses is dispatched |
 | `ERROR <text>` | `ERROR <text>` | the dispatcher reported a broken contract: `too deep`, `no true branch` |
+
+## The micro:bit HAL
+
+The platform `MicrobitV1`: the BBC micro:bit v1.3 and v1.5 (nRF51822). Its
+headers are C; the program owns the chip (no softdevice).
+
+### The Board
+
+`cyb_board.h`, `cyb_board.c`, `cyb_startup.c`, `cyb_syscalls.c`, `cyb_nrf51.h`,
+`nrf51.ld` - copied into every program.
+
+* the memory: the flash from 0 (256 KB), the RAM from `0x20000000` (16 KB), the
+  stack of 2 KB at its top, the heap of `malloc` between the data and the
+  stack;
+* the reset: the data copied, the BSS cleared, the 16 MHz crystal started, the
+  constructors run, then `main()`;
+* `printf`, `puts` and the other output of the C library go to the serial port,
+  unbuffered; the input functions read nothing;
+* `cyb_nrf51.h` - the registers of the peripherals the HAL uses, in the names
+  of the Nordic MDK (`NRF_TIMER0->CC[0]`), with the interrupt numbers; it is not
+  the MDK and does not mix with it;
+* a hard fault prints `ERROR hard fault` and shows ☹ until the reset; the
+  broken contracts of the dispatcher print `ERROR <text>`, as the console.
+
+The peripherals:
+
+| Peripheral | Module | Use |
+|---|---|---|
+| CLOCK | board | the 16 MHz crystal |
+| TIMER0 | timer | the 1 ms tick |
+| TIMER1, GPIOTE 0-2, PPI 0-5 | pins | PWM on up to 3 pins, the tone |
+| TIMER2 | display | the rows of the matrix |
+| UART0 | serial | the USB serial port of the interface chip |
+| TWI0 | motion | the motion sensor |
+| ADC, TEMP, RNG | pins, sensors | analog input, temperature, random |
+| RADIO | radio | the packets |
+| RTC0, RTC1, TWI1, SPI, the free PPI channels | - | left to the project HAL |
+
+`main.c` initializes the board and the components, calls `sm_init()` and
+repeats the loop actions and `sm_loop()`, waiting for an interrupt between the
+passes (the tick comes every millisecond). The loop goes on after the machine
+has finished: the display keeps its image. Every wait on a peripheral has a
+time limit.
+
+### Serial Module
+
+`cyb_serial.h`. UART0 at 115200 baud, 8N1, TX P0.24, RX P0.25: the USB serial
+port of the interface chip (`/dev/ttyACM0`).
+
+| Function | Does |
+|---|---|
+| `hal_print(const char *s)` | prints the text |
+| `hal_print_int(long v)` | prints the number in decimal |
+| `hal_println(const char *s)` | prints the text and a line end |
+
+The input is read in lines (CR, LF or CR LF; 63 characters, the rest cut):
+
+| Line | Meaning |
+|---|---|
+| `NAME` | dispatch the event of `sm.h` |
+| `# ...`, empty | ignored |
+
+An unknown name prints `unknown event: NAME`. The receiver fills a ring of 128
+bytes from its interrupt; near the end of the ring it stops taking the bytes
+until the loop reads, so a sender that waits (the emulator) loses nothing.
+
+### Buttons Module
+
+`cyb_buttons.h`. A on P0.17, B on P0.26, pressed low. The buttons are sampled
+every 5 ms; a change counts after 4 equal samples (20 ms).
+
+| Event | When |
+|---|---|
+| `BUTTON_A_DOWN`, `BUTTON_B_DOWN` | the button is pressed |
+| `BUTTON_A_UP`, `BUTTON_B_UP` | the button is released |
+| `BUTTON_A`, `BUTTON_B` | a click: released, not long, the other button not pressed meanwhile |
+| `BUTTON_A_LONG`, `BUTTON_B_LONG` | once while held, after `CYB_BUTTON_LONG_MS` (1500) ms, the other button not pressed; no click follows |
+| `BUTTON_AB` | both were down together: on the release of the last; no clicks and no longs follow |
+
+On a release `..._UP` comes first, then the click. `hal_button_pressed(int b)`
+- `b` is `CYB_BUTTON_A` or `CYB_BUTTON_B` - gives 1 while the button is held.
+
+### Display Module
+
+`cyb_display.h`. The rows on P0.13-P0.15, the columns on P0.04-P0.12; TIMER2
+lights a row every 4 ms. `x` is the column (0-4 from the left), `y` the row
+(0-4 from the top).
+
+| Function | Does |
+|---|---|
+| `hal_display_show(const char *picture)` | shows the picture |
+| `hal_display_symbol(const char *ch)` | shows the glyph of the first character (UTF-8); `""` clears |
+| `hal_display_scroll(const char *text, unsigned long step_ms)` | scrolls the text to the left, a column a step (0: `CYB_SCROLL_MS`, 120); `DISPLAY_DONE` when the last column has left |
+| `hal_display_animate(const char *symbols, unsigned long frame_ms)` | shows the glyphs one after another, a frame each; `DISPLAY_DONE` after the last, which stays |
+| `hal_display_number(long n)` | one character shown, longer numbers scrolled |
+| `hal_display_image(CybImage image)` | shows the image |
+| `hal_display_pixel(int x, int y, int on)`, `hal_display_get_pixel(int x, int y)` | sets, reads a pixel; outside the matrix ignored, 0 |
+| `hal_display_clear()` | all pixels off |
+| `hal_display_stop()` | ends the scrolling or the animation, the image stays, no `DISPLAY_DONE` |
+| `hal_display_brightness(int level)` | 0 (dark) to 9 (the default), the whole matrix |
+| `hal_display_off()`, `hal_display_on()` | frees the column pins for the edge (P3, P4, P6, P7, P9, P10), takes them back |
+| `CybImage hal_image(const char *picture)` | the image of the picture |
+| `CybImage hal_image_symbol(const char *ch)` | the image of the glyph |
+| `CybImage hal_image_shift(CybImage image, int dx, int dy)` | the image moved right by `dx`, down by `dy`, the freed pixels off |
+
+A picture is a C string of the pixels row by row: `#` on, `.` off; spaces,
+`:` and line ends are skipped; adjacent literals join, so a picture may be
+drawn in five lines:
+
+```c
+hal_display_show(".#.#."
+                 "#####"
+                 "#####"
+                 ".###."
+                 "..#..");
+```
+
+Missing pixels are off, extra ones ignored, other characters off. `CybImage`
+is `uint32_t`: bit `24 - (5 * y + x)` is the pixel `(x, y)`.
+
+A text or a symbol string is UTF-8; a character not in the font shows as `?`,
+a broken byte sequence as `?` once. The text of a scroll is copied (64
+bytes). Showing anything (`show`, `symbol`, `image`, `pixel`, `clear`,
+`number`, a new scroll or animation) ends a running scroll or animation
+without `DISPLAY_DONE`. In the scroll a glyph takes its own width and one empty
+column; a space is three columns wide.
+
+### The Font
+
+`glyphs.txt` of the platform draws every glyph:
+
+```
+# hearts
+♥ heart
+.#.#.
+#####
+#####
+.###.
+..#..
+✔ = ✓
+```
+
+A glyph is a line starting with its character (a name may follow), then five
+lines of five `#` or `.`, left aligned: the width is the last lit column. `X = Y`
+makes `X` show the glyph of `Y`. `#` starts a comment line. `python3 -m
+hsmc.microbit font glyphs.txt cyb_font.c` writes the sorted table of the
+program; the lowercase Cyrillic letters are given the glyphs of the capitals.
+
+| Set | Characters |
+|---|---|
+| ASCII | `!` to `~`, the space |
+| Cyrillic | А-Я, Ё (а-я, ё: the capitals) |
+| mathematics | − × ÷ ± ≠ ≈ ≤ ≥ √ ∞ π ° ² ∑ ∆ |
+| arrows | ↑ ↗ → ↘ ↓ ↙ ← ↖ ↔ ↕ ⇐ ⇒ ↻ ↺ |
+| hearts, stars, cards | ♥ ♡ (small heart) ★ ☆ ✦ ♦ ♣ ♠ |
+| faces, yes, no | ☺ ☹ ✓ ✗ (✔ ✘) |
+| shapes | ■ □ ▪ ▫ ◆ ◇ ● ○ ◎ ▲ ▼ ◀ ▶ ◴ ◵ ◶ ◷ |
+| music, weather, things | ♪ ♫ ☀ ☁ ☂ ❄ ⚡ ⌂ ☠ |
+
+All the characters are of the Unicode BMP, so every editor font shows them.
+
+### Pins Module
+
+`cyb_pins.h`. The pins are the numbers of the edge connector:
+
+| Pin | P0 | P1 | P2 | P3 | P4 | P5 | P6 | P7 | P8 | P9 | P10 | P11 | P12 | P13 | P14 | P15 | P16 | P19 | P20 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| GPIO | 3 | 2 | 1 | 4 | 5 | 17 | 12 | 11 | 18 | 10 | 6 | 26 | 20 | 23 | 22 | 21 | 16 | 0 | 30 |
+| also | AIN4 | AIN3 | AIN2 | AIN5, col 1 | AIN6, col 2 | button A | col 9 | col 8 | | col 7 | AIN7, col 3 | button B | | | | | | SCL | SDA |
+
+| Function | Does |
+|---|---|
+| `hal_pin_write(int pin, int value)` | an output, 0 or 1 |
+| `hal_pin_read(int pin)` | an input, 0 or 1 |
+| `hal_pin_pull(int pin, int pull)` | `CYB_PULL_NONE`, `CYB_PULL_UP`, `CYB_PULL_DOWN` for the input |
+| `hal_pin_analog_read(int pin)` | 0..1023 of the supply on P0-P4, P10; -1 on the others |
+| `hal_pin_analog_write(int pin, int value)` | PWM 0..1023 of a 20 ms period; 3 pins at most, -1 for a fourth |
+| `hal_pin_servo(int pin, int degrees)` | a servo pulse of 0.5-2.5 ms for 0-180 degrees |
+| `hal_pin_tone(int pin, unsigned long hz, unsigned long ms)` | a square wave; `TONE_DONE` after `ms` (0: until stopped) |
+| `hal_pin_tone_stop()` | ends the tone, no `TONE_DONE` |
+
+The tone and the PWM share TIMER1: the PWM outputs pause while a tone plays.
+A pin of the display columns works after `hal_display_off()`.
+
+| Event | When |
+|---|---|
+| `PIN0_DOWN`, `PIN1_DOWN`, `PIN2_DOWN` | the pad is touched together with GND (pulled low through the hand) |
+| `PIN0_UP`, `PIN1_UP`, `PIN2_UP` | released |
+
+The pads are scanned as the buttons, only when the diagram uses their events
+and the pin was not given another use.
+
+### Sensors Module
+
+`cyb_sensors.h`.
+
+* `int hal_temperature(void)` - the chip temperature, degrees Celsius;
+* `long hal_random(long min, long max)` - a uniform number of `min..max`,
+  seeded by the random generator of the chip.
+
+### Motion Module
+
+`cyb_motion.h`. The sensor is found at the start on TWI0 (SCL P0.00, SDA
+P0.30, 100 kHz) by its identity register:
+
+| Board | Chip | Address | Register = value |
+|---|---|---|---|
+| v1.3 | MMA8653FC accelerometer | `0x1D` | `0x0D` = `0x5A` |
+| v1.3 | MAG3110 magnetometer | `0x0E` | `0x07` = `0xC4` |
+| v1.5 | LSM303AGR accelerometer | `0x19` | `0x0F` = `0x33` |
+| v1.5 | LSM303AGR magnetometer | `0x1E` | `0x4F` = `0x40` |
+
+The sensor is read every 20 ms, at ±2 g, when the diagram uses a gesture
+event or after the first call below; the axes and signs are those of MakeCode
+on both boards.
+
+| Function | Gives |
+|---|---|
+| `hal_accel_x()`, `hal_accel_y()`, `hal_accel_z()` | the acceleration, mg |
+| `hal_accel_strength()` | its magnitude, mg |
+| `hal_pitch()`, `hal_roll()` | degrees, -180..180 |
+| `hal_compass_heading()` | 0..359 degrees from the magnetic north, tilt compensated; -1 until calibrated |
+| `hal_compass_calibrated()`, `hal_compass_reset()` | 1 when every axis has spanned enough while the board was turned around; forget the calibration |
+| `hal_motion_chip()` | `"MMA8653+MAG3110"`, `"LSM303AGR"` or `"none"` |
+
+Without a sensor the values are 0, the heading -1 and no gesture comes.
+
+| Event | The posture or move (as MakeCode) |
+|---|---|
+| `GESTURE_SHAKE` | 4 changes of sign beyond 400 mg on an axis, then not again for 30 samples |
+| `GESTURE_FREEFALL` | the magnitude below 400 mg |
+| `GESTURE_TILT_LEFT`, `GESTURE_TILT_RIGHT` | x below -800, above 800 mg |
+| `GESTURE_LOGO_DOWN`, `GESTURE_LOGO_UP` | y below -800, above 800 mg |
+| `GESTURE_FACE_UP`, `GESTURE_FACE_DOWN` | z below -800, above 800 mg |
+
+A posture is raised when it has held for 5 samples (100 ms) and differs from
+the last one raised; the checks go in the order of the table.
+
+### Radio Module
+
+`cyb_radio.h`. The packets of the micro:bit radio of MakeCode and the DAL: the
+Nordic 1 Mbit mode, 2407 MHz, the address `0x75626974` with the group as its
+prefix, CRC 16 (`0x11021`, from `0xFFFF`), whitening. The frame is the length,
+the version 1, the group, the protocol 1 and up to 29 bytes:
+
+| Byte | 0 | 1-4 | 5-8 | 9- |
+|---|---|---|---|---|
+| | type | time, ms (int32 LE) | serial (int32 LE, 0) | data |
+
+| Type | Data | Sent by |
+|---|---|---|
+| 0 number | int32 LE | `hal_radio_send_number(long v)` |
+| 1 value | int32 LE, the name length, the name (8 bytes) | `hal_radio_send_value(const char *name, long v)` |
+| 2 string | the length, up to 19 bytes | `hal_radio_send_string(const char *s)` |
+| 4 double, 5 double value | float64 LE (, the name) | received only, the number cut to an integer |
+
+The other types are ignored.
+
+| Function | Does |
+|---|---|
+| `hal_radio_group(int g)` | the group, 0..255 (0 at the start) |
+| `hal_radio_power(int level)` | 0..7: -30, -20, -16, -12, -8, -4, 0, +4 dBm (6 at the start) |
+| `hal_radio_off()` | stops the receiver; any call above starts it again |
+| `hal_radio_type()` | `CYB_RADIO_NUMBER`, `CYB_RADIO_VALUE`, `CYB_RADIO_STRING` of the packet received |
+| `hal_radio_number()`, `hal_radio_string()`, `hal_radio_name()` | its number, its string, the name of a value |
+| `hal_radio_rssi()`, `hal_radio_sender()`, `hal_radio_time()` | its signal, dBm; the serial and the time of the sender |
+
+The receiver starts at the start when the diagram uses `RADIO_RECEIVED`, else
+with the first call. A packet of the group is queued (4 at most, newer ones are
+dropped) and raises `RADIO_RECEIVED` from the loop, one a pass; the values
+above are those of the packet of the last `RADIO_RECEIVED`. A send takes about
+a millisecond in the action.
+
+### The Emulator Build
+
+`make emulator` defines `CYB_EMULATOR`: the virtual clock of the Linux timer,
+the trace on, and the serial input of the Linux console:
+
+| Line | Meaning |
+|---|---|
+| `NAME` | dispatch the event, echoed as `> NAME` |
+| `+N` | advance the clock by N ms, echoed as `> +N` |
+| `# ...`, empty | ignored |
+| EOT (`0x04`) | the end of the input |
+
+The loop ends when the machine finishes or the input ends; the program then
+leaves QEMU through semihosting with the status 0. `hsmc-build --run` runs
+`make run` with the input of `--input`; the tests feed EOT after the
+scenario.
+
+### The Board Check
+
+The parts the emulator cannot show are checked on the boards (v1.3 and v1.5):
+
+1. upload: the drive found, the program runs, no `FAIL.TXT`;
+2. serial: the prints and the event lines on `/dev/ttyACM0`;
+3. display: a picture, `♥`, `"Привет ♥"` scrolled, an arrow animation,
+   brightness 0-9, no flicker or ghost pixels;
+4. buttons: down and up at once, clicks, long at 1.5 s, A+B;
+5. timer: `TIME_TICK_1S` against a stopwatch over 10 minutes (within 0.1 %);
+6. pins: an LED on P0, a potentiometer on P1, PWM, a servo, a tone, the
+   touched pads;
+7. sensors: the temperature, random numbers;
+8. motion: the chip named, every gesture, pitch and roll signs, the heading
+   against a compass after the calibration;
+9. radio: two boards, and one board with a MakeCode one: numbers, strings and
+   values both ways, other groups not heard.
 
 ## The Diagrams
 
@@ -474,7 +839,10 @@ Warnings:
   it is always taken - the warning counts the transitions never taken and notes
   an edge without a label, often drawn under another one; each transition never
   taken is warned too, naming the transition taken instead;
-* `CGML_COMPONENT`, `Arguments`: ignored by this generator.
+* `CGML_COMPONENT`, `Arguments`: ignored by this generator;
+* a platform with `display`: a string literal argument of its `pictures`
+  functions that is not 25 pixels of `#` and `.`, or of its `texts` functions
+  holding a character the font lacks.
 
 A warning about a diagram element names it by the state names
 (`choice in 'Setup' [time_mode == 1] -> '1 minute'`) and gives its identifier
