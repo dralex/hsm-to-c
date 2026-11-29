@@ -58,6 +58,7 @@ def kinds(replies, kind):
 
 
 def test_basic():
+    """The event and the step come at once: one state answers both."""
     code, replies = session(os.path.join(GRAPHS, 'basic.graphml'), [
         event('GO'), step('event'), step('time'),
         {'method': 'control', 'params': {'command': 'restart'}}])
@@ -66,16 +67,47 @@ def test_basic():
     model = replies[0].get('result', {})
     got = ([s['active'] for s in states], [s['fired'] for s in states],
            [s['time'] for s in states], history, replies[-1])
-    expected = ([['n1'], ['n1'], ['n2'], ['n2'], ['n1']], [['e0'], [], ['e1'], [], ['e0']],
-                [0.0, 0.0, 0.0, 0.1, 0.0],
+    expected = ([['n1'], ['n2'], ['n2'], ['n1']], [['e0'], ['e1'], [], ['e0']],
+                [0.0, 0.0, 0.1, 0.0],
                 [{'event': 'GO', 'time': 0.0, 'origin': 'user', 'outcome': 'fired',
                   'fired': ['e1']}],
                 {'id': 2, 'result': {}, 'jsonrpc': '2.0'})
     if code != 0 or model.get('kind') != 'driven' or 'GO' not in model.get('events', []) \
-       or got != expected:
+       or got != expected or any(s['queue'] for s in states):
         return 'exit {}\n{}'.format(code, '\n'.join(map(str, replies)))
-    if [s['queue'] for s in states][1] != ['GO']:
-        return 'the queue: {}'.format(states)
+    return None
+
+
+def test_queue():
+    """An event posted alone: a state shows it queued, the step takes it."""
+    process = subprocess.Popen([sys.executable, '-m', 'hsmc', 'session',
+                                os.path.join(GRAPHS, 'basic.graphml')],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def send(message):
+        process.stdin.write(json.dumps(dict(message, jsonrpc='2.0')) + '\n')
+        process.stdin.flush()
+
+    def next_state():
+        for line in process.stdout:
+            reply = json.loads(line)
+            if reply.get('method') == 'state':
+                return reply['params']
+        return {}
+
+    send({'id': 1, 'method': 'initialize', 'params': {'session': 1}})
+    states = [next_state()]
+    send(event('GO'))
+    states.append(next_state())
+    send(step('event'))
+    states.append(next_state())
+    send({'id': 2, 'method': 'shutdown'})
+    process.stdin.close()
+    process.stdout.read()
+    code = process.wait(timeout=TIMEOUT)
+    got = [(s.get('active'), s.get('queue')) for s in states]
+    if code != 0 or got != [(['n1'], []), (['n1'], ['GO']), (['n2'], [])]:
+        return 'exit {} {}'.format(code, states)
     return None
 
 
@@ -158,7 +190,7 @@ def test_run():
 
 def main():
     failed = 0
-    for name, case in [('basic', test_basic), ('timer', test_timer), ('hsm-box', test_box),
+    for name, case in [('basic', test_basic), ('queue', test_queue), ('timer', test_timer), ('hsm-box', test_box),
                        ('run', test_run), ('refused', test_refused),
                        ('build failed', test_build_failed)]:
         problem = case()

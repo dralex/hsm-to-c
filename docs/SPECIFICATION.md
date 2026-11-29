@@ -90,7 +90,7 @@ it with `--session`; it speaks to the editor in JSON-RPC (the session protocol
 | The editor | The session | The program |
 |---|---|---|
 | `initialize` | replies the model `{kind: driven, steps: [event, time], speeds: [1, 10, 0], events: <the signals of sm.h>}`, builds, starts | |
-| `event {name}` | queues the event | |
+| `event {name}` | queues the event; the `state` with the queue follows unless another message comes within 0.1 s (a step sent with the event reports both) | |
 | `control step event` | the next queued event, else `+tick` until a time event comes | `NAME`, `+tick` |
 | `control step time` | one tick | `+tick` |
 | `control run`, `pause` | the queued events and the ticks, paced by the speed; stops | |

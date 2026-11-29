@@ -21,6 +21,7 @@
 #  -----------------------------------------------------------------------------
 
 import os
+import queue
 import shutil
 import subprocess
 import sys
@@ -42,6 +43,9 @@ SPEEDS = [1, 10, 0]
 IDLE_TICKS = 1000
 WAIT_SLICE_S = 0.05
 RUN_STATE_INTERVAL_S = 0.1
+# the state of a posted event waits for a step sent with it, which reports both: one
+# state answers the step (the editor posts and steps at once)
+POSTED_STATE_DELAY_S = 0.1
 STOP_TIMEOUT_S = 2
 MS_IN_SECOND = 1000.0
 PAUSED, RUNNING, WAITING, FINISHED = 'paused', 'running', 'waiting', 'finished'
@@ -116,6 +120,7 @@ class Session:
         self.run_virtual = 0.0
         self.idle = 0
         self.last_state = 0.0
+        self.posted = False            # a posted event not reported yet
         self.done = False
         self.code = 0
 
@@ -133,7 +138,12 @@ class Session:
                     if self.running and not self.done:
                         self.run_once()
                 else:
-                    self.handle(messages.get())
+                    try:
+                        message = messages.get(timeout=POSTED_STATE_DELAY_S if self.posted else None)
+                    except queue.Empty:
+                        self.report([])
+                        continue
+                    self.handle(message)
         finally:
             if self.program is not None:
                 self.program.stop()
@@ -259,6 +269,7 @@ class Session:
                 'fired': unique(current['fired'])}
 
     def report(self, rows, throttled=False):
+        self.posted = False
         for row in rows:
             self.channel.notify('history', row)
         if throttled and time.monotonic() - self.last_state < RUN_STATE_INTERVAL_S:
@@ -315,8 +326,7 @@ class Session:
         name = params.get('name')
         if isinstance(name, str) and name.strip():
             self.queue.append(name.strip())
-            if not self.running:
-                self.report([])
+            self.posted = not self.running
 
     def send_queued(self):
         name = self.queue.pop(0)
