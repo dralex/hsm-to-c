@@ -1,0 +1,14 @@
+# A sends a heart, B a dice number
+@A 1
++20
+@A 0
++20
+@B 1
++20
+@B 0
++20
+# a number, then a string from another board
+@RADIO 1 0000000000000000002a000000
++1500
+@RADIO 1 020000000000000000026869
++1000

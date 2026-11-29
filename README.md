@@ -59,6 +59,8 @@ pins, the temperature, the motion sensor of both boards and the radio of
 MakeCode. Its upload copies the `.hex` to the drive of the board; its
 emulator build runs the program on `qemu-system-arm -M microbit`, the devices
 QEMU lacks driven by `@` lines of the input (the specification lists them).
+`examples/microbit` holds a reaction game, a radio messenger and a spirit
+level with a compass.
 
 The CyberiadaPro plugin offers the same actions for the diagrams with
 `platformLanguage/ C`: check, generate, build, upload (Arduino Uno, micro:bit)

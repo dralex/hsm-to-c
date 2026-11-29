@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <data key="gFormat">Cyberiada-GraphML-1.0</data>
+  <key id="gFormat" for="graphml" attr.name="format" attr.type="string"/>
+  <key id="dName" for="graph" attr.name="name" attr.type="string"/>
+  <key id="dName" for="node" attr.name="name" attr.type="string"/>
+  <key id="dStateMachine" for="graph" attr.name="stateMachine" attr.type="string"/>
+  <key id="dNote" for="node" attr.name="note" attr.type="string"/>
+  <key id="dVertex" for="node" attr.name="vertex" attr.type="string"/>
+  <key id="dData" for="node" attr.name="data" attr.type="string"/>
+  <key id="dData" for="edge" attr.name="data" attr.type="string"/>
+  <graph id="G0" edgedefault="directed">
+    <data key="dStateMachine"/>
+    <data key="dName">reaction</data>
+    <node id="nMeta">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_META</data>
+      <data key="dData">standardVersion/ 1.0
+
+platform/ MicrobitV1
+
+platformLanguage/ C</data>
+    </node>
+    <node id="nInit">
+      <data key="dNote">formal</data>
+      <data key="dName">Global Initialization</data>
+      <data key="dData">static unsigned long start;
+static unsigned long best;</data>
+    </node>
+    <node id="n0">
+      <data key="dVertex">initial</data>
+    </node>
+    <node id="n1">
+      <data key="dName">Ready</data>
+      <data key="dData">entry/
+hal_display_symbol("▶");
+
+BUTTON_B/
+hal_display_number((long)best);</data>
+    </node>
+    <node id="n2">
+      <data key="dName">Wait</data>
+      <data key="dData">entry/
+hal_display_clear();
+hal_timer_start((unsigned long)hal_random(1000, 3000));</data>
+    </node>
+    <node id="n3">
+      <data key="dName">Go</data>
+      <data key="dData">entry/
+hal_display_symbol("♥");
+start = hal_time();</data>
+    </node>
+    <node id="n4">
+      <data key="dName">Result</data>
+      <data key="dData">entry/
+hal_display_number((long)(hal_time() - start));
+if (best == 0 || hal_time() - start &lt; best) {
+    best = hal_time() - start;
+}</data>
+    </node>
+    <node id="n5">
+      <data key="dName">Early</data>
+      <data key="dData">entry/
+hal_timer_stop();
+hal_display_symbol("✗");
+hal_pin_tone(0, 220, 400);</data>
+    </node>
+    <edge id="e0" source="n0" target="n1"/>
+    <edge id="e1" source="n1" target="n2">
+      <data key="dData">BUTTON_A/</data>
+    </edge>
+    <edge id="e2" source="n2" target="n3">
+      <data key="dData">TIMER_ELAPSED/</data>
+    </edge>
+    <edge id="e3" source="n2" target="n5">
+      <data key="dData">BUTTON_A_DOWN/</data>
+    </edge>
+    <edge id="e4" source="n3" target="n4">
+      <data key="dData">BUTTON_A_DOWN/</data>
+    </edge>
+    <edge id="e5" source="n4" target="n1">
+      <data key="dData">DISPLAY_DONE/</data>
+    </edge>
+    <edge id="e6" source="n5" target="n1">
+      <data key="dData">TONE_DONE/</data>
+    </edge>
+  </graph>
+</graphml>

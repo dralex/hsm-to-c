@@ -1,0 +1,32 @@
+# flat, then the right edge down: the dot rolls right
+@ACCEL 0 0 -1024
++100
+@ACCEL 700 0 -700
++100
++100
+# shaken: the message, then the level again
+@ACCEL -1000 0 -1024
++20
+@ACCEL 1000 0 -1024
++20
+@ACCEL -1000 0 -1024
++20
+@ACCEL 1000 0 -1024
++20
+@ACCEL -1000 0 -1024
++20
+@ACCEL 0 0 -1024
++6000
+# the compass: ? until turned around, then the arrow to the north
+@A 1
++20
+@A 0
++100
++100
+@MAG 40000 40000 40000
++20
+@MAG -40000 -40000 -40000
++20
+@MAG 0 30000 0
++100
++100

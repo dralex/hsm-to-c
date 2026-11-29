@@ -22,7 +22,7 @@
 #  -----------------------------------------------------------------------------
 
 """Every diagram of test/graphs the generator accepts and every diagram of
-test/microbit is built for the BBC micro:bit v1 with the warnings as errors;
+test/microbit and examples/microbit is built for the BBC micro:bit v1 with the warnings as errors;
 with qemu-system-arm its emulator build is fed <name>.in and EOT, and the
 output must be <name>.txt beside it (the console trace for test/graphs).
 Then hsmc-build runs a scenario on the emulator (--run --input) and uploads to
@@ -45,6 +45,7 @@ from hsmc.gencode import Generator, GeneratorError  # pylint: disable=wrong-impo
 
 GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
 MICROBIT = os.path.join(testenv.TEST_DIR, 'microbit')
+EXAMPLES = os.path.join(testenv.REPOSITORY, 'examples', 'microbit')
 PLATFORM = 'MicrobitV1'
 CFLAGS = 'CFLAGS=-std=c11 -Wall -Wextra -Werror -Os -g'
 END_OF_INPUT = '\x04'
@@ -160,7 +161,8 @@ def main(names):
     if not emulator:
         print('no qemu-system-arm: the emulator runs are skipped')
     diagrams = sorted(glob.glob(os.path.join(GRAPHS, '*.graphml'))) + \
-        sorted(glob.glob(os.path.join(MICROBIT, '*.graphml')))
+        sorted(glob.glob(os.path.join(MICROBIT, '*.graphml'))) + \
+        sorted(glob.glob(os.path.join(EXAMPLES, '*.graphml')))
     if names:
         diagrams = [d for d in diagrams if os.path.splitext(os.path.basename(d))[0] in names]
     workdir = tempfile.mkdtemp(prefix='hsmc-microbit-')

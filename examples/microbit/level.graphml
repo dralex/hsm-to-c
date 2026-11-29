@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <data key="gFormat">Cyberiada-GraphML-1.0</data>
+  <key id="gFormat" for="graphml" attr.name="format" attr.type="string"/>
+  <key id="dName" for="graph" attr.name="name" attr.type="string"/>
+  <key id="dName" for="node" attr.name="name" attr.type="string"/>
+  <key id="dStateMachine" for="graph" attr.name="stateMachine" attr.type="string"/>
+  <key id="dNote" for="node" attr.name="note" attr.type="string"/>
+  <key id="dVertex" for="node" attr.name="vertex" attr.type="string"/>
+  <key id="dData" for="node" attr.name="data" attr.type="string"/>
+  <key id="dData" for="edge" attr.name="data" attr.type="string"/>
+  <graph id="G0" edgedefault="directed">
+    <data key="dStateMachine"/>
+    <data key="dName">level</data>
+    <node id="nMeta">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_META</data>
+      <data key="dData">standardVersion/ 1.0
+
+platform/ MicrobitV1
+
+platformLanguage/ C</data>
+    </node>
+    <node id="nInit">
+      <data key="dNote">formal</data>
+      <data key="dName">Global Initialization</data>
+      <data key="dData">/* the arrow to the north for each eighth of the heading */
+static const char *const arrows[] = {"↑", "↖", "←", "↙", "↓", "↘", "→", "↗"};
+
+static int place(int mg)
+{
+    int at = 2 + mg / 300;
+    return at &lt; 0 ? 0 : at &gt; 4 ? 4 : at;
+}</data>
+    </node>
+    <node id="n0">
+      <data key="dVertex">initial</data>
+    </node>
+    <node id="n1">
+      <data key="dName">Level</data>
+      <data key="dData">TIME_TICK/
+hal_display_clear();
+hal_display_pixel(place(hal_accel_x()), place(hal_accel_y()), 1);
+
+GESTURE_FACE_DOWN/
+hal_display_brightness(0);
+
+GESTURE_FACE_UP/
+hal_display_brightness(9);</data>
+    </node>
+    <node id="n2">
+      <data key="dName">Shaken</data>
+      <data key="dData">entry/
+hal_display_scroll("встряхнули!", 80);</data>
+    </node>
+    <node id="n3">
+      <data key="dName">Compass</data>
+      <data key="dData">TIME_TICK/
+if (hal_compass_heading() &lt; 0) {
+    hal_display_symbol("?");
+} else {
+    hal_display_symbol(arrows[((hal_compass_heading() + 22) / 45) % 8]);
+}</data>
+    </node>
+    <edge id="e0" source="n0" target="n1"/>
+    <edge id="e1" source="n1" target="n2">
+      <data key="dData">GESTURE_SHAKE/</data>
+    </edge>
+    <edge id="e2" source="n2" target="n1">
+      <data key="dData">DISPLAY_DONE/</data>
+    </edge>
+    <edge id="e3" source="n1" target="n3">
+      <data key="dData">BUTTON_A/</data>
+    </edge>
+    <edge id="e4" source="n3" target="n1">
+      <data key="dData">BUTTON_A/</data>
+    </edge>
+  </graph>
+</graphml>

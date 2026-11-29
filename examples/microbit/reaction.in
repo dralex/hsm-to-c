@@ -1,0 +1,27 @@
+# a click of A starts; the heart comes after a random time
+@A 1
++20
+@A 0
++20
++3000
+# A pressed 250 ms after the heart
++250
+@A 1
++20
+@A 0
++3000
+# too early: the cross and a tone
+@A 1
++20
+@A 0
++20
+@A 1
++20
+@A 0
++500
+# the best time
+@B 1
++20
+@B 0
++20
++2500

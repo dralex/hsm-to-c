@@ -384,6 +384,7 @@ platforms/        ArduinoUno/, MicrobitV1/, LinuxConsole/: platform.json, templa
 editor-plugin/    plugin.json, i18n, icons
 test/             graphs/<name>.graphml + .in (scenario) + .txt (trace); microbit/ the same
                   for the micro:bit modules; unit tests
+examples/         microbit/: the example diagrams of the micro:bit, their scenarios and traces
 docs/             ARCHITECTURE.md, SPECIFICATION.md, COMMENTS.md
 ```
 
