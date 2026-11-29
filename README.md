@@ -29,12 +29,19 @@ The documentation is located in the `docs` directory and contains:
     hsmc-build diagram.graphml --upload /dev/ttyACM0 # Arduino Uno: upload
     hsmc-build --platform LinuxConsole diagram.graphml --run < scenario.in
     hsmc-check diagram.graphml                       # compile the action code
+    python3 -m hsmc plugin                           # install the CyberiadaPro plugin
 
 The platform is `platform/` of `CGML_META` in the diagram or `--platform`.
 The project HAL is `hal/<platform>.json` beside the diagram or in its parent
 directory (`--project` names another place). On the Linux console the program
 reads the events from the standard input: an event name a line, `+N` to
 advance the clock by N ms.
+
+The CyberiadaPro plugin offers the same actions for the diagrams with
+`platformLanguage/ C`: generate, check (the findings are marked on the
+elements), build and upload (Arduino Uno). `python3 -m hsmc plugin [DIR]`
+copies it into the user plugin folder of the editor (or into DIR), bound to
+the Python that runs the command; restart the editor afterwards.
 
 ## Tests
 

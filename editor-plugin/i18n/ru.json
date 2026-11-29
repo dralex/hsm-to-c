@@ -1,0 +1,20 @@
+{
+  "HSM to C": "C на ПРИМС",
+  "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the Linux console), builds it and uploads it to the controller. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.": "Проверяет код C в диаграмме ПРИМС, генерирует по ней программу на C для платформы (Arduino Uno, консоль Linux), собирает её и загружает в контроллер. Для работы нужны модули hsm-to-c, hsmd и CyberiadaML в установке Python, с которой работает плагин.",
+  "State machine": "Машина состояний",
+  "The state machine of the program; empty: the first one": "Машина состояний программы; пусто — первая",
+  "Platform": "Платформа",
+  "ArduinoUno, LinuxConsole; empty: platform/ of the diagram": "ArduinoUno, LinuxConsole; пусто — platform/ диаграммы",
+  "Program directory": "Каталог программы",
+  "The program goes into a subdirectory named after the document": "Программа записывается в подкаталог с именем документа",
+  "Port": "Порт",
+  "The serial port of the controller": "Последовательный порт контроллера",
+  "Generate the program...": "Сгенерировать программу...",
+  "Write the C program of the diagram into the directory": "Записать программу на C по диаграмме ПРИМС в каталог",
+  "Check the code": "Проверить код",
+  "Compile the C code of the states and the transitions": "Скомпилировать код C в состояниях и переходах",
+  "Build the program...": "Собрать программу...",
+  "Generate the program and build it with the tools of the platform": "Сгенерировать программу и собрать её инструментами платформы",
+  "Upload to the controller...": "Загрузить в контроллер...",
+  "Build the program and upload it to the controller on the port": "Собрать программу и загрузить её в контроллер через порт"
+}

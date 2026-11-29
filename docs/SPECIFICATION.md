@@ -41,6 +41,28 @@ being the identifier of the diagram element when it is known.
 The exit status is 0 on success, 1 when the diagram is refused or the build,
 the upload or the check fails, 2 on a wrong command line.
 
+`python3 -m hsmc gencode|build|check ...` runs the same commands without their
+wrappers; `python3 -m hsmc plugin [DIR]` installs the CyberiadaPro plugin into
+the user plugin folder of the editor (or into DIR), its commands bound to the
+Python that runs it.
+
+## The Editor Plugin
+
+`editor-plugin/plugin.json` (plugin API 1), the actions for the diagrams with
+a state machine and `platformLanguage/ C` (the editor fills it in when it is
+missing):
+
+| Action | Result | Command |
+|---|---|---|
+| `generate` | files | `hsmc gencode DIAGRAM <dir>/<document name>` |
+| `check` | diagnostics | `hsmc check DIAGRAM --json <file>` |
+| `build` | log | `hsmc build DIAGRAM --out <dir>/<document name>` |
+| `upload` | log | `hsmc build ... --upload <port>`, for `platform/ ArduinoUno` |
+
+The parameters: `main` and `platform` of the document (empty: the defaults of
+the commands), `dir` (the program directory, `${document_dir}/build`) and
+`port` (`/dev/ttyACM0`).
+
 ## The Platform
 
 The platform is `--platform` or else `platform` of `CGML_META`; a diagram with

@@ -32,7 +32,7 @@ from hsmc.manifest import ManifestError
 DEFAULT_OUT = 'build'
 
 
-def _parser(prog, description):
+def make_parser(prog, description):
     parser = argparse.ArgumentParser(prog=prog, description=description)
     parser.add_argument('--version', action='version', version='%(prog)s ' + VERSION)
     parser.add_argument('--main', metavar='NAME',
@@ -61,7 +61,7 @@ def _generator(args):
 
 def gencode(argv=None):
     prog = 'hsmc-gencode'
-    parser = _parser(prog, 'Write the C program of a state machine diagram into a directory')
+    parser = make_parser(prog, 'Write the C program of a state machine diagram into a directory')
     parser.add_argument('outdir', help='the program directory, its name is the program name')
     args = parser.parse_args(argv)
     try:
@@ -75,7 +75,7 @@ def gencode(argv=None):
 
 def build(argv=None):
     prog = 'hsmc-build'
-    parser = _parser(prog, 'Generate the C program of a diagram, build it, upload or run it')
+    parser = make_parser(prog, 'Generate the C program of a diagram, build it, upload or run it')
     parser.add_argument('--out', metavar='DIR',
                         help='the program directory; build/<platform>/<diagram> by default')
     action = parser.add_mutually_exclusive_group()
@@ -121,7 +121,12 @@ def check(argv=None):
     return checker.run(argv)
 
 
-COMMANDS = {'gencode': gencode, 'build': build, 'check': check}
+def plugin(argv=None):
+    from hsmc import plugin as installer  # pylint: disable=import-outside-toplevel
+    return installer.run(argv)
+
+
+COMMANDS = {'gencode': gencode, 'build': build, 'check': check, 'plugin': plugin}
 
 
 def main(argv=None):

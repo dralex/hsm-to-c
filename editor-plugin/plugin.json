@@ -1,0 +1,235 @@
+{
+  "api": 1,
+  "id": "hsm-to-c",
+  "name": "HSM to C",
+  "version": "0.1.0",
+  "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the Linux console), builds it and uploads it to the controller. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
+  "interpreter": "python3",
+  "env": {
+    "PYTHONUTF8": "1"
+  },
+  "parameters": [
+    {
+      "id": "main",
+      "type": "string",
+      "label": "State machine",
+      "scope": "document",
+      "default": "",
+      "description": "The state machine of the program; empty: the first one"
+    },
+    {
+      "id": "platform",
+      "type": "string",
+      "label": "Platform",
+      "scope": "document",
+      "default": "",
+      "description": "ArduinoUno, LinuxConsole; empty: platform/ of the diagram"
+    },
+    {
+      "id": "dir",
+      "type": "dir",
+      "label": "Program directory",
+      "scope": "document",
+      "default": "${document_dir}/build",
+      "create": true,
+      "description": "The program goes into a subdirectory named after the document"
+    },
+    {
+      "id": "port",
+      "type": "string",
+      "label": "Port",
+      "scope": "persistent",
+      "default": "/dev/ttyACM0",
+      "description": "The serial port of the controller"
+    }
+  ],
+  "actions": [
+    {
+      "id": "generate",
+      "label": "Generate the program...",
+      "result": "files",
+      "toolbar": true,
+      "icon": "icons/generate.svg",
+      "save": true,
+      "meta": {
+        "platformLanguage": "C"
+      },
+      "when": [
+        "sm",
+        "!fa",
+        "meta:platformLanguage=C"
+      ],
+      "outdir": "dir",
+      "description": "Write the C program of the diagram into the directory",
+      "argv": [
+        "-m",
+        "hsmc",
+        "gencode",
+        "${document}",
+        "${outdir}/${document_name}",
+        {
+          "if": "main",
+          "argv": [
+            "--main",
+            "${param:main}"
+          ]
+        },
+        {
+          "if": "platform",
+          "argv": [
+            "--platform",
+            "${param:platform}"
+          ]
+        }
+      ],
+      "parameters": [
+        "main",
+        "platform",
+        "dir"
+      ]
+    },
+    {
+      "id": "check",
+      "label": "Check the code",
+      "result": "diagnostics",
+      "save": true,
+      "meta": {
+        "platformLanguage": "C"
+      },
+      "when": [
+        "sm",
+        "!fa",
+        "meta:platformLanguage=C"
+      ],
+      "exit_ok": [
+        0,
+        1
+      ],
+      "icon": "icons/check.svg",
+      "toolbar": true,
+      "description": "Compile the C code of the states and the transitions",
+      "argv": [
+        "-m",
+        "hsmc",
+        "check",
+        "${document}",
+        "--json",
+        "${diagnostics}",
+        {
+          "if": "main",
+          "argv": [
+            "--main",
+            "${param:main}"
+          ]
+        },
+        {
+          "if": "platform",
+          "argv": [
+            "--platform",
+            "${param:platform}"
+          ]
+        }
+      ],
+      "parameters": [
+        "main",
+        "platform"
+      ]
+    },
+    {
+      "id": "build",
+      "label": "Build the program...",
+      "result": "log",
+      "save": true,
+      "meta": {
+        "platformLanguage": "C"
+      },
+      "when": [
+        "sm",
+        "!fa",
+        "meta:platformLanguage=C"
+      ],
+      "timeout": 0,
+      "icon": "icons/build.svg",
+      "toolbar": true,
+      "outdir": "dir",
+      "description": "Generate the program and build it with the tools of the platform",
+      "argv": [
+        "-m",
+        "hsmc",
+        "build",
+        "${document}",
+        "--out",
+        "${outdir}/${document_name}",
+        {
+          "if": "main",
+          "argv": [
+            "--main",
+            "${param:main}"
+          ]
+        },
+        {
+          "if": "platform",
+          "argv": [
+            "--platform",
+            "${param:platform}"
+          ]
+        }
+      ],
+      "parameters": [
+        "main",
+        "platform",
+        "dir"
+      ]
+    },
+    {
+      "id": "upload",
+      "label": "Upload to the controller...",
+      "result": "log",
+      "save": true,
+      "meta": {
+        "platformLanguage": "C"
+      },
+      "when": [
+        "sm",
+        "!fa",
+        "meta:platformLanguage=C",
+        "meta:platform=ArduinoUno"
+      ],
+      "timeout": 0,
+      "icon": "icons/upload.svg",
+      "toolbar": true,
+      "outdir": "dir",
+      "description": "Build the program and upload it to the controller on the port",
+      "argv": [
+        "-m",
+        "hsmc",
+        "build",
+        "${document}",
+        "--out",
+        "${outdir}/${document_name}",
+        "--upload",
+        "${param:port}",
+        {
+          "if": "main",
+          "argv": [
+            "--main",
+            "${param:main}"
+          ]
+        },
+        {
+          "if": "platform",
+          "argv": [
+            "--platform",
+            "${param:platform}"
+          ]
+        }
+      ],
+      "parameters": [
+        "main",
+        "platform",
+        "dir",
+        "port"
+      ]
+    }
+  ]
+}
