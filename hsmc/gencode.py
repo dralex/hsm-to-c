@@ -1,0 +1,562 @@
+# -----------------------------------------------------------------------------
+#  HSM-to-C conversion tool
+#
+#  The generator: the C machine of a diagram and its program for a platform
+#
+#  Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
+#
+#  This program is free software: you can redistribute it and/or modify
+#  it under the terms of the GNU General Public License as published by
+#  the Free Software Foundation, either version 3 of the License, or
+#  (at your option) any later version.
+#
+#  This program is distributed in the hope that it will be useful,
+#  but WITHOUT ANY WARRANTY; without even the implied warranty of
+#  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+#  GNU General Public License for more details.
+#
+#  You should have received a copy of the GNU General Public License
+#  along with this program. If not, see https://www.gnu.org/licenses/
+#
+#  -----------------------------------------------------------------------------
+
+import os
+import re
+import shutil
+import string
+
+import hsmd.reader
+from hsmd import conventions
+from hsmd.model import (ROOT, STATE, COMPOSITE, FINAL, CHOICE, SHALLOW, DEEP, ENTRY, EXIT, INITIAL,
+                        TERMINATE, EVENT_ANY, EVENT_UNKNOWN, EXIT_FIRST)
+
+from hsmc import VERSION
+from hsmc import platform as places
+from hsmc.manifest import ManifestError, C_IDENTIFIER, load_project
+
+LANGUAGE = 'C'
+MAX_DEPTH = 8                   # CYB_MAX_DEPTH of the dispatcher: the path holds the top too
+HEADER = 'sm.h'
+MACHINE = 'sm.c'
+TRACE_HEADER = 'cyb_trace.h'
+TOP = '&CybHsm_top'
+ROOT_INITIAL = 'initial_machine'
+TERMINATED = 'sm_terminated'
+RESERVED_SIGNALS = ('SM_LAST',)
+INDENT = ' ' * 4
+HANDLER_KINDS = (STATE, COMPOSITE, FINAL)
+SCRIPT_KINDS = ('.h', '.c', '.cpp')
+SOURCE_KINDS = ('.c', '.cpp')
+SKETCH_CHARS = re.compile(r'[^A-Za-z0-9_.-]')
+PLACEHOLDER_LINE = re.compile(r'^(\s*)\$\{(\w+)\}\s*$')
+SECTION_TITLES = {conventions.SECTION_INIT: 'Global Initialization',
+                  conventions.SECTION_SCRIPTS: 'Init Scripts',
+                  conventions.SECTION_LOOP: 'Loop'}
+
+
+class GeneratorError(Exception):
+    """A refused diagram; element: the identifier of its element, if known."""
+
+    def __init__(self, message, element=None):
+        super().__init__(message)
+        self.element = element
+
+
+def sketch_name(text):
+    """A program name: the letters arduino-cli accepts in a sketch name."""
+    return SKETCH_CHARS.sub('_', conventions.latin(text)) or 'program'
+
+
+def c_string(text):
+    return '"' + text.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
+
+
+def comment(text):
+    return '/* ' + text.replace('*/', '* /') + ' */'
+
+
+def read_meta(diagram):
+    """platform and platformLanguage of CGML_META, empty when absent."""
+    backend = hsmd.reader.CyberiadaML
+    document = backend.LocalDocument()
+    try:
+        document.open(diagram, backend.formatDetect, backend.geometryFormatNone)
+    except Exception as e:  # pylint: disable=broad-except
+        raise GeneratorError(str(e)) from e
+    meta = document.get_meta()
+    return meta.get_string('platform').strip(), meta.get_string('platformLanguage').strip()
+
+
+def fill(text, values):
+    """A template filled: a placeholder alone on its line gives its lines
+    indented as the placeholder, or nothing when it is empty."""
+    lines = []
+    for line in text.split('\n'):
+        match = PLACEHOLDER_LINE.match(line)
+        if match and match.group(2) in values:
+            value = values[match.group(2)]
+            lines += [match.group(1) + v.replace('$', '$$') for v in value.split('\n') if value]
+        else:
+            lines.append(line)
+    try:
+        return string.Template('\n'.join(lines)).substitute(values)
+    except (KeyError, ValueError) as e:
+        raise GeneratorError("a template: the unknown placeholder {}".format(e)) from e
+
+
+class Writer:
+    """The lines of a generated file; a block of the diagram goes with the
+    #line directives naming its element."""
+
+    def __init__(self, name):
+        self.name = name
+        self.lines = []
+
+    def add(self, *lines):
+        self.lines.extend(lines)
+
+    def code(self, text, label, indent):
+        self.lines.append('#line 1 ' + c_string(label))
+        for line in text.split('\n'):
+            self.lines.append(indent + line if line.strip() else '')
+        self.lines.append('#line {} {}'.format(len(self.lines) + 2, c_string(self.name)))
+
+    def text(self):
+        return '\n'.join(self.lines) + '\n'
+
+
+class Generator:
+    """The program of one machine of a diagram for a platform."""
+
+    def __init__(self, diagram, main=None, platform=None, project=None):
+        self.diagram = diagram
+        self.label = os.path.basename(diagram)
+        self.warnings = []
+        try:
+            machines = hsmd.reader.load(diagram)
+        except hsmd.reader.DocumentError as e:
+            raise GeneratorError(str(e)) from e
+        self.machine = self.__select(machines, main)
+        ident, language = read_meta(diagram)
+        ident = platform or ident
+        if not ident:
+            raise GeneratorError("{}: no platform: set platform/ in CGML_META or use "
+                                 "--platform".format(diagram))
+        if language and language != LANGUAGE:
+            raise GeneratorError("{}: the platform language is {}, not {}".format(
+                diagram, language, LANGUAGE))
+        try:
+            self.platform = places.load_platform(ident, self.warnings)
+            self.project = places.project_dir(diagram, project)
+            path = places.hal_file(self.project, ident)
+            components = load_project(path, ident, self.warnings) if os.path.isfile(path) else []
+            self.dispatcher = places.dispatcher_dir()
+        except ManifestError as e:
+            raise GeneratorError(str(e)) from e
+        self.components = self.platform.components + components
+        self.sections = conventions.sections(machines)
+        if conventions.SECTION_ARGUMENTS in self.sections:
+            self.warnings.append("the Arguments comment is ignored by this generator")
+        if any(machine.components for machine in machines):
+            self.warnings.append("the CGML_COMPONENT comments are ignored by this generator")
+        self.__check()
+        self.reachable = self.__reachable()
+        self.signals = self.__signals()
+        self.handlers = self.__names()
+        self.terminates = any(r.target is not None and r.target.kind == TERMINATE
+                              for v in self.__vertices() for r in v.reactions)
+        self.sketch = None
+
+    # ------------------------------------------------------------------------
+    # the model
+
+    def __select(self, machines, main):
+        chosen = machines[0]
+        if main is not None:
+            for machine in machines:
+                if main in (machine.id, machine.name):
+                    chosen = machine
+                    break
+            else:
+                raise GeneratorError("{}: no state machine '{}'".format(self.diagram, main))
+        others = ["'{}'".format(m.name or m.id) for m in machines if m is not chosen]
+        if others:
+            self.warnings.append("one machine a program: {} ignored".format(', '.join(others)))
+        return chosen
+
+    def __check(self):
+        machine = self.machine
+        if machine.transition_order == EXIT_FIRST:
+            raise GeneratorError("{}: transitionOrder/ exitFirst is not supported".format(
+                machine.where()))
+        if machine.propagate:
+            raise GeneratorError("{}: eventPropagation/ propagate is not supported".format(
+                machine.where()))
+        for vertex in machine.vertices.values():
+            where = "{}, {} '{}'".format(machine.where(), vertex.kind, vertex.id)
+            if vertex.kind in (SHALLOW, DEEP):
+                raise GeneratorError(where + ": history pseudostates are not supported", vertex.id)
+            if vertex.kind in (ENTRY, EXIT):
+                raise GeneratorError(where + ": entry and exit points are not supported",
+                                     vertex.id)
+            if len(vertex.chain()) + 1 > MAX_DEPTH:
+                raise GeneratorError("{}: nested deeper than the dispatcher allows ({})".format(
+                    where, MAX_DEPTH - 1), vertex.id)
+            for reaction in vertex.reactions:
+                self.__check_reaction(vertex, reaction)
+
+    def __check_reaction(self, vertex, reaction):
+        element = self.__element(reaction)
+        problem = None
+        if reaction.defer:
+            problem = "defer is not supported"
+        elif reaction.propagation:
+            problem = "propagate is not supported"
+        elif reaction.trigger in (EVENT_ANY, EVENT_UNKNOWN):
+            problem = "the event {} is not supported".format(reaction.trigger)
+        elif reaction.trigger and not C_IDENTIFIER.match(reaction.trigger):
+            problem = "the event '{}' is not a C identifier".format(reaction.trigger)
+        elif vertex.is_state() and not reaction.trigger:
+            problem = "a transition without an event (completion) is not supported"
+        elif vertex.kind == INITIAL and reaction.guard:
+            problem = "a guard on an initial transition"
+        elif reaction.trigger in RESERVED_SIGNALS:
+            problem = "the event name {} is reserved".format(reaction.trigger)
+        target = reaction.target
+        if problem is None and target is not None and target.kind == COMPOSITE \
+           and target.initial is None:
+            problem = "the composite state '{}' is entered without an initial pseudostate".format(
+                target.name or target.id)
+        if problem is not None:
+            raise GeneratorError("{}: {}".format(reaction.where, problem), element)
+
+    @staticmethod
+    def __element(reaction):
+        """The diagram element of a reaction: the state of an internal one."""
+        return reaction.source.id if reaction.target is None else reaction.id
+
+    def __reachable(self):
+        seen = set()
+        stack = [self.machine.root.initial]
+        while stack:
+            vertex = stack.pop()
+            if vertex is None or vertex.id in seen:
+                continue
+            seen.add(vertex.id)
+            stack += vertex.chain()[1:]
+            stack.append(vertex.initial)
+            stack += [r.target for r in vertex.reactions if r.target is not None]
+        for vertex in self.machine.vertices.values():
+            if vertex.id not in seen and vertex.kind in HANDLER_KINDS + (CHOICE,):
+                self.warnings.append("{}, {} '{}': unreachable, not generated".format(
+                    self.machine.where(), vertex.kind, vertex.name or vertex.id))
+        return seen
+
+    def __vertices(self):
+        """The reachable vertices in the document order."""
+        return [v for v in self.machine.vertices.values() if v.id in self.reachable]
+
+    def __signals(self):
+        names = []
+        owners = {}
+        for component in self.components:
+            for signal in component.signals:
+                if signal in owners:
+                    raise GeneratorError("{}: the signal {} is declared by {} too".format(
+                        component.where, signal, owners[signal].where))
+                if signal in RESERVED_SIGNALS:
+                    raise GeneratorError("{}: the signal name {} is reserved".format(
+                        component.where, signal))
+                owners[signal] = component
+                names.append(signal)
+        for vertex in self.__vertices():
+            for reaction in vertex.reactions:
+                if reaction.trigger and reaction.trigger not in names:
+                    names.append(reaction.trigger)
+                    if not self.platform.input_events:
+                        self.warnings.append("{}: no component raises the event {}".format(
+                            reaction.where, reaction.trigger))
+        return names
+
+    def __names(self):
+        taken = {ROOT_INITIAL, TERMINATED}
+        handlers = {}
+
+        def unique(base):
+            name, number = base, 2
+            while name in taken:
+                name = '{}_{}'.format(base, number)
+                number += 1
+            taken.add(name)
+            return name
+
+        for vertex in self.__vertices():
+            if vertex.kind in HANDLER_KINDS:
+                handlers[vertex.id] = unique('state_' + conventions.ascii_name(
+                    vertex.name or vertex.id))
+            elif vertex.kind == CHOICE:
+                parent = vertex.parent
+                label = 'machine' if parent.kind == ROOT else parent.name or parent.id
+                handlers[vertex.id] = unique('choice_' + conventions.ascii_name(label))
+        return handlers
+
+    # ------------------------------------------------------------------------
+    # the code
+
+    def __banner(self):
+        return comment("Generated by hsm-to-c {} from {}, the machine '{}', the platform {}; "
+                       "do not edit".format(VERSION, self.label,
+                                            self.machine.name or self.machine.id,
+                                            self.platform.id))
+
+    def __label(self, element, block):
+        return '{}#{}.{}'.format(self.label, element, block)
+
+    def __code(self, writer, text, element, block, indent):
+        writer.add(indent + '{')
+        writer.code(text.rstrip(), self.__label(element, block), indent + INDENT)
+        writer.add(indent + '}')
+
+    def __super(self, vertex):
+        parent = vertex.parent
+        return TOP if parent.kind == ROOT else '&' + self.handlers[parent.id]
+
+    def __outcome(self, writer, reaction, indent):
+        if reaction.behavior.strip():
+            self.__code(writer, reaction.behavior, self.__element(reaction), 'action', indent)
+        target = reaction.target
+        if target is None:
+            writer.add(indent + 'return CYB_HANDLED();')
+        elif target.kind == TERMINATE:
+            # no state is left, no exit runs; the events are ignored from now on
+            writer.add(indent + 'the_sm_finished = 1;',
+                       indent + 'CYB_MSM_UPCAST(me)->current_ = CYB_STATE_CAST(&{});'.format(
+                           TERMINATED),
+                       indent + 'return CYB_HANDLED();')
+        else:
+            writer.add(indent + 'return Q_TRAN(&{});'.format(self.handlers[target.id]))
+
+    def __choose(self, writer, reactions, indent):
+        """The transitions of one event: the guards in the document order,
+        else last; True when one is taken unconditionally."""
+        ordered = [r for r in reactions if not r.is_else()] + [r for r in reactions if r.is_else()]
+        closed = False
+        for reaction in ordered:
+            if closed:
+                self.warnings.append("{}: never taken, an earlier transition of the event has "
+                                     "no guard".format(reaction.where))
+                continue
+            if reaction.guard and not reaction.is_else():
+                writer.add(indent + 'if (')
+                writer.code(reaction.guard, self.__label(self.__element(reaction), 'guard'),
+                            indent + INDENT)
+                writer.add(indent + INDENT + ') {')
+                self.__outcome(writer, reaction, indent + INDENT)
+                writer.add(indent + '}')
+            else:
+                self.__outcome(writer, reaction, indent)
+                closed = True
+        return closed
+
+    @staticmethod
+    def __prototype(name):
+        return 'static CybState {}(void *const me, const CybEvt *const e)'.format(name)
+
+    def __state(self, writer, vertex):
+        level = INDENT * 2
+        title = c_string(vertex.name or vertex.id)
+        writer.add(self.__prototype(self.handlers[vertex.id]), '{', INDENT + 'switch (e->sig) {',
+                   INDENT + 'case CYB_ENTRY_SIG:', level + 'CYB_TRACE_ENTER({});'.format(title))
+        if vertex.kind == FINAL and vertex.parent.kind == ROOT:
+            writer.add(level + 'the_sm_finished = 1;')
+        for block in vertex.entry:
+            self.__code(writer, block.text, vertex.id, 'entry', level)
+        writer.add(level + 'return CYB_HANDLED();',
+                   INDENT + 'case CYB_EXIT_SIG:', level + 'CYB_TRACE_EXIT({});'.format(title))
+        for block in vertex.exit:
+            self.__code(writer, block.text, vertex.id, 'exit', level)
+        writer.add(level + 'return CYB_HANDLED();')
+        if vertex.initial is not None:
+            writer.add(INDENT + 'case CYB_INIT_SIG:')
+            self.__outcome(writer, vertex.initial.reactions[0], level)
+        events = []
+        for reaction in vertex.reactions:
+            if reaction.trigger not in events:
+                events.append(reaction.trigger)
+        for event in events:
+            writer.add(INDENT + 'case {}_SIG:'.format(event))
+            if not self.__choose(writer, [r for r in vertex.reactions if r.trigger == event], level):
+                writer.add(level + 'break;')
+        writer.add(INDENT + '}', INDENT + 'return Q_SUPER({});'.format(self.__super(vertex)),
+                   '}', '')
+
+    def __choice(self, writer, vertex):
+        level = INDENT * 2
+        writer.add(self.__prototype(self.handlers[vertex.id]), '{',
+                   INDENT + 'if (e->sig == CYB_INIT_SIG) {')
+        if not self.__choose(writer, vertex.reactions, level):
+            writer.add(level + 'CybHsm_error(me, CYB_ERR_CHOICE);', level + 'return CYB_HANDLED();')
+        writer.add(INDENT + '}', INDENT + 'return Q_SUPER({});'.format(self.__super(vertex)),
+                   '}', '')
+
+    def __initial(self, writer):
+        writer.add(self.__prototype(ROOT_INITIAL), '{', INDENT + 'if (e->sig == CYB_INIT_SIG) {')
+        self.__outcome(writer, self.machine.root.initial.reactions[0], INDENT * 2)
+        writer.add(INDENT + '}', INDENT + 'return Q_SUPER({});'.format(TOP), '}', '')
+
+    def __imports(self):
+        imports = []
+        for component in self.components:
+            imports += [f for f in component.imports if f not in imports]
+        return imports
+
+    def __scripts(self):
+        """The files of the Init Scripts comment: their paths."""
+        directory = os.path.dirname(os.path.abspath(self.diagram))
+        scripts = []
+        for line in self.sections.get(conventions.SECTION_SCRIPTS, []):
+            for name in line.split():
+                if os.path.splitext(name)[1] not in SCRIPT_KINDS:
+                    self.warnings.append("Init Scripts: {} is not a C file, skipped".format(name))
+                    continue
+                path = os.path.join(directory, name)
+                if not os.path.isfile(path):
+                    raise GeneratorError("Init Scripts: no file {}".format(path))
+                scripts.append(path)
+        return scripts
+
+    def header(self):
+        """The text of sm.h."""
+        writer = Writer(HEADER)
+        writer.add(self.__banner(), '', '#ifndef SM_H', '#define SM_H', '', '#include "hsm.h"', '',
+                   '#ifdef __cplusplus', 'extern "C" {', '#endif', '', 'enum SmSignal {')
+        for number, signal in enumerate(self.signals):
+            writer.add(INDENT + '{}_SIG{},'.format(signal, ' = CYB_USER_SIG' if number == 0 else ''))
+        writer.add(INDENT + 'SM_LAST_SIG' + ('' if self.signals else ' = CYB_USER_SIG'), '};', '',
+                   'extern CybHsm the_sm;', 'extern int the_sm_finished;', '',
+                   'void sm_init(void);', 'void sm_loop(void);',
+                   'const char *sm_signal_name(CybSignal sig);',
+                   'CybSignal sm_signal_by_name(const char *name);',
+                   'int sm_signal_used(CybSignal sig);', '',
+                   '#ifdef __cplusplus', '}', '#endif', '', '#endif')
+        return writer.text()
+
+    def machine_code(self, scripts=()):
+        """The text of sm.c."""
+        writer = Writer(MACHINE)
+        writer.add(self.__banner(), '', '#include <string.h>', '', '#include "{}"'.format(HEADER),
+                   '#include "{}"'.format(TRACE_HEADER))
+        headers = [os.path.basename(s) for s in scripts if s.endswith('.h')]
+        writer.add(*['#include "{}"'.format(f) for f in self.__imports() + headers])
+        init = self.sections.get(conventions.SECTION_INIT)
+        if init:
+            writer.add('')
+            writer.code('\n'.join(init), self.__label(SECTION_TITLES[conventions.SECTION_INIT],
+                                                      'init'), '')
+        writer.add('', 'CybHsm the_sm;', 'int the_sm_finished;', '',
+                   'static const char *const signal_names[] = {')
+        writer.add(*[INDENT + c_string(s) + ',' for s in self.signals] or [INDENT + 'NULL'])
+        used = {r.trigger for v in self.__vertices() for r in v.reactions}
+        writer.add('};', '', '/* 1: the machine has a transition of the signal */',
+                   'static const unsigned char signal_used[] = {')
+        writer.add(*[INDENT + '{}, /* {} */'.format(int(s in used), s) for s in self.signals]
+                   or [INDENT + '0'])
+        writer.add('};', '')
+        vertices = self.__vertices()
+        names = [ROOT_INITIAL] + [self.handlers[v.id] for v in vertices if v.id in self.handlers]
+        if self.terminates:
+            names.append(TERMINATED)
+        writer.add(*[self.__prototype(name) + ';' for name in names])
+        writer.add('')
+        self.__initial(writer)
+        for vertex in vertices:
+            if vertex.kind in HANDLER_KINDS:
+                self.__state(writer, vertex)
+            elif vertex.kind == CHOICE:
+                self.__choice(writer, vertex)
+        if self.terminates:
+            writer.add(self.__prototype(TERMINATED), '{', INDENT + '(void)(me);',
+                       INDENT + '(void)(e);', INDENT + 'return (CybState)(CYB_RET_IGNORED);', '}',
+                       '')
+        writer.add('void sm_init(void)', '{', INDENT + 'CybEvt event;',
+                   INDENT + 'event.sig = CYB_INIT_SIG;', INDENT + 'the_sm_finished = 0;',
+                   INDENT + 'CybHsm_ctor(&the_sm, CYB_STATE_CAST(&{}));'.format(ROOT_INITIAL),
+                   INDENT + 'CybMsm_init(&the_sm, &event);', '}', '', 'void sm_loop(void)', '{')
+        loop = self.sections.get(conventions.SECTION_LOOP)
+        if loop:
+            self.__code(writer, '\n'.join(loop), SECTION_TITLES[conventions.SECTION_LOOP], 'loop',
+                        INDENT)
+        writer.add('}', '',
+                   'const char *sm_signal_name(CybSignal sig)', '{',
+                   INDENT + 'if (sig < CYB_USER_SIG || sig >= SM_LAST_SIG) {',
+                   INDENT * 2 + 'return NULL;', INDENT + '}',
+                   INDENT + 'return signal_names[sig - CYB_USER_SIG];', '}', '',
+                   'CybSignal sm_signal_by_name(const char *name)', '{',
+                   INDENT + 'for (CybSignal sig = CYB_USER_SIG; sig < SM_LAST_SIG; sig++) {',
+                   INDENT * 2 + 'if (strcmp(signal_names[sig - CYB_USER_SIG], name) == 0) {',
+                   INDENT * 3 + 'return sig;', INDENT * 2 + '}', INDENT + '}',
+                   INDENT + 'return CYB_EMPTY_SIG;', '}', '',
+                   'int sm_signal_used(CybSignal sig)', '{',
+                   INDENT + 'if (sig < CYB_USER_SIG || sig >= SM_LAST_SIG) {',
+                   INDENT * 2 + 'return 0;', INDENT + '}',
+                   INDENT + 'return signal_used[sig - CYB_USER_SIG];', '}')
+        return writer.text()
+
+    # ------------------------------------------------------------------------
+    # the program
+
+    def libraries(self):
+        result = []
+        for component in self.components:
+            result += [name for name in component.libraries if name not in result]
+        return result
+
+    def write(self, outdir):
+        """Write the program into the directory; the list of the written files."""
+        self.sketch = sketch_name(os.path.basename(os.path.normpath(os.path.abspath(outdir))))
+        scripts = self.__scripts()
+        copies = [(os.path.join(self.dispatcher, f), f) for f in places.DISPATCHER_FILES]
+        copies += [(path, os.path.basename(path)) for path in self.platform.files]
+        for component in self.components:
+            copies += [(path, os.path.basename(path)) for path in component.files]
+        copies += [(path, os.path.basename(path)) for path in scripts]
+        templates = [(source, string.Template(target).substitute(sketch=self.sketch))
+                     for source, target in self.platform.templates]
+        sources = {}
+        for name in [HEADER, MACHINE] + [target for _, target in templates]:
+            sources[name] = None
+        unique = []
+        for path, name in copies:
+            if name in sources:
+                if sources[name] != os.path.abspath(path):
+                    raise GeneratorError("two files named {}: {} and {}".format(
+                        name, sources[name] or 'the generated one', path))
+                continue
+            sources[name] = os.path.abspath(path)
+            unique.append((path, name))
+        values = {
+            'sketch': self.sketch,
+            'hal_includes': '\n'.join('#include "{}"'.format(f) for f in self.__imports()),
+            'hal_init': '\n'.join('{}();'.format(c.init) for c in self.components
+                                  if c.init is not None),
+            'hal_loop': '\n'.join('{}();'.format(a) for c in self.components for a in c.loop),
+            'loop_code': 'sm_loop();',
+            'c_sources': ' '.join(sorted(n for n in sources if n.endswith('.c'))),
+            'cpp_sources': ' '.join(sorted(n for n in sources if n.endswith('.cpp'))),
+        }
+        texts = [(HEADER, self.header()), (MACHINE, self.machine_code(scripts))]
+        for source, target in templates:
+            with open(source, encoding='utf-8') as template:
+                texts.append((target, fill(template.read(), values)))
+        os.makedirs(outdir, exist_ok=True)
+        written = []
+        for name, text in texts:
+            path = os.path.join(outdir, name)
+            with open(path, 'w', encoding='utf-8') as out:
+                out.write(text)
+            written.append(path)
+        for path, name in unique:
+            target = os.path.join(outdir, name)
+            shutil.copyfile(path, target)
+            written.append(target)
+        return written

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <data key="gFormat">Cyberiada-GraphML-1.0</data>
+  <key id="gFormat" for="graphml" attr.name="format" attr.type="string"/>
+  <key id="dName" for="graph" attr.name="name" attr.type="string"/>
+  <key id="dName" for="node" attr.name="name" attr.type="string"/>
+  <key id="dStateMachine" for="graph" attr.name="stateMachine" attr.type="string"/>
+  <key id="dNote" for="node" attr.name="note" attr.type="string"/>
+  <key id="dVertex" for="node" attr.name="vertex" attr.type="string"/>
+  <key id="dData" for="node" attr.name="data" attr.type="string"/>
+  <key id="dData" for="edge" attr.name="data" attr.type="string"/>
+  <graph id="G0" edgedefault="directed">
+    <data key="dStateMachine"/>
+    <data key="dName">terminate</data>
+    <node id="nMeta">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_META</data>
+      <data key="dData">standardVersion/ 1.0
+
+platform/ LinuxConsole
+
+platformLanguage/ C</data>
+    </node>
+    <node id="nInit">
+      <data key="dNote">formal</data>
+      <data key="dName">Global Initialization</data>
+      <data key="dData">#include &lt;stdio.h&gt;</data>
+    </node>
+    <node id="n0">
+      <data key="dVertex">initial</data>
+    </node>
+    <node id="n1">
+      <data key="dName">A</data>
+      <data key="dData">exit/
+printf("exit A\n");
+
+PING/
+printf("pong\n");</data>
+    </node>
+    <node id="n2">
+      <data key="dVertex">terminate</data>
+    </node>
+    <edge id="e0" source="n0" target="n1">
+    </edge>
+    <edge id="e1" source="n1" target="n2">
+      <data key="dData">KILL/</data>
+    </edge>
+  </graph>
+</graphml>

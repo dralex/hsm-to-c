@@ -1,0 +1,34 @@
+ENTER Idle
+idle 0
+> GO
+go
+EXIT Idle
+ENTER Busy
+busy
+> TICK
+tick 1
+> TICK
+tick 2
+> TICK
+EXIT Busy
+leave busy
+ENTER Idle
+idle 2
+> RESET
+> GO
+go
+EXIT Idle
+ENTER Busy
+busy
+> RESET
+EXIT Busy
+leave busy
+ENTER Busy
+busy
+> STOP
+EXIT Busy
+leave busy
+ENTER Idle
+idle 2
+> NOPE
+unknown event: NOPE

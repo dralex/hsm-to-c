@@ -1,0 +1,39 @@
+{
+  "id": "LinuxConsole",
+  "language": "C",
+  "description": "The Linux console: the events from the standard input, a virtual clock, the trace on the standard output",
+  "files": ["cyb_trace.h"],
+  "templates": {"main.c.in": "main.c", "Makefile.in": "Makefile"},
+  "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
+  "upload": null,
+  "run": ["${dir}/${sketch}"],
+  "inputEvents": true,
+  "components": {
+    "timer": {
+      "importFiles": ["cyb_timer.h"],
+      "buildFiles": ["cyb_timer.h", "cyb_timer.c"],
+      "initializationFunction": "cyb_timer_init",
+      "loopActions": ["cyb_timer_update"],
+      "signals": {
+        "TIME_TICK": {"description": "every CYB_TICK_MS (100) ms"},
+        "TIME_TICK_1S": {"description": "every second"},
+        "TIME_TICK_1M": {"description": "every minute"},
+        "TIME_TICK_1H": {"description": "every hour"},
+        "TIMER_ELAPSED": {"description": "the timer started by hal_timer_start() ran out"}
+      },
+      "methods": {
+        "hal_timer_start": {"parameters": [{"name": "ms", "type": "unsigned long"}],
+                            "description": "start the one-shot timer, restart a running one"},
+        "hal_timer_stop": {"description": "stop the timer, no TIMER_ELAPSED"},
+        "hal_timer_left": {"returns": "unsigned long", "description": "the ms left, 0 when stopped"},
+        "hal_time": {"returns": "unsigned long", "description": "the ms since the start"}
+      }
+    },
+    "console": {
+      "importFiles": ["cyb_console.h"],
+      "buildFiles": ["cyb_console.h", "cyb_console.c"],
+      "initializationFunction": "cyb_console_init",
+      "loopActions": ["cyb_console_update"]
+    }
+  }
+}

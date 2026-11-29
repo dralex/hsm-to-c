@@ -1,0 +1,4 @@
+#!/bin/bash
+
+FILES="hsmc test/testenv.py test/graphs_test.py test/unit_test.py"
+pylint --disable=I1101,C0301,W0703 $FILES

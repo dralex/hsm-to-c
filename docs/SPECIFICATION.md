@@ -23,7 +23,8 @@ The options of all three:
 
 `hsmc-gencode` writes the program into `OUTDIR`, created when missing; the
 files it writes are replaced, other files are kept. The name of the program
-(`${sketch}`) is the last component of `OUTDIR`.
+(`${sketch}`) is the last component of `OUTDIR`, transliterated to ASCII, the
+characters other than letters, digits, `_`, `.`, `-` replaced by `_`.
 
 `hsmc-build` writes the program into `--out DIR`, by default
 `build/<platform>/<diagram name>` in the current directory, and runs the build
@@ -56,9 +57,10 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   "description": "The Linux console: events from the standard input, a virtual clock",
   "files": ["cyb_trace.h"],
   "templates": {"main.c.in": "main.c", "Makefile.in": "Makefile"},
-  "build": ["make", "-C", "${dir}"],
+  "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
   "upload": null,
   "run": ["${dir}/${sketch}"],
+  "inputEvents": true,
   "components": {"timer": {}, "console": {}}
 }
 ```
@@ -69,6 +71,8 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   `${sketch}`;
 * `build`, `upload`, `run` - the commands, `null` when the platform has none;
   they may use `${dir}` (the program directory), `${sketch}` and `${port}`;
+* `inputEvents` - `true` when the platform delivers any event of the diagram
+  (a console): no warning about the events no component raises;
 * `components` - the components of the platform HAL, as below.
 
 ## The HAL Description
@@ -152,7 +156,9 @@ on its line expands to lines indented as the placeholder.
 * `const char *sm_signal_name(CybSignal sig)` - the event name, `NULL` for an
   unknown signal;
 * `CybSignal sm_signal_by_name(const char *name)` - `CYB_EMPTY_SIG` for an
-  unknown name.
+  unknown name;
+* `int sm_signal_used(CybSignal sig)` - 1 when the machine has a transition
+  of the signal.
 
 `sm.c` starts with a comment naming the diagram, the machine, the platform and
 the version of the generator; it carries no copyright of its own. Its handler
@@ -184,7 +190,9 @@ Events, in this order when several fall due together:
 
 The Linux module adds `cyb_timer_advance(unsigned long ms)`, which moves the
 virtual clock and dispatches every event falling due on the way, in the time
-order, and `cyb_timer_realtime(int on)`, which switches to the wall clock.
+order, and `cyb_timer_realtime(int on)`, which switches to the wall clock. It
+traces the time events the machine uses before dispatching them and
+dispatches nothing after the machine has finished.
 
 ### Console Module
 
@@ -211,14 +219,15 @@ An unknown name prints `unknown event: NAME` and is skipped.
 
 `cyb_trace.h` of the platform defines `CYB_TRACE_ENTER(name)` and
 `CYB_TRACE_EXIT(name)`, called by the handlers with the state name. Arduino Uno
-defines them empty. The Linux console prints:
+defines them empty. The Linux console defines `CYB_TRACE_EVENT(name)` for its
+timer too and prints:
 
 | Line | When |
 |---|---|
 | `ENTER <state>` | a state is entered |
 | `EXIT <state>` | a state is left |
-| `EVENT <name>` | a time event was taken by the machine |
-| `ERROR <text>` | the dispatcher reported an error |
+| `EVENT <name>` | a time event the machine uses is dispatched |
+| `ERROR <text>` | the dispatcher reported an error: `too deep`, `nested dispatch`, `no true branch` |
 
 ## The Diagrams
 

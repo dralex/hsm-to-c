@@ -1,0 +1,1 @@
+REFUSED history pseudostates are not supported

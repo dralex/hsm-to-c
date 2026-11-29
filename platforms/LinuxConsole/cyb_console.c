@@ -1,0 +1,138 @@
+/* -----------------------------------------------------------------------------
+ * HSM-to-C platform HAL
+ *
+ * The Linux console: the events from the standard input
+ *
+ * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 3 of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ * Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this program. If not, see https://www.gnu.org/licenses/
+ *
+ * ----------------------------------------------------------------------------- */
+
+#define _POSIX_C_SOURCE 200809L
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/select.h>
+
+#include "cyb_console.h"
+#include "cyb_timer.h"
+#include "sm.h"
+
+/* The wait for the input in the real time mode, ms */
+#ifndef CYB_POLL_MS
+#define CYB_POLL_MS 10L
+#endif
+#define LINE_SIZE 256
+
+static int realtime;
+static int running = 1;
+
+static const char *const errors[] = {"", "too deep", "nested dispatch", "no true branch"};
+
+static void on_error(CybHsm *const me, int code)
+{
+    (void)(me);
+    if (code > 0 && (size_t)code < sizeof(errors) / sizeof(errors[0])) {
+        printf("ERROR %s\n", errors[code]);
+    } else {
+        printf("ERROR %d\n", code);
+    }
+}
+
+void cyb_console_args(int argc, char **argv)
+{
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--realtime") == 0) {
+            realtime = 1;
+        } else if (strcmp(argv[i], "--help") == 0) {
+            printf("usage: %s [--realtime]\n"
+                   "The input: an event name a line, +N to advance the clock by N ms, "
+                   "# comment.\n", argv[0]);
+            exit(0);
+        } else {
+            fprintf(stderr, "%s: unknown argument %s\n", argv[0], argv[i]);
+            exit(2);
+        }
+    }
+}
+
+void cyb_console_init(void)
+{
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    CybHsm_on_error = &on_error;
+    cyb_timer_realtime(realtime);
+}
+
+static void handle(char *line)
+{
+    char *end = line + strlen(line);
+    while (end > line && isspace((unsigned char)end[-1])) {
+        *--end = '\0';
+    }
+    while (isspace((unsigned char)*line)) {
+        line++;
+    }
+    if (*line == '\0' || *line == '#') {
+        return;
+    }
+    printf("> %s\n", line);
+    if (*line == '+') {
+        char *rest;
+        unsigned long ms = strtoul(line + 1, &rest, 10);
+        if (rest == line + 1 || *rest != '\0') {
+            printf("bad time step: %s\n", line);
+        } else if (realtime) {
+            printf("time steps need the virtual clock\n");
+        } else {
+            cyb_timer_advance(ms);
+        }
+        return;
+    }
+    CybSignal sig = sm_signal_by_name(line);
+    if (sig == CYB_EMPTY_SIG) {
+        printf("unknown event: %s\n", line);
+        return;
+    }
+    SIGNAL_DISPATCH(&the_sm, sig);
+}
+
+void cyb_console_update(void)
+{
+    char line[LINE_SIZE];
+    if (!running) {
+        return;
+    }
+    if (realtime) {
+        fd_set set;
+        struct timeval wait = {0, CYB_POLL_MS * 1000L};
+        FD_ZERO(&set);
+        FD_SET(0, &set);
+        if (select(1, &set, NULL, NULL, &wait) <= 0) {
+            return;
+        }
+    }
+    if (fgets(line, sizeof(line), stdin) == NULL) {
+        running = 0;
+        return;
+    }
+    handle(line);
+}
+
+int cyb_console_running(void)
+{
+    return running;
+}

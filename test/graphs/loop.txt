@@ -1,0 +1,5 @@
+ENTER Idle
+> SHOW
+loops 0 twice 0
+> SHOW
+loops 2 twice 4

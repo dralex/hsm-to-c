@@ -1,0 +1,4 @@
+ENTER A
+> PING
+pong
+> KILL

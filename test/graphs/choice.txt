@@ -1,0 +1,36 @@
+ENTER S
+S x=0
+> GO
+act1
+EXIT S
+exit S x=10
+act2 big
+ENTER Big
+> NEXT
+EXIT Big
+exit Big x=25
+ENTER R
+ENTER R1
+> BACK
+EXIT R1
+EXIT R
+ENTER S
+S x=25
+> GO
+act1
+EXIT S
+exit S x=35
+act2 big
+ENTER Big
+> BACK
+EXIT Big
+exit Big x=50
+ENTER S
+S x=50
+> ZERO
+> GO
+act1
+EXIT S
+exit S x=-10
+act2 small
+ENTER Small
