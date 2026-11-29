@@ -73,7 +73,7 @@ $$(HEX): $$(ELF)
 	           f, f * 100 / flash, r, r * 100 / ram }'; fi
 
 $$(ELF): $$(OBJECTS) nrf51.ld
-	$$(LINK) $$(LDFLAGS) -o $$@ $$(OBJECTS)
+	$$(LINK) $$(LDFLAGS) -o $$@ $$(OBJECTS) -lm
 
 # the objects follow the mode: TRACE=1, the emulator build
 $$(BUILD)/mode: FORCE

@@ -230,6 +230,37 @@
           "description": "a uniform number of min..max"
         }
       }
+    },
+    "motion": {
+      "importFiles": ["cyb_motion.h"],
+      "buildFiles": ["cyb_motion.h", "cyb_motion.c"],
+      "initializationFunction": "cyb_motion_init",
+      "loopActions": ["cyb_motion_update"],
+      "signals": {
+        "GESTURE_SHAKE": {"description": "the board is shaken"},
+        "GESTURE_FREEFALL": {"description": "the board falls"},
+        "GESTURE_TILT_LEFT": {"description": "tilted to the left"},
+        "GESTURE_TILT_RIGHT": {"description": "tilted to the right"},
+        "GESTURE_LOGO_UP": {"description": "the logo up"},
+        "GESTURE_LOGO_DOWN": {"description": "the logo down"},
+        "GESTURE_FACE_UP": {"description": "the screen up"},
+        "GESTURE_FACE_DOWN": {"description": "the screen down"}
+      },
+      "methods": {
+        "hal_accel_x": {"returns": "int", "description": "the acceleration along x, mg"},
+        "hal_accel_y": {"returns": "int", "description": "the acceleration along y, mg"},
+        "hal_accel_z": {"returns": "int", "description": "the acceleration along z, mg"},
+        "hal_accel_strength": {"returns": "int", "description": "the magnitude of the acceleration, mg"},
+        "hal_pitch": {"returns": "int", "description": "the pitch, degrees"},
+        "hal_roll": {"returns": "int", "description": "the roll, degrees"},
+        "hal_compass_heading": {
+          "returns": "int",
+          "description": "0..359 degrees from the magnetic north; -1 until calibrated"
+        },
+        "hal_compass_calibrated": {"returns": "int", "description": "1 when the board has been turned around enough"},
+        "hal_compass_reset": {"description": "forget the calibration"},
+        "hal_motion_chip": {"returns": "const char *", "description": "the sensor found"}
+      }
     }
   }
 }

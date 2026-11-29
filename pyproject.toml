@@ -52,6 +52,8 @@ packages = ["hsmc"]
     "platforms/MicrobitV1/cyb_display.h",
     "platforms/MicrobitV1/cyb_font.c",
     "platforms/MicrobitV1/cyb_font.h",
+    "platforms/MicrobitV1/cyb_motion.c",
+    "platforms/MicrobitV1/cyb_motion.h",
     "platforms/MicrobitV1/cyb_nrf51.h",
     "platforms/MicrobitV1/cyb_pins.c",
     "platforms/MicrobitV1/cyb_pins.h",

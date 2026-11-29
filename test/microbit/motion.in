@@ -1,0 +1,57 @@
+# flat, the screen up: the posture after 5 samples
+@ACCEL 0 0 -1024
++120
+READ
+@ACCEL -1024 0 0
++120
+READ
+@ACCEL 0 1024 0
++120
+READ
+@ACCEL 0 512 -887
++20
+READ
+# falling
+@ACCEL 0 0 0
++120
+# shaken: 4 changes of sign
+@ACCEL 1000 0 -1024
++20
+@ACCEL -1000 0 -1024
++20
+@ACCEL 1000 0 -1024
++20
+@ACCEL -1000 0 -1024
++20
+@ACCEL 0 0 -1024
++700
+# the compass: not calibrated until every axis has spanned 30 uT
+COMPASS
+@MAG 40000 0 0
++20
+@MAG -40000 0 0
++20
+@MAG 0 40000 0
++20
+@MAG 0 -40000 0
++20
+COMPASS
+@MAG 0 0 40000
++20
+@MAG 0 0 -40000
++20
+# north, east, south, west on the flat board
+@MAG 30000 0 0
++20
+COMPASS
+@MAG 0 30000 0
++20
+COMPASS
+@MAG -30000 0 0
++20
+COMPASS
+@MAG 0 -30000 0
++20
+COMPASS
+RESET
+COMPASS

@@ -1,0 +1,71 @@
+ENTER Watch
+chip emulator
+> @ACCEL 0 0 -1024
+> +120
+face up at 120
+> READ
+x 0 y 0 z -1024 strength 1024 pitch 0 roll 0
+> @ACCEL -1024 0 0
+> +120
+tilt left at 240
+> READ
+x -1024 y 0 z 0 strength 1024 pitch 0 roll -90
+> @ACCEL 0 1024 0
+> +120
+logo up at 360
+> READ
+x 0 y 1024 z 0 strength 1024 pitch 90 roll 0
+> @ACCEL 0 512 -887
+> +20
+> READ
+x 0 y 512 z -887 strength 1024 pitch 29 roll 0
+> @ACCEL 0 0 0
+> +120
+freefall at 500
+> @ACCEL 1000 0 -1024
+> +20
+> @ACCEL -1000 0 -1024
+> +20
+> @ACCEL 1000 0 -1024
+> +20
+> @ACCEL -1000 0 -1024
+> +20
+shake at 580
+> @ACCEL 0 0 -1024
+> +700
+face up at 1280
+> COMPASS
+calibrated 0 heading -1
+> @MAG 40000 0 0
+> +20
+> @MAG -40000 0 0
+> +20
+> @MAG 0 40000 0
+> +20
+> @MAG 0 -40000 0
+> +20
+> COMPASS
+calibrated 0 heading -1
+> @MAG 0 0 40000
+> +20
+> @MAG 0 0 -40000
+> +20
+> @MAG 30000 0 0
+> +20
+> COMPASS
+calibrated 1 heading 0
+> @MAG 0 30000 0
+> +20
+> COMPASS
+calibrated 1 heading 270
+> @MAG -30000 0 0
+> +20
+> COMPASS
+calibrated 1 heading 180
+> @MAG 0 -30000 0
+> +20
+> COMPASS
+calibrated 1 heading 90
+> RESET
+> COMPASS
+calibrated 0 heading -1

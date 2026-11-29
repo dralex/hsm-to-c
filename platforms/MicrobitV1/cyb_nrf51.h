@@ -373,6 +373,7 @@ typedef struct {
 #define GPIO_PIN_CNF_PULL_Pulldown   (1UL << 2)
 #define GPIO_PIN_CNF_PULL_Pullup     (3UL << 2)
 #define GPIO_PIN_CNF_DRIVE_H0H1      (3UL << 8)
+#define GPIO_PIN_CNF_DRIVE_S0D1      (6UL << 8)
 #define TIMER_MODE_Timer             0UL
 #define TIMER_BITMODE_32Bit          3UL
 #define TIMER_SHORTS_COMPARE0_CLEAR  1UL

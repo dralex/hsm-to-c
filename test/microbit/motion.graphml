@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <data key="gFormat">Cyberiada-GraphML-1.0</data>
+  <key id="gFormat" for="graphml" attr.name="format" attr.type="string"/>
+  <key id="dName" for="graph" attr.name="name" attr.type="string"/>
+  <key id="dName" for="node" attr.name="name" attr.type="string"/>
+  <key id="dStateMachine" for="graph" attr.name="stateMachine" attr.type="string"/>
+  <key id="dNote" for="node" attr.name="note" attr.type="string"/>
+  <key id="dVertex" for="node" attr.name="vertex" attr.type="string"/>
+  <key id="dData" for="node" attr.name="data" attr.type="string"/>
+  <key id="dData" for="edge" attr.name="data" attr.type="string"/>
+  <graph id="G0" edgedefault="directed">
+    <data key="dStateMachine"/>
+    <data key="dName">motion</data>
+    <node id="nMeta">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_META</data>
+      <data key="dData">standardVersion/ 1.0
+
+platform/ MicrobitV1
+
+platformLanguage/ C</data>
+    </node>
+    <node id="nInit">
+      <data key="dNote">formal</data>
+      <data key="dName">Global Initialization</data>
+      <data key="dData">#include &lt;stdio.h&gt;
+
+static void gesture(const char *name)
+{
+    printf("%s at %lu\n", name, hal_time());
+}</data>
+    </node>
+    <node id="n0">
+      <data key="dVertex">initial</data>
+    </node>
+    <node id="n1">
+      <data key="dName">Watch</data>
+      <data key="dData">entry/
+printf("chip %s\n", hal_motion_chip());
+
+GESTURE_SHAKE/
+gesture("shake");
+
+GESTURE_FREEFALL/
+gesture("freefall");
+
+GESTURE_TILT_LEFT/
+gesture("tilt left");
+
+GESTURE_TILT_RIGHT/
+gesture("tilt right");
+
+GESTURE_LOGO_UP/
+gesture("logo up");
+
+GESTURE_LOGO_DOWN/
+gesture("logo down");
+
+GESTURE_FACE_UP/
+gesture("face up");
+
+GESTURE_FACE_DOWN/
+gesture("face down");
+
+READ/
+printf("x %d", hal_accel_x());
+printf(" y %d", hal_accel_y());
+printf(" z %d", hal_accel_z());
+printf(" strength %d", hal_accel_strength());
+printf(" pitch %d", hal_pitch());
+printf(" roll %d\n", hal_roll());
+
+COMPASS/
+printf("calibrated %d", hal_compass_calibrated());
+printf(" heading %d\n", hal_compass_heading());
+
+RESET/
+hal_compass_reset();</data>
+    </node>
+    <edge id="e0" source="n0" target="n1"/>
+  </graph>
+</graphml>

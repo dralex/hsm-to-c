@@ -25,6 +25,7 @@
 
 #include "cyb_board.h"
 #include "cyb_buttons.h"
+#include "cyb_motion.h"
 #include "cyb_nrf51.h"
 #include "cyb_pins.h"
 #include "cyb_sensors.h"
@@ -75,7 +76,7 @@ void cyb_board_dispatch(CybSignal sig)
 #define ARGUMENTS 4
 
 /* "A 1": the button A pressed; "PIN 1 0", "TOUCH 0 1", "ANALOG 2 512",
-   "TEMP 25", "SEED 7" */
+   "TEMP 25", "SEED 7", "ACCEL 0 0 -1024", "MAG 20000 0 40000" */
 int cyb_board_simulate(const char *line)
 {
     char name[NAME_SIZE];
@@ -115,6 +116,10 @@ int cyb_board_simulate(const char *line)
         cyb_sensors_simulate_temperature((int)args[0]);
     } else if (count == 1 && strcmp(name, "SEED") == 0) {
         cyb_sensors_simulate_seed((unsigned long)args[0]);
+    } else if (count == 3 && strcmp(name, "ACCEL") == 0) {
+        cyb_motion_simulate_accel(args[0], args[1], args[2]);
+    } else if (count == 3 && strcmp(name, "MAG") == 0) {
+        cyb_motion_simulate_mag(args[0], args[1], args[2]);
     } else {
         return 0;
     }

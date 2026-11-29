@@ -709,9 +709,11 @@ P0.30, 100 kHz) by its identity register:
 | v1.5 | LSM303AGR accelerometer | `0x19` | `0x0F` = `0x33` |
 | v1.5 | LSM303AGR magnetometer | `0x1E` | `0x4F` = `0x40` |
 
-The sensor is read every 20 ms, at ±2 g, when the diagram uses a gesture
-event or after the first call below; the axes and signs are those of MakeCode
-on both boards.
+The accelerometer is read every 20 ms (`CYB_MOTION_PERIOD_MS`), at ±2 g, when
+the diagram uses a gesture event or after the first call below, the
+magnetometer after the first compass call; the samples a late loop missed are
+taken at once (32 at most). The axes, the signs and the scale (1 g about 1024
+mg) are those of MakeCode and the DAL on both boards.
 
 | Function | Gives |
 |---|---|
@@ -720,7 +722,7 @@ on both boards.
 | `hal_pitch()`, `hal_roll()` | degrees, -180..180 |
 | `hal_compass_heading()` | 0..359 degrees from the magnetic north, tilt compensated; -1 until calibrated |
 | `hal_compass_calibrated()`, `hal_compass_reset()` | 1 when every axis has spanned enough while the board was turned around; forget the calibration |
-| `hal_motion_chip()` | `"MMA8653+MAG3110"`, `"LSM303AGR"` or `"none"` |
+| `hal_motion_chip()` | `"MMA8653+MAG3110"`, `"LSM303AGR"` or `"none"`; `"emulator"` in the emulator |
 
 Without a sensor the values are 0, the heading -1 and no gesture comes.
 
@@ -733,7 +735,10 @@ Without a sensor the values are 0, the heading -1 and no gesture comes.
 | `GESTURE_FACE_UP`, `GESTURE_FACE_DOWN` | z below -800, above 800 mg |
 
 A posture is raised when it has held for 5 samples (100 ms) and differs from
-the last one raised; the checks go in the order of the table.
+the last one held, the neutral posture counted; the checks go in the order of
+the table. The heading uses the pitch and the roll of the accelerometer and
+the magnetometer centred and scaled by the extremes seen (`CYB_COMPASS_SPAN_NT`,
+30000 nT, on every axis).
 
 ### Radio Module
 
@@ -786,6 +791,8 @@ lacks driven by the input and shown in the output:
 | `@ANALOG <pin> <value>` | the value `hal_pin_analog_read()` gives (0 at the start) |
 | `@TEMP <celsius>` | the temperature (20 at the start) |
 | `@SEED <n>` | the seed of `hal_random()` (1 at the start) |
+| `@ACCEL <x> <y> <z>` | the acceleration of the next samples, mg (0 at the start) |
+| `@MAG <x> <y> <z>` | the magnetic field of the next samples, nT, north east down |
 | `# ...`, empty | ignored |
 | EOT (`0x04`) | the end of the input |
 
