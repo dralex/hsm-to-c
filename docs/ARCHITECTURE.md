@@ -195,7 +195,7 @@ without a true branch).
 | Command | Does |
 |---|---|
 | `hsmc-gencode` | writes the program into a directory |
-| `hsmc-build` | generates and builds, the compiler errors by element; `--upload [PORT]` (Arduino, the port detected), `--run` (Linux) |
+| `hsmc-build` | generates and builds, the compiler errors by element; `--upload [--port PORT]` (Arduino, the port detected), `--run` (Linux) |
 | `hsmc-check` | generates and compiles the machine with the host compiler, reports by diagram element (text or JSON) |
 
 ## The editor plugin

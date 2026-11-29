@@ -34,6 +34,7 @@ DISPATCHER_ENV = 'HSMC_DISPATCHER_DIR'
 DISPATCHER_FILES = ('hsm.h', 'hsm.c')
 HAL_DIR = 'hal'
 ARDUINO_CLI = 'arduino-cli'
+FQBN_OPTION = '--fqbn'
 # the source tree of this tool, when it runs from one
 SOURCE_TREE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the prefixes of the installed data: this Python, the user base, the system
@@ -114,12 +115,70 @@ def command(platform, key, values):
     return [string.Template(arg).substitute(values) for arg in argv]
 
 
-def run(argv, cwd=None):
-    """Run a command with the standard streams of this process."""
+class ToolError(ManifestError):
+    """A tool of the platform cannot be run."""
+
+
+def run(argv, cwd=None, stdin=None):
+    """Run a command with the standard output of this process; the exit code."""
     try:
-        return subprocess.call(argv, cwd=cwd)
+        return subprocess.call(argv, cwd=cwd, stdin=stdin)
     except OSError as e:
-        raise ManifestError("cannot run {}: {}".format(argv[0], e.strerror)) from e
+        raise ToolError("cannot run {}: {}".format(argv[0], e.strerror)) from e
+
+
+def run_captured(argv, cwd=None):
+    """Run a command, its output passed through and kept: (code, output)."""
+    try:
+        process = subprocess.Popen(argv, cwd=cwd, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True, errors='replace')
+    except OSError as e:
+        raise ToolError("cannot run {}: {}".format(argv[0], e.strerror)) from e
+    lines = []
+    for line in process.stdout:
+        sys.stdout.write(line)
+        sys.stdout.flush()
+        lines.append(line)
+    return process.wait(), ''.join(lines)
+
+
+def detect_port(platform):
+    """The serial port of the one board of the platform that arduino-cli finds."""
+    upload = platform.commands.get('upload') or ['']
+    if os.path.basename(upload[0]) != ARDUINO_CLI or FQBN_OPTION not in upload[:-1]:
+        raise ManifestError("the platform {} cannot detect its port: give the port".format(
+            platform.id))
+    fqbn = upload[upload.index(FQBN_OPTION) + 1]
+    try:
+        output = subprocess.run([upload[0], 'board', 'list', '--format', 'json'], check=True,
+                                capture_output=True, text=True).stdout
+    except OSError as e:
+        raise ToolError("cannot run {}: {}".format(upload[0], e.strerror)) from e
+    except subprocess.CalledProcessError as e:
+        raise ManifestError("cannot list the boards: {}".format(e.stderr.strip())) from e
+    try:
+        data = json.loads(output or '{}')
+    except ValueError as e:
+        raise ManifestError("cannot read the board list: {}".format(e)) from e
+    # the format of arduino-cli 1.x, a list in the older versions
+    ports = data.get('detected_ports', []) if isinstance(data, dict) else data
+    found, seen = [], []
+    for item in ports:
+        address = (item.get('port') or {}).get('address')
+        boards = item.get('matching_boards') or []
+        if not address:
+            continue
+        names = ', '.join(b.get('name', '?') for b in boards)
+        seen.append('{} ({})'.format(address, names) if names else address)
+        if any(b.get('fqbn') == fqbn for b in boards):
+            found.append(address)
+    if len(found) == 1:
+        return found[0]
+    if not found:
+        raise ManifestError("no {} board is connected; the ports: {}".format(
+            fqbn, '; '.join(seen) or 'none'))
+    raise ManifestError("several {} boards are connected ({}): give the port".format(
+        fqbn, ', '.join(found)))
 
 
 def missing_libraries(platform, libraries):

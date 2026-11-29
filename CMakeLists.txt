@@ -78,8 +78,8 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/docs/ARCHITECTURE.md
 find_package(Python3 3.8 COMPONENTS Interpreter)
 if(Python3_FOUND)
   enable_testing()
-  foreach(suite "unit;unit_test.py" "diagrams;graphs_test.py" "arduino;arduino_test.py"
-          "plugin;plugin_test.py")
+  foreach(suite "unit;unit_test.py" "diagrams;graphs_test.py" "build;build_test.py"
+          "arduino;arduino_test.py" "plugin;plugin_test.py")
     list(GET suite 0 name)
     list(GET suite 1 script)
     add_test(NAME ${name}

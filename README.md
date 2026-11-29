@@ -27,7 +27,7 @@ The documentation is located in the `docs` directory and contains:
     hsmc-gencode diagram.graphml out/blink           # write the program
     hsmc-build diagram.graphml                       # generate and build
     hsmc-build diagram.graphml --upload              # Arduino Uno: upload, the port detected
-    hsmc-build diagram.graphml --upload /dev/ttyACM0 #   or on this port
+    hsmc-build diagram.graphml --upload --port /dev/ttyACM0  # or on this port
     hsmc-build --platform LinuxConsole diagram.graphml --run --input scenario.in
     hsmc-check diagram.graphml                       # compile the action code
     python3 -m hsmc plugin                           # install the CyberiadaPro plugin

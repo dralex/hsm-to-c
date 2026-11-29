@@ -25,11 +25,14 @@ import os
 import sys
 
 from hsmc import VERSION
+from hsmc import findings as found
 from hsmc import platform as places
 from hsmc.gencode import Generator, GeneratorError, sketch_name
 from hsmc.manifest import ManifestError
 
 DEFAULT_OUT = 'build'
+# the exit code of a missing tool
+TOOL_MISSING = 3
 
 
 def make_parser(prog, description):
@@ -78,40 +81,80 @@ def build(argv=None):
     parser = make_parser(prog, 'Generate the C program of a diagram, build it, upload or run it')
     parser.add_argument('--out', metavar='DIR',
                         help='the program directory; build/<platform>/<diagram> by default')
+    parser.add_argument('--diagnostics', metavar='FILE',
+                        help='write the findings by element as the diagnostics file of the editor')
     action = parser.add_mutually_exclusive_group()
-    action.add_argument('--upload', metavar='PORT', help='upload the program to the controller')
+    action.add_argument('--upload', action='store_true',
+                        help='upload the program to the controller')
     action.add_argument('--run', action='store_true', help='run the program')
     parser.add_argument('--realtime', action='store_true',
                         help='run on the wall clock (the Linux console)')
+    parser.add_argument('--port', metavar='PORT',
+                        help='the port of --upload; the port of the one connected board by default')
+    parser.add_argument('--input', metavar='FILE', help='the input of the program run by --run')
     args = parser.parse_args(argv)
+    if args.input is not None and not args.run:
+        parser.error('--input needs --run')
+    if args.port and not args.upload:
+        parser.error('--port needs --upload')
+    findings = []
+    try:
+        return _build(prog, args, findings)
+    finally:
+        if args.diagnostics is not None:
+            found.write(args.diagnostics, findings)
+
+
+def _build(prog, args, findings):
     try:
         generator = _generator(args)
         outdir = args.out or os.path.join(
             DEFAULT_OUT, generator.platform.id,
             sketch_name(os.path.splitext(os.path.basename(args.diagram))[0]))
         generator.write(outdir)
-        _warnings(prog, generator)
-        missing = places.missing_libraries(generator.platform, generator.libraries())
+    except (GeneratorError, ManifestError, OSError) as e:
+        findings.append(found.error_finding(e))
+        return _error(prog, e)
+    _warnings(prog, generator)
+    findings.extend(found.generator_findings(generator))
+    platform = generator.platform
+    try:
+        missing = places.missing_libraries(platform, generator.libraries())
         if missing:
-            return _error(prog, 'the libraries are not installed: {} (arduino-cli lib install '
-                          '{})'.format(', '.join(missing), ' '.join(missing)))
-        values = {'dir': os.path.abspath(outdir), 'sketch': generator.sketch,
-                  'port': args.upload or ''}
+            raise ManifestError('the libraries are not installed: {} (arduino-cli lib install '
+                                '{})'.format(', '.join(missing), ' '.join(missing)))
+        port = args.port
+        if args.upload and not port:
+            port = places.detect_port(platform)
+            print('{}: the port {}'.format(prog, port))
+        values = {'dir': os.path.abspath(outdir), 'sketch': generator.sketch, 'port': port or ''}
         keys = ['build'] + (['upload'] if args.upload else []) + (['run'] if args.run else [])
-        commands = [(key, places.command(generator.platform, key, values)) for key in keys]
+        commands = [(key, places.command(platform, key, values)) for key in keys]
         for key, command in commands[1:]:
             if command is None:
-                return _error(prog, 'the platform {} has no {} command'.format(
-                    generator.platform.id, key))
+                raise ManifestError('the platform {} has no {} command'.format(platform.id, key))
         for key, command in commands:
             if command is None:
                 continue
-            if key == 'run':
-                return places.run(command + (['--realtime'] if args.realtime else []))
-            code = places.run(command)
+            if key == 'build':
+                code, output = places.run_captured(command)
+                findings.extend(found.compiler_findings(generator, output, code))
+            elif key == 'run':
+                command += ['--realtime'] if args.realtime else []
+                if args.input is None:
+                    return places.run(command)
+                with open(args.input, encoding='utf-8') as source:
+                    return places.run(command, stdin=source)
+            else:
+                code = places.run(command)
             if code != 0:
                 return _error(prog, 'the {} failed ({})'.format(key, code))
-    except (GeneratorError, ManifestError, OSError) as e:
+    except places.ToolError as e:
+        findings.append(found.error_finding(e, found.RULE_TOOLCHAIN))
+        _error(prog, e)
+        return TOOL_MISSING
+    except (ManifestError, OSError) as e:
+        findings.append(found.error_finding(e))
         return _error(prog, e)
     return 0
 

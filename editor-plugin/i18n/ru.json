@@ -8,7 +8,6 @@
   "Program directory": "Каталог программы",
   "The program goes into a subdirectory named after the document": "Программа записывается в подкаталог с именем документа",
   "Port": "Порт",
-  "The serial port of the controller": "Последовательный порт контроллера",
   "Generate the program...": "Сгенерировать программу...",
   "Write the C program of the diagram into the directory": "Записать программу на C по диаграмме ПРИМС в каталог",
   "Check the code": "Проверить код",
@@ -16,5 +15,6 @@
   "Build the program...": "Собрать программу...",
   "Generate the program and build it with the tools of the platform": "Сгенерировать программу и собрать её инструментами платформы",
   "Upload to the controller...": "Загрузить в контроллер...",
-  "Build the program and upload it to the controller on the port": "Собрать программу и загрузить её в контроллер через порт"
+  "Build the program and upload it to the controller on the port": "Собрать программу и загрузить её в контроллер через порт",
+  "The serial port of the controller; empty: the port of the one connected board": "Последовательный порт контроллера; пусто — порт единственной подключённой платы"
 }

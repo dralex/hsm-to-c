@@ -39,8 +39,8 @@
       "type": "string",
       "label": "Port",
       "scope": "persistent",
-      "default": "/dev/ttyACM0",
-      "description": "The serial port of the controller"
+      "default": "",
+      "description": "The serial port of the controller; empty: the port of the one connected board"
     }
   ],
   "actions": [
@@ -208,7 +208,13 @@
         "--out",
         "${outdir}/${document_name}",
         "--upload",
-        "${param:port}",
+        {
+          "if": "port",
+          "argv": [
+            "--port",
+            "${param:port}"
+          ]
+        },
         {
           "if": "main",
           "argv": [

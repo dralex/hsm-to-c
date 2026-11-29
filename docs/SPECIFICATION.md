@@ -11,7 +11,7 @@ The reasons are in `ARCHITECTURE.md`; the comments of a diagram are in
 
     hsmc-gencode [options] DIAGRAM OUTDIR
     hsmc-build   [options] DIAGRAM [--out DIR] [--diagnostics FILE]
-                 [--upload [PORT] | --run [--realtime] [--input FILE]]
+                 [--upload [--port PORT] | --run [--realtime] [--input FILE]]
     hsmc-check   [options] DIAGRAM [--json FILE]
 
 The options of all three:
@@ -34,9 +34,9 @@ command of the platform; its output is passed through.
 * `--diagnostics FILE` - writes the diagnostics file of the editor: the
   warnings of the generator and the compiler lines whose file is a `#line`
   label of the diagram, by element (as `hsmc-check`);
-* `--upload [PORT]` - runs the upload command (Arduino); without PORT the port
-  is the one serial port where `arduino-cli board list` finds a board of the
-  platform's FQBN; none or several are an error listing the ports;
+* `--upload` - runs the upload command (Arduino) on `--port PORT`; without it
+  the port is the one serial port where `arduino-cli board list` finds a board
+  of the platform's FQBN; none or several are an error listing the ports;
 * `--run` - runs the program (Linux) with the standard output of the command,
   its input from `--input FILE` or else the standard input; `--realtime` is
   passed to the program.
@@ -68,7 +68,7 @@ it in when it is missing):
 | `check` | diagnostics | `check DIAGRAM --json <file>` | |
 | `generate` | files | `gencode DIAGRAM <dir>/<document name>` | |
 | `build` | log, diagnostics | `build DIAGRAM --out <dir>/<document name> --diagnostics <file>` | |
-| `upload` | log, diagnostics | `build ... --upload [<port>]` | `platform/ ArduinoUno`, `arduino-cli` |
+| `upload` | log, diagnostics | `build ... --upload [--port <port>]` | `platform/ ArduinoUno`, `arduino-cli` |
 | `scenario` | log | `build DIAGRAM --platform LinuxConsole --out <run dir>/program --run --input <file>` | `make`, `cc` |
 | `run` (session) | log | `session DIAGRAM --tick <tick>` | `make`, `cc` |
 
