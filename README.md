@@ -59,8 +59,9 @@ installed.
 ## Requirements
 
 * Python 3.8 or later
-* `hsm-dispatcher-py` 0.2 or later (`hsmd.reader`), with the `CyberiadaML`
-  module or `cyberiadaml-py`
+* `hsm-dispatcher-py` 0.2.2 or later (`hsmd.reader`, `hsmd.conventions`,
+  `hsmd.session`), installed or in the sibling directory `../hsm-dispatcher-py`,
+  with the `CyberiadaML` module or `cyberiadaml-py`
 * `hsm-dispatcher-c` - the dispatcher sources, installed or in the sibling
   directory `../hsm-dispatcher-c`
 * `gcc`, `make` - the Linux console platform and `hsmc-check`

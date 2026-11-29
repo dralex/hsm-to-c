@@ -18,7 +18,7 @@ a platform - Arduino Uno, the Linux console - with the HAL of the platform and
 of the project, builds it and uploads it: the commands hsmc-gencode,
 hsmc-build and hsmc-check. Includes the plugin of CyberiadaPro, the Cyberiada
 state machine editor.")
-set(CPACK_DEBIAN_PACKAGE_DEPENDS "python3 (>= 3.8), python3-hsm-dispatcher (>> 0.2.1), hsm-dispatcher-c (>= 0.1.0), python3-libcyberiadamlpp (>= 1.0.7) | python3-cyberiadaml (>= 1.8.0)")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "python3 (>= 3.8), python3-hsm-dispatcher (>= 0.2.2), hsm-dispatcher-c (>= 0.1.0), python3-libcyberiadamlpp (>= 1.0.7) | python3-cyberiadaml (>= 1.8.0)")
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "gcc, make")
 set(CPACK_DEBIAN_PACKAGE_ENHANCES "cyberiada-pro")
 

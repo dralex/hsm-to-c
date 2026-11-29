@@ -31,8 +31,9 @@ import sys
 TEST_DIR = os.path.dirname(os.path.abspath(__file__))
 REPOSITORY = os.path.dirname(TEST_DIR)
 DISPATCHER = os.path.join(os.path.dirname(REPOSITORY), 'hsm-dispatcher-py')
-# the module of hsmd this tool needs
+# the module of hsmd this tool needs, the first release with it
 DISPATCHER_MODULE = 'hsmd.conventions'
+DISPATCHER_VERSION = '0.2.2'
 
 
 def _usable():
@@ -52,5 +53,8 @@ os.environ['PYTHONPATH'] = os.pathsep.join(
     PATHS + [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p])
 
 if not _usable():
-    sys.exit('no {}: install the current hsm-dispatcher-py or put it beside this '
-             'repository'.format(DISPATCHER_MODULE))
+    FOUND = importlib.util.find_spec('hsmd')
+    sys.exit('{}: install hsm-dispatcher-py {} or later, or put its source tree beside '
+             'this repository'.format(
+                 'the hsmd in {} has no {}'.format(os.path.dirname(FOUND.origin), DISPATCHER_MODULE)
+                 if FOUND else 'no hsmd', DISPATCHER_VERSION))
