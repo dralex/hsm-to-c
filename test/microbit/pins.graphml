@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <data key="gFormat">Cyberiada-GraphML-1.0</data>
+  <key id="gFormat" for="graphml" attr.name="format" attr.type="string"/>
+  <key id="dName" for="graph" attr.name="name" attr.type="string"/>
+  <key id="dName" for="node" attr.name="name" attr.type="string"/>
+  <key id="dStateMachine" for="graph" attr.name="stateMachine" attr.type="string"/>
+  <key id="dNote" for="node" attr.name="note" attr.type="string"/>
+  <key id="dVertex" for="node" attr.name="vertex" attr.type="string"/>
+  <key id="dData" for="node" attr.name="data" attr.type="string"/>
+  <key id="dData" for="edge" attr.name="data" attr.type="string"/>
+  <graph id="G0" edgedefault="directed">
+    <data key="dStateMachine"/>
+    <data key="dName">pins</data>
+    <node id="nMeta">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_META</data>
+      <data key="dData">standardVersion/ 1.0
+
+platform/ MicrobitV1
+
+platformLanguage/ C</data>
+    </node>
+    <node id="nInit">
+      <data key="dNote">formal</data>
+      <data key="dName">Global Initialization</data>
+      <data key="dData">#include &lt;stdio.h&gt;</data>
+    </node>
+    <node id="n0">
+      <data key="dVertex">initial</data>
+    </node>
+    <node id="n1">
+      <data key="dName">Digital</data>
+      <data key="dData">entry/
+hal_pin_write(8, 1);
+hal_pin_pull(12, CYB_PULL_UP);
+
+READ/
+printf("read %d\n", hal_pin_read(12));
+printf("analog %d %d\n", hal_pin_analog_read(1), hal_pin_analog_read(10));
+printf("other %d\n", hal_pin_analog_read(8));
+
+PIN0_DOWN/
+printf("P0 touched at %lu\n", hal_time());
+
+PIN0_UP/
+printf("P0 released at %lu\n", hal_time());</data>
+    </node>
+    <node id="n2">
+      <data key="dName">Pwm</data>
+      <data key="dData">entry/
+printf("pwm %d\n", hal_pin_analog_write(0, 512));
+printf("servo %d\n", hal_pin_servo(1, 90));
+printf("pwm %d\n", hal_pin_analog_write(2, 2000));
+printf("fourth %d\n", hal_pin_analog_write(13, 10));
+printf("again %d\n", hal_pin_analog_write(0, 0));</data>
+    </node>
+    <node id="n3">
+      <data key="dName">Tone</data>
+      <data key="dData">entry/
+hal_pin_tone(16, 440, 300);
+
+TONE_DONE/
+printf("tone done at %lu\n", hal_time());
+hal_pin_tone(16, 880, 0);
+
+STOP/
+hal_pin_tone_stop();</data>
+    </node>
+    <node id="n4">
+      <data key="dName">Sensors</data>
+      <data key="dData">entry/
+printf("temperature %d\n", hal_temperature());
+printf("dice %ld", hal_random(1, 6));
+printf(" %ld", hal_random(1, 6));
+printf(" %ld\n", hal_random(6, 1));
+printf("same %ld\n", hal_random(5, 5));</data>
+    </node>
+    <edge id="e0" source="n0" target="n1"/>
+    <edge id="e1" source="n1" target="n2">
+      <data key="dData">NEXT/</data>
+    </edge>
+    <edge id="e2" source="n2" target="n3">
+      <data key="dData">NEXT/</data>
+    </edge>
+    <edge id="e3" source="n3" target="n4">
+      <data key="dData">NEXT/</data>
+    </edge>
+  </graph>
+</graphml>

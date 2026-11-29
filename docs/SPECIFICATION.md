@@ -674,7 +674,7 @@ All the characters are of the Unicode BMP, so every editor font shows them.
 | `hal_pin_pull(int pin, int pull)` | `CYB_PULL_NONE`, `CYB_PULL_UP`, `CYB_PULL_DOWN` for the input |
 | `hal_pin_analog_read(int pin)` | 0..1023 of the supply on P0-P4, P10; -1 on the others |
 | `hal_pin_analog_write(int pin, int value)` | PWM 0..1023 of a 20 ms period; 3 pins at most, -1 for a fourth |
-| `hal_pin_servo(int pin, int degrees)` | a servo pulse of 0.5-2.5 ms for 0-180 degrees |
+| `hal_pin_servo(int pin, int degrees)` | a servo pulse of 0.5-2.5 ms for 0-180 degrees; -1 as above |
 | `hal_pin_tone(int pin, unsigned long hz, unsigned long ms)` | a square wave; `TONE_DONE` after `ms` (0: until stopped) |
 | `hal_pin_tone_stop()` | ends the tone, no `TONE_DONE` |
 
@@ -694,8 +694,8 @@ and the pin was not given another use.
 `cyb_sensors.h`.
 
 * `int hal_temperature(void)` - the chip temperature, degrees Celsius;
-* `long hal_random(long min, long max)` - a uniform number of `min..max`,
-  seeded by the random generator of the chip.
+* `long hal_random(long min, long max)` - a uniform number of `min..max`
+  (the bounds in any order), seeded by the random generator of the chip.
 
 ### Motion Module
 
@@ -780,12 +780,24 @@ lacks driven by the input and shown in the output:
 |---|---|
 | `NAME` | dispatch the event, echoed as `> NAME` |
 | `+N` | advance the clock by N ms, echoed as `> +N` |
-| `@A 1`, `@A 0`, `@B 1`, `@B 0` | press, release the button, echoed |
+| `@A 1`, `@A 0`, `@B 1`, `@B 0` | press, release the button |
+| `@PIN <pin> <level>` | the level `hal_pin_read()` gives (0 at the start) |
+| `@TOUCH <pad> 1`, `@TOUCH <pad> 0` | touch, release the pad P0-P2 |
+| `@ANALOG <pin> <value>` | the value `hal_pin_analog_read()` gives (0 at the start) |
+| `@TEMP <celsius>` | the temperature (20 at the start) |
+| `@SEED <n>` | the seed of `hal_random()` (1 at the start) |
 | `# ...`, empty | ignored |
 | EOT (`0x04`) | the end of the input |
 
-An unknown `@` line prints `unknown input: <line>`. Every change of the image
-prints `DISPLAY <row>/<row>/<row>/<row>/<row>`, `#` on and `.` off.
+The `@` lines are echoed as the others; an unknown one prints `unknown input:
+<line>`. The output shows what QEMU cannot:
+
+| Line | When |
+|---|---|
+| `DISPLAY <row>/<row>/<row>/<row>/<row>` | the image changes; `#` on, `.` off |
+| `PIN <pin> <level>` | `hal_pin_write()` |
+| `PWM <pin> <value>`, `SERVO <pin> <degrees>` | a PWM channel is set |
+| `TONE <pin> <hz> <ms>`, `TONE <pin> off` | a tone starts, ends |
 
 The loop ends when the machine finishes or the input ends; the program then
 leaves QEMU through semihosting with the status 0. `hsmc-build --run` runs

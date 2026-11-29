@@ -386,6 +386,17 @@ typedef struct {
 #define TWI_SHORTS_BB_SUSPEND        1UL
 #define TWI_SHORTS_BB_STOP           2UL
 #define RADIO_INTEN_END              (1UL << 3)
+#define TIMER_SHORTS_COMPARE3_CLEAR  (1UL << 3)
+#define GPIOTE_CONFIG_MODE_Task      3UL
+#define GPIOTE_CONFIG_PSEL_Pos       8UL
+#define GPIOTE_CONFIG_POLARITY_Toggle (3UL << 16)
+#define GPIOTE_CONFIG_OUTINIT_High   (1UL << 20)
+#define ADC_ENABLE_Enabled           1UL
+#define ADC_CONFIG_RES_10bit         2UL
+#define ADC_CONFIG_INPSEL_AnalogInputOneThirdPrescaling (2UL << 2)
+#define ADC_CONFIG_REFSEL_SupplyOneThirdPrescaling      (3UL << 5)
+#define ADC_CONFIG_PSEL_Pos          8UL
+#define RNG_CONFIG_DERCEN_Enabled    1UL
 
 /* The core: NVIC, SCB */
 #define CYB_NVIC_ISER (*(volatile uint32_t *)0xE000E100UL)

@@ -1,0 +1,45 @@
+ENTER Digital
+PIN 8 1
+> @PIN 12 1
+> @ANALOG 1 512
+> @ANALOG 10 1023
+> READ
+read 1
+analog 512 1023
+other -1
+> @TOUCH 0 1
+> +20
+P0 touched at 20
+> @TOUCH 0 0
+> +20
+P0 released at 40
+> NEXT
+EXIT Digital
+ENTER Pwm
+PWM 0 512
+pwm 0
+SERVO 1 90
+servo 0
+PWM 2 1023
+pwm 0
+fourth -1
+PWM 0 0
+again 0
+> NEXT
+EXIT Pwm
+ENTER Tone
+TONE 16 440 300
+> +300
+TONE 16 off
+tone done at 340
+TONE 16 880 0
+> STOP
+TONE 16 off
+> @TEMP 25
+> @SEED 7
+> NEXT
+EXIT Tone
+ENTER Sensors
+temperature 25
+dice 4 2 2
+same 5

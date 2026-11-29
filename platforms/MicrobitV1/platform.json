@@ -163,6 +163,73 @@
           "description": "the image moved right by dx, down by dy"
         }
       }
+    },
+    "pins": {
+      "importFiles": ["cyb_pins.h"],
+      "buildFiles": ["cyb_pins.h", "cyb_pins.c"],
+      "initializationFunction": "cyb_pins_init",
+      "loopActions": ["cyb_pins_update"],
+      "signals": {
+        "PIN0_DOWN": {"description": "the pad P0 is touched together with GND"},
+        "PIN0_UP": {"description": "the pad P0 is released"},
+        "PIN1_DOWN": {"description": "the pad P1 is touched together with GND"},
+        "PIN1_UP": {"description": "the pad P1 is released"},
+        "PIN2_DOWN": {"description": "the pad P2 is touched together with GND"},
+        "PIN2_UP": {"description": "the pad P2 is released"},
+        "TONE_DONE": {"description": "the tone of hal_pin_tone() has played its time"}
+      },
+      "methods": {
+        "hal_pin_write": {
+          "parameters": [{"name": "pin", "type": "int"}, {"name": "value", "type": "int"}],
+          "description": "an output, 0 or 1"
+        },
+        "hal_pin_read": {
+          "parameters": [{"name": "pin", "type": "int"}],
+          "returns": "int",
+          "description": "an input, 0 or 1"
+        },
+        "hal_pin_pull": {
+          "parameters": [{"name": "pin", "type": "int"}, {"name": "pull", "type": "int"}],
+          "description": "CYB_PULL_NONE, CYB_PULL_UP, CYB_PULL_DOWN"
+        },
+        "hal_pin_analog_read": {
+          "parameters": [{"name": "pin", "type": "int"}],
+          "returns": "int",
+          "description": "0..1023 on P0-P4, P10; -1 on the others"
+        },
+        "hal_pin_analog_write": {
+          "parameters": [{"name": "pin", "type": "int"}, {"name": "value", "type": "int"}],
+          "returns": "int",
+          "description": "PWM 0..1023, 3 pins at most; -1 for a fourth"
+        },
+        "hal_pin_servo": {
+          "parameters": [{"name": "pin", "type": "int"}, {"name": "degrees", "type": "int"}],
+          "returns": "int",
+          "description": "a servo pulse for 0-180 degrees"
+        },
+        "hal_pin_tone": {
+          "parameters": [
+            {"name": "pin", "type": "int"},
+            {"name": "hz", "type": "unsigned long"},
+            {"name": "ms", "type": "unsigned long"}
+          ],
+          "description": "a square wave, TONE_DONE after ms (0: until stopped)"
+        },
+        "hal_pin_tone_stop": {"description": "end the tone, no TONE_DONE"}
+      }
+    },
+    "sensors": {
+      "importFiles": ["cyb_sensors.h"],
+      "buildFiles": ["cyb_sensors.h", "cyb_sensors.c"],
+      "initializationFunction": "cyb_sensors_init",
+      "methods": {
+        "hal_temperature": {"returns": "int", "description": "the temperature of the chip, degrees Celsius"},
+        "hal_random": {
+          "parameters": [{"name": "min", "type": "long"}, {"name": "max", "type": "long"}],
+          "returns": "long",
+          "description": "a uniform number of min..max"
+        }
+      }
     }
   }
 }

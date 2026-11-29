@@ -1,0 +1,19 @@
+# the levels and the analog values read
+@PIN 12 1
+@ANALOG 1 512
+@ANALOG 10 1023
+READ
+# the pad P0 touched
+@TOUCH 0 1
++20
+@TOUCH 0 0
++20
+# PWM: three channels, the fourth refused
+NEXT
+# a tone of 300 ms, then one until stopped
+NEXT
++300
+STOP
+@TEMP 25
+@SEED 7
+NEXT

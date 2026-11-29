@@ -21,10 +21,13 @@
  * ----------------------------------------------------------------------------- */
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "cyb_board.h"
 #include "cyb_buttons.h"
 #include "cyb_nrf51.h"
+#include "cyb_pins.h"
+#include "cyb_sensors.h"
 #include "cyb_serial.h"
 #include "sm.h"
 
@@ -68,18 +71,54 @@ void cyb_board_dispatch(CybSignal sig)
 }
 
 #ifdef CYB_EMULATOR
-/* "A 1": the button A pressed; "B 0": B released */
+#define NAME_SIZE 8U
+#define ARGUMENTS 4
+
+/* "A 1": the button A pressed; "PIN 1 0", "TOUCH 0 1", "ANALOG 2 512",
+   "TEMP 25", "SEED 7" */
 int cyb_board_simulate(const char *line)
 {
-    char *rest;
-    if ((line[0] == 'A' || line[0] == 'B') && line[1] == ' ') {
-        long value = strtol(line + 2, &rest, 10);
-        if (rest != line + 2 && *rest == '\0') {
-            cyb_buttons_simulate(line[0] == 'A' ? CYB_BUTTON_A : CYB_BUTTON_B, (int)value);
-            return 1;
-        }
+    char name[NAME_SIZE];
+    long args[ARGUMENTS];
+    size_t length = 0;
+    int count = 0;
+    while (*line && *line != ' ' && length < sizeof(name) - 1) {
+        name[length++] = *line++;
     }
-    return 0;
+    name[length] = '\0';
+    while (*line) {
+        char *rest;
+        while (*line == ' ') {
+            line++;
+        }
+        if (*line == '\0') {
+            break;
+        }
+        if (count == ARGUMENTS) {
+            return 0;
+        }
+        args[count++] = strtol(line, &rest, 0);
+        if (rest == line) {
+            return 0;
+        }
+        line = rest;
+    }
+    if (count == 1 && (strcmp(name, "A") == 0 || strcmp(name, "B") == 0)) {
+        cyb_buttons_simulate(name[0] == 'A' ? CYB_BUTTON_A : CYB_BUTTON_B, (int)args[0]);
+    } else if (count == 2 && strcmp(name, "PIN") == 0) {
+        cyb_pins_simulate_level((int)args[0], (int)args[1]);
+    } else if (count == 2 && strcmp(name, "TOUCH") == 0) {
+        cyb_pins_simulate_touch((int)args[0], (int)args[1]);
+    } else if (count == 2 && strcmp(name, "ANALOG") == 0) {
+        cyb_pins_simulate_analog((int)args[0], (int)args[1]);
+    } else if (count == 1 && strcmp(name, "TEMP") == 0) {
+        cyb_sensors_simulate_temperature((int)args[0]);
+    } else if (count == 1 && strcmp(name, "SEED") == 0) {
+        cyb_sensors_simulate_seed((unsigned long)args[0]);
+    } else {
+        return 0;
+    }
+    return 1;
 }
 #endif
 
