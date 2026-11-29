@@ -42,8 +42,10 @@ import os, sys
 with open(os.environ['FAKE_ARDUINO_LOG'], 'a') as log:
     log.write(' '.join(sys.argv[1:]) + '\\n')
 if sys.argv[1:3] == ['board', 'list']:
-    print('{{"detected_ports": [{{"port": {{"address": "/dev/ttyACM5"}}, '
-          '"matching_boards": [{{"name": "Arduino Uno", "fqbn": "arduino:avr:uno"}}]}}]}}')
+    print('{{"detected_ports": [{{"port": {{"address": "%s"}}, "matching_boards": '
+          '[{{"name": "Arduino Uno", "fqbn": "arduino:avr:uno"}}]}}]}}' % os.environ['FAKE_PORT'])
+if sys.argv[1:3] == ['core', 'list']:
+    print('arduino:avr 1.8.8 1.8.8 Arduino AVR Boards')
 '''
 SESSION_BASIC = '''expect-active n1
 event GO
@@ -73,6 +75,14 @@ def all_actions(data):
     return data['actions'] + data.get('session', {}).get('actions', [])
 
 
+def port_file(directory, name):
+    """A plain file standing for a serial port."""
+    path = os.path.join(directory, name)
+    with open(path, 'w', encoding='utf-8'):
+        pass
+    return path
+
+
 def fake_arduino(directory):
     """A fake arduino-cli on PATH: every call logged, one Uno connected."""
     bindir = os.path.join(directory, 'fakebin')
@@ -83,7 +93,7 @@ def fake_arduino(directory):
     os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
     log = os.path.join(directory, 'arduino.log')
     return dict(os.environ, PATH=bindir + os.pathsep + os.environ['PATH'],
-                FAKE_ARDUINO_LOG=log), log
+                FAKE_ARDUINO_LOG=log, FAKE_PORT=port_file(directory, 'ttyACM5')), log
 
 
 def uno_copy(directory):
@@ -173,11 +183,14 @@ def commands():
     with tempfile.TemporaryDirectory() as directory:
         env, log = fake_arduino(directory)
         basic = os.path.join(GRAPHS, 'basic.graphml')
+        other_port = port_file(directory, 'ttyUSB3')
         cases = [('check', basic, {}, 0), ('generate', basic, {}, 0), ('build', basic, {}, 0),
                  ('build', basic, {'param:platform': 'LinuxConsole', 'param:main': 'basic'}, 0),
                  ('scenario', basic, {'param:scenario': os.path.join(GRAPHS, 'basic.in')}, 0),
                  ('upload', uno_copy(directory), {}, 0),
-                 ('upload', uno_copy(directory), {'param:port': '/dev/ttyUSB3'}, 0)]
+                 ('upload', uno_copy(directory), {'param:port': other_port,
+                                                  'param:toolchain': 'arduino-cli'}, 0),
+                 ('export', uno_copy(directory), {}, 0), ('export', basic, {}, 1)]
         for number, (ident, diagram, extra, code) in enumerate(cases):
             run_dir = os.path.join(directory, 'run{}'.format(number))
             os.makedirs(run_dir)
@@ -186,18 +199,21 @@ def commands():
                       'outdir': os.path.join(run_dir, 'out'),
                       'diagnostics': os.path.join(run_dir, 'diagnostics.json'),
                       'param:tick': '100', 'param:main': '', 'param:platform': '',
-                      'param:port': '', 'param:scenario': ''}
+                      'param:port': '', 'param:scenario': '', 'param:toolchain': '',
+                      'param:ide': ''}
             values.update(extra)
             argv = [sys.executable] + expand(by_id[ident]['argv'], values)
             result = subprocess.run(argv, capture_output=True, text=True, env=env,
                                     stdin=subprocess.DEVNULL, check=False)
-            if result.returncode != code:
+            exported = ident != 'export' or code != 0 or os.path.isfile(
+                os.path.join(values['outdir'], 'uno', 'uno.ino'))
+            if result.returncode != code or not exported:
                 print('FAIL command {} {}: exit {}\n{}'.format(
                     ident, extra, result.returncode, result.stdout + result.stderr))
                 failed += 1
         with open(log, encoding='utf-8') as f:
             uploads = [line.split()[4] for line in f if line.startswith('upload ')]
-        if uploads != ['/dev/ttyACM5', '/dev/ttyUSB3']:
+        if uploads != [env['FAKE_PORT'], other_port]:
             print('FAIL command upload ports: {}'.format(uploads))
             failed += 1
         # the session: the model and the shutdown
@@ -305,10 +321,17 @@ def actions(binary):
         uploaded = False
         if os.path.isfile(log):
             with open(log, encoding='utf-8') as f:
-                uploaded = '--port /dev/ttyACM5' in f.read()
+                uploaded = '--port {} '.format(env['FAKE_PORT']) in f.read()
         failed += check('upload', code == 0 and uploaded, code, out)
         code, out = batch(binary, good, '--run-plugin', PLUGIN + ':upload', *run, env=env)
         failed += check('upload refused', code == 6 and 'platform/ ArduinoUno' in out, code, out)
+        ide = os.path.join(directory, 'ide')
+        code, out = batch(binary, uno, '--run-plugin', PLUGIN + ':export', '--plugin-param',
+                          'ide=' + ide, *run)
+        failed += check('export', code == 0 and os.path.isfile(os.path.join(ide, 'uno', 'uno.ino'))
+                        and not os.path.exists(os.path.join(ide, 'uno', 'Makefile')), code, out)
+        code, out = batch(binary, good, '--run-plugin', PLUGIN + ':export', *run)
+        failed += check('export refused', code == 6 and 'platform/ ArduinoUno' in out, code, out)
         failed += session(binary, good, SESSION_BASIC, directory, 'session basic')
         if os.path.isfile(BOX):
             box = os.path.join(directory, 'box')

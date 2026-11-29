@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <path d="M 24,72 V 220 H 196 V 92 H 112 L 96,72 Z" style="fill:#ffd57f;stroke:#000000;stroke-width:9;stroke-linejoin:round"/>
+  <text x="110" y="196" style="font-family:Ubuntu,sans-serif;font-weight:bold;font-size:96px;text-anchor:middle;fill:#000000">C</text>
+  <path d="M 150,56 H 232" style="stroke:#2f6f9f;stroke-width:18;stroke-linecap:round"/>
+  <path d="M 200,22 240,56 200,90 Z" style="fill:#2f6f9f;stroke:#2f6f9f;stroke-width:6;stroke-linejoin:round"/>
+</svg>

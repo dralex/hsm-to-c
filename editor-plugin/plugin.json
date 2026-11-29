@@ -3,7 +3,7 @@
   "id": "hsm-to-c",
   "name": "HSM to C",
   "version": "0.1.0",
-  "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the Linux console), builds it, uploads it to the controller and runs any C diagram on the Linux console: a scenario, or step by step with the states marked. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
+  "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the Linux console: a scenario, or step by step with the states marked. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
   "interpreter": "python3",
   "env": {
     "PYTHONUTF8": "1"
@@ -40,12 +40,34 @@
       "description": "The program goes into a subdirectory named after the document"
     },
     {
+      "id": "toolchain",
+      "type": "enum",
+      "label": "Toolchain",
+      "scope": "persistent",
+      "default": "",
+      "choices": [
+        "",
+        "arduino-cli",
+        "make"
+      ],
+      "description": "Arduino Uno: arduino-cli, or make with the Ubuntu packages; empty: the first one installed"
+    },
+    {
       "id": "port",
       "type": "string",
       "label": "Port",
       "scope": "persistent",
       "default": "",
       "description": "The serial port of the controller; empty: the port of the one connected board"
+    },
+    {
+      "id": "ide",
+      "type": "dir",
+      "label": "Arduino IDE folder",
+      "scope": "document",
+      "default": "${document_dir}/arduino",
+      "create": true,
+      "description": "The sketch goes into a subfolder named after the diagram"
     },
     {
       "id": "tick",
@@ -203,12 +225,20 @@
             "--platform",
             "${param:platform}"
           ]
+        },
+        {
+          "if": "toolchain",
+          "argv": [
+            "--toolchain",
+            "${param:toolchain}"
+          ]
         }
       ],
       "parameters": [
         "main",
         "platform",
-        "dir"
+        "dir",
+        "toolchain"
       ]
     },
     {
@@ -226,11 +256,6 @@
         "meta:platform=ArduinoUno"
       ],
       "reason": "Set platform/ ArduinoUno in CGML_META of the diagram",
-      "requires": {
-        "programs": [
-          "arduino-cli"
-        ]
-      },
       "timeout": 0,
       "exit_ok": [
         0,
@@ -263,12 +288,57 @@
             "--main",
             "${param:main}"
           ]
+        },
+        {
+          "if": "toolchain",
+          "argv": [
+            "--toolchain",
+            "${param:toolchain}"
+          ]
         }
       ],
       "parameters": [
         "main",
         "dir",
-        "port"
+        "port",
+        "toolchain"
+      ]
+    },
+    {
+      "id": "export",
+      "label": "Export for the Arduino IDE...",
+      "result": "files",
+      "save": true,
+      "meta": {
+        "platformLanguage": "C"
+      },
+      "when": [
+        "sm",
+        "!fa",
+        "meta:platformLanguage=C",
+        "meta:platform=ArduinoUno"
+      ],
+      "reason": "Set platform/ ArduinoUno in CGML_META of the diagram",
+      "icon": "icons/export.svg",
+      "outdir": "ide",
+      "description": "Write the sketch of the diagram for the Arduino IDE, the libraries it needs copied into it",
+      "argv": [
+        "-m",
+        "hsmc",
+        "export",
+        "${document}",
+        "${outdir}",
+        {
+          "if": "main",
+          "argv": [
+            "--main",
+            "${param:main}"
+          ]
+        }
+      ],
+      "parameters": [
+        "main",
+        "ide"
       ]
     },
     {
