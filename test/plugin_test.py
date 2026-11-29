@@ -162,9 +162,9 @@ def expand(argv, values):
 def commands():
     """Every action's argv expanded and run by the real commands."""
     data = descriptor()
-    actions = {a['id']: a for a in all_actions(data)}
+    by_id = {a['id']: a for a in all_actions(data)}
     params = {p['id'] for p in data['parameters']}
-    for action in actions.values():
+    for action in by_id.values():
         unknown = set(action.get('parameters', [])) - params
         if unknown or (action.get('outdir') and action['outdir'] not in params):
             print('FAIL descriptor {}: {}'.format(action['id'], unknown or action['outdir']))
@@ -188,7 +188,7 @@ def commands():
                       'param:tick': '100', 'param:main': '', 'param:platform': '',
                       'param:port': '', 'param:scenario': ''}
             values.update(extra)
-            argv = [sys.executable] + expand(actions[ident]['argv'], values)
+            argv = [sys.executable] + expand(by_id[ident]['argv'], values)
             result = subprocess.run(argv, capture_output=True, text=True, env=env,
                                     stdin=subprocess.DEVNULL, check=False)
             if result.returncode != code:
@@ -201,7 +201,7 @@ def commands():
             print('FAIL command upload ports: {}'.format(uploads))
             failed += 1
         # the session: the model and the shutdown
-        argv = [sys.executable] + expand(actions['run']['argv'], {
+        argv = [sys.executable] + expand(by_id['run']['argv'], {
             'document': basic, 'param:tick': '100', 'param:main': ''})
         script = ('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"session":1}}\n'
                   '{"jsonrpc":"2.0","id":2,"method":"shutdown"}\n')
@@ -302,7 +302,10 @@ def actions(binary):
         uno = uno_copy(directory)
         code, out = batch(binary, uno, '--run-plugin', PLUGIN + ':upload', '--plugin-param',
                           'dir=' + program_dir, *run, env=env)
-        uploaded = os.path.isfile(log) and '--port /dev/ttyACM5' in open(log).read()
+        uploaded = False
+        if os.path.isfile(log):
+            with open(log, encoding='utf-8') as f:
+                uploaded = '--port /dev/ttyACM5' in f.read()
         failed += check('upload', code == 0 and uploaded, code, out)
         code, out = batch(binary, good, '--run-plugin', PLUGIN + ':upload', *run, env=env)
         failed += check('upload refused', code == 6 and 'platform/ ArduinoUno' in out, code, out)
