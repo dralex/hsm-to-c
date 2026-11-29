@@ -1,7 +1,7 @@
 # -----------------------------------------------------------------------------
 #  HSM-to-C conversion tool
 #
-#  The commands: hsmc-gencode, hsmc-build, hsmc-check
+#  The commands: hsmc-gencode, hsmc-build, hsmc-export, hsmc-check
 #
 #  Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
 #
@@ -25,6 +25,7 @@ import os
 import sys
 
 from hsmc import VERSION
+from hsmc import arduino
 from hsmc import findings as found
 from hsmc import platform as places
 from hsmc.gencode import Generator, GeneratorError, sketch_name
@@ -83,6 +84,8 @@ def build(argv=None):
                         help='the program directory; build/<platform>/<diagram> by default')
     parser.add_argument('--diagnostics', metavar='FILE',
                         help='write the findings by element as the diagnostics file of the editor')
+    parser.add_argument('--toolchain', metavar='ID',
+                        help='the toolchain of the platform; the first one installed by default')
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--upload', action='store_true',
                         help='upload the program to the controller')
@@ -119,17 +122,20 @@ def _build(prog, args, findings):
     findings.extend(found.generator_findings(generator))
     platform = generator.platform
     try:
-        missing = places.missing_libraries(platform, generator.libraries())
-        if missing:
-            raise ManifestError('the libraries are not installed: {} (arduino-cli lib install '
-                                '{})'.format(', '.join(missing), ' '.join(missing)))
+        toolchain = places.select_toolchain(platform, args.toolchain)
+        if len(platform.toolchains) > 1:
+            print('{}: the toolchain {}'.format(prog, toolchain.id))
+        _check_libraries(generator, toolchain)
         port = args.port
-        if args.upload and not port:
-            port = places.detect_port(platform)
-            print('{}: the port {}'.format(prog, port))
-        values = {'dir': os.path.abspath(outdir), 'sketch': generator.sketch, 'port': port or ''}
+        if args.upload:
+            if not port:
+                port = arduino.detect_port(platform, toolchain)
+                print('{}: the port {}'.format(prog, port))
+            arduino.check_port(port)
+        values = {'dir': os.path.abspath(outdir), 'sketch': generator.sketch, 'port': port or '',
+                  'fqbn': platform.arduino['fqbn'] if platform.arduino else ''}
         keys = ['build'] + (['upload'] if args.upload else []) + (['run'] if args.run else [])
-        commands = [(key, places.command(platform, key, values)) for key in keys]
+        commands = [(key, places.command(toolchain, key, values)) for key in keys]
         for key, command in commands[1:]:
             if command is None:
                 raise ManifestError('the platform {} has no {} command'.format(platform.id, key))
@@ -159,6 +165,38 @@ def _build(prog, args, findings):
     return 0
 
 
+def _check_libraries(generator, toolchain):
+    """The Arduino libraries of the program are where the toolchain takes them."""
+    if generator.platform.arduino is None:
+        return
+    if arduino.ARDUINO_CLI in toolchain.requires:
+        missing = arduino.missing_libraries(generator.libraries())
+        hint = 'arduino-cli lib install ' + ' '.join(missing)
+    else:
+        missing = generator.missing_libraries
+        hint = arduino.install_hint(missing)
+    if missing:
+        raise ManifestError('the Arduino libraries are not installed: {} ({})'.format(
+            ', '.join(missing), hint))
+
+
+def export(argv=None):
+    from hsmc import export as exporter  # pylint: disable=import-outside-toplevel
+    prog = 'hsmc-export'
+    parser = make_parser(prog, 'Write the Arduino IDE sketch of a diagram, its libraries copied')
+    parser.add_argument('folder', help='the folder receiving the sketch folder')
+    args = parser.parse_args(argv)
+    try:
+        generator = _generator(args)
+        directory, copied = exporter.export(generator, args.folder)
+    except (GeneratorError, ManifestError, OSError) as e:
+        return _error(prog, e)
+    _warnings(prog, generator)
+    print('{}: the sketch {}{}'.format(prog, directory, ''.join(
+        '; the library {} copied'.format(library.title) for library in copied)))
+    return 0
+
+
 def check(argv=None):
     from hsmc import check as checker  # pylint: disable=import-outside-toplevel
     return checker.run(argv)
@@ -174,8 +212,8 @@ def session(argv=None):
     return served.run(argv)
 
 
-COMMANDS = {'gencode': gencode, 'build': build, 'check': check, 'plugin': plugin,
-            'session': session}
+COMMANDS = {'gencode': gencode, 'build': build, 'export': export, 'check': check,
+            'plugin': plugin, 'session': session}
 
 
 def main(argv=None):

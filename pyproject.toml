@@ -23,6 +23,7 @@ classifiers = [
 [project.scripts]
 hsmc-gencode = "hsmc.cli:gencode"
 hsmc-build = "hsmc.cli:build"
+hsmc-export = "hsmc.cli:export"
 hsmc-check = "hsmc.cli:check"
 
 [tool.setuptools]
@@ -33,6 +34,7 @@ packages = ["hsmc"]
 [tool.setuptools.data-files]
 "share/hsm-to-c/platforms" = ["platforms/LICENSE"]
 "share/hsm-to-c/platforms/ArduinoUno" = [
+    "platforms/ArduinoUno/Makefile.in",
     "platforms/ArduinoUno/cyb_timer.c",
     "platforms/ArduinoUno/cyb_timer.h",
     "platforms/ArduinoUno/cyb_trace.h",
@@ -54,5 +56,6 @@ packages = ["hsmc"]
 "share/cyberiada-pro/plugins/hsm-to-c/i18n" = ["editor-plugin/i18n/ru.json"]
 "share/cyberiada-pro/plugins/hsm-to-c/icons" = [
     "editor-plugin/icons/build.svg", "editor-plugin/icons/check.svg",
-    "editor-plugin/icons/generate.svg", "editor-plugin/icons/run.svg",
-    "editor-plugin/icons/scenario.svg", "editor-plugin/icons/upload.svg"]
+    "editor-plugin/icons/export.svg", "editor-plugin/icons/generate.svg",
+    "editor-plugin/icons/run.svg", "editor-plugin/icons/scenario.svg",
+    "editor-plugin/icons/upload.svg"]

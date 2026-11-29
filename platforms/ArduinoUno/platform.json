@@ -1,11 +1,29 @@
 {
   "id": "ArduinoUno",
   "language": "C",
-  "description": "Arduino Uno (ATmega328P): an arduino-cli sketch",
+  "description": "Arduino Uno (ATmega328P): built by arduino-cli or by make with the Ubuntu packages",
   "files": ["cyb_trace.h"],
-  "templates": {"main.ino.in": "${sketch}.ino", "sketch.yaml.in": "sketch.yaml"},
-  "build": ["arduino-cli", "compile", "--fqbn", "arduino:avr:uno", "--export-binaries", "${dir}"],
-  "upload": ["arduino-cli", "upload", "--fqbn", "arduino:avr:uno", "--port", "${port}", "${dir}"],
+  "templates": {"main.ino.in": "${sketch}.ino"},
+  "arduino": {"board": "Arduino Uno", "fqbn": "arduino:avr:uno",
+              "usb": ["2341:0043", "2341:0001", "2a03:0043", "2341:0243", "2341:006a"]},
+  "toolchains": [
+    {"id": "arduino-cli",
+     "requires": ["arduino-cli"],
+     "probe": {"argv": ["arduino-cli", "core", "list"], "output": "arduino:avr"},
+     "install": "the arduino-cli of arduino.cc (Ubuntu 26.04: sudo apt install arduino-cli), then: arduino-cli core install arduino:avr",
+     "templates": {"sketch.yaml.in": "sketch.yaml"},
+     "build": ["arduino-cli", "compile", "--fqbn", "${fqbn}", "--export-binaries", "${dir}"],
+     "upload": ["arduino-cli", "upload", "--fqbn", "${fqbn}", "--port", "${port}", "${dir}"]},
+    {"id": "make",
+     "requires": ["make", "avr-gcc", "avrdude"],
+     "env": {"ARDUINO_DIR": "/usr/share/arduino"},
+     "probe": {"anyFile": ["${ARDUINO_DIR}/hardware/arduino/avr/cores/arduino/Arduino.h",
+                           "${ARDUINO_DIR}/hardware/arduino/cores/arduino/Arduino.h"]},
+     "install": "sudo apt install make gcc-avr avr-libc avrdude arduino-core-avr (Ubuntu 20.04: arduino-core)",
+     "templates": {"Makefile.in": "Makefile"},
+     "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
+     "upload": ["make", "-s", "--no-print-directory", "-C", "${dir}", "upload", "PORT=${port}"]}
+  ],
   "run": null,
   "components": {
     "timer": {

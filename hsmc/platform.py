@@ -20,8 +20,8 @@
 #
 #  -----------------------------------------------------------------------------
 
-import json
 import os
+import shutil
 import site
 import string
 import subprocess
@@ -31,10 +31,10 @@ from hsmc.manifest import ManifestError, Platform, PLATFORM_FILE
 
 PLATFORMS_ENV = 'HSMC_PLATFORMS_DIR'
 DISPATCHER_ENV = 'HSMC_DISPATCHER_DIR'
+TOOLCHAIN_ENV = 'HSMC_TOOLCHAIN'
 DISPATCHER_FILES = ('hsm.h', 'hsm.c')
 HAL_DIR = 'hal'
-ARDUINO_CLI = 'arduino-cli'
-FQBN_OPTION = '--fqbn'
+PROBE_TIMEOUT_S = 60
 # the source tree of this tool, when it runs from one
 SOURCE_TREE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the prefixes of the installed data: this Python, the user base, the system
@@ -106,13 +106,69 @@ def hal_file(directory, platform):
     return os.path.join(directory, HAL_DIR, platform + '.json')
 
 
-def command(platform, key, values):
-    """The command of the platform with its placeholders replaced, None when
-    the platform has none."""
-    argv = platform.commands.get(key)
+def environment(toolchains):
+    """The variables of the toolchains: the environment value, else the default."""
+    values = {}
+    for toolchain in toolchains:
+        for name, default in toolchain.env.items():
+            values.setdefault(name, os.environ.get(name) or default)
+    return values
+
+
+def command(toolchain, key, values):
+    """The command of the toolchain with its placeholders replaced, None when
+    it has none."""
+    argv = toolchain.commands.get(key)
     if argv is None:
         return None
+    values = dict(environment([toolchain]), **values)
     return [string.Template(arg).substitute(values) for arg in argv]
+
+
+def probe(toolchain):
+    """Why the toolchain is not installed; None when it is."""
+    for program in toolchain.requires:
+        if shutil.which(program) is None:
+            return '{} is not found'.format(program)
+    values = environment([toolchain])
+    argv = [string.Template(arg).substitute(values) for arg in toolchain.probe.get('argv', [])]
+    if argv:
+        try:
+            result = subprocess.run(argv, capture_output=True, text=True, errors='replace',
+                                    timeout=PROBE_TIMEOUT_S, check=False)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return "'{}' failed: {}".format(' '.join(argv), e)
+        if result.returncode != 0:
+            return "'{}' failed (exit {}): {}".format(' '.join(argv), result.returncode,
+                                                     (result.stderr or result.stdout).strip())
+        if toolchain.probe.get('output', '') not in result.stdout:
+            return "'{}' does not list {}".format(' '.join(argv), toolchain.probe['output'])
+    files = [string.Template(f).substitute(values) for f in toolchain.probe.get('anyFile', [])]
+    if files and not any(os.path.isfile(f) for f in files):
+        return 'none of {} is found'.format(', '.join(files))
+    return None
+
+
+def select_toolchain(platform, ident=None):
+    """The toolchain named (or by HSMC_TOOLCHAIN), else the first installed."""
+    ident = ident or os.environ.get(TOOLCHAIN_ENV) or None
+    toolchains = platform.toolchains
+    if ident is not None:
+        toolchains = [t for t in platform.toolchains if t.id == ident]
+        if not toolchains:
+            raise ManifestError("the platform {} has no toolchain '{}', only: {}".format(
+                platform.id, ident, ', '.join(t.id for t in platform.toolchains)))
+    if len(platform.toolchains) == 1 and ident is None:
+        return toolchains[0]              # its programs are checked when they run
+    reasons = []
+    for toolchain in toolchains:
+        reason = probe(toolchain)
+        if reason is None:
+            return toolchain
+        hint = '; install: ' + toolchain.install if toolchain.install else ''
+        reasons.append('{}: {}{}'.format(toolchain.id, reason, hint))
+    raise ToolError('no toolchain of {} is installed:\n  {}'.format(platform.id,
+                                                                  '\n  '.join(reasons)))
 
 
 class ToolError(ManifestError):
@@ -140,59 +196,3 @@ def run_captured(argv, cwd=None):
         sys.stdout.flush()
         lines.append(line)
     return process.wait(), ''.join(lines)
-
-
-def detect_port(platform):
-    """The serial port of the one board of the platform that arduino-cli finds."""
-    upload = platform.commands.get('upload') or ['']
-    if os.path.basename(upload[0]) != ARDUINO_CLI or FQBN_OPTION not in upload[:-1]:
-        raise ManifestError("the platform {} cannot detect its port: give the port".format(
-            platform.id))
-    fqbn = upload[upload.index(FQBN_OPTION) + 1]
-    try:
-        output = subprocess.run([upload[0], 'board', 'list', '--format', 'json'], check=True,
-                                capture_output=True, text=True).stdout
-    except OSError as e:
-        raise ToolError("cannot run {}: {}".format(upload[0], e.strerror)) from e
-    except subprocess.CalledProcessError as e:
-        raise ManifestError("cannot list the boards: {}".format(e.stderr.strip())) from e
-    try:
-        data = json.loads(output or '{}')
-    except ValueError as e:
-        raise ManifestError("cannot read the board list: {}".format(e)) from e
-    # the format of arduino-cli 1.x, a list in the older versions
-    ports = data.get('detected_ports', []) if isinstance(data, dict) else data
-    found, seen = [], []
-    for item in ports:
-        address = (item.get('port') or {}).get('address')
-        boards = item.get('matching_boards') or []
-        if not address:
-            continue
-        names = ', '.join(b.get('name', '?') for b in boards)
-        seen.append('{} ({})'.format(address, names) if names else address)
-        if any(b.get('fqbn') == fqbn for b in boards):
-            found.append(address)
-    if len(found) == 1:
-        return found[0]
-    if not found:
-        raise ManifestError("no {} board is connected; the ports: {}".format(
-            fqbn, '; '.join(seen) or 'none'))
-    raise ManifestError("several {} boards are connected ({}): give the port".format(
-        fqbn, ', '.join(found)))
-
-
-def missing_libraries(platform, libraries):
-    """The Arduino libraries not installed, for a platform built by arduino-cli."""
-    build = platform.commands.get('build') or ['']
-    if not libraries or os.path.basename(build[0]) != ARDUINO_CLI:
-        return []
-    try:
-        output = subprocess.run([build[0], 'lib', 'list', '--format', 'json'], check=True,
-                                capture_output=True, text=True).stdout
-        data = json.loads(output or '{}')
-    except (OSError, subprocess.CalledProcessError, ValueError) as e:
-        raise ManifestError("cannot list the Arduino libraries: {}".format(e)) from e
-    # the format of arduino-cli 1.x, a list in the older versions
-    items = data.get('installed_libraries', []) if isinstance(data, dict) else data
-    installed = {item.get('library', {}).get('name') for item in items}
-    return [name for name in libraries if name not in installed]

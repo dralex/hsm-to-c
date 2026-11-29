@@ -34,10 +34,15 @@ FUNCTION_FIELD = 'initializationFunction'
 IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'name',
                   'description', 'initializationParameters')
 PLATFORM_FIELDS = ('id', 'language', 'description', 'files', 'templates', 'build', 'upload',
-                   'run', 'inputEvents', 'components')
+                   'run', 'toolchains', 'arduino', 'inputEvents', 'components')
+TOOLCHAIN_FIELDS = ('id', 'requires', 'env', 'probe', 'install', 'templates', 'build', 'upload',
+                    'run')
+PROBE_FIELDS = ('argv', 'output', 'anyFile')
+ARDUINO_FIELDS = ('board', 'fqbn', 'usb')
 PROJECT_FIELDS = ('platform', 'components')
 COMMAND_FIELDS = ('build', 'upload', 'run')
 PLATFORM_FILE = 'platform.json'
+USB_ID = re.compile(r'^[0-9a-f]{4}:[0-9a-f]{4}$')
 
 
 class ManifestError(Exception):
@@ -103,6 +108,76 @@ class Component:
                 raise ManifestError("{}: no file {}".format(where, path))
 
 
+def _templates(data, directory, where):
+    templates = data.get('templates', {})
+    if not isinstance(templates, dict) or not all(isinstance(v, str) for v in templates.values()):
+        raise ManifestError("{}, templates: an object of names expected".format(where))
+    return [(os.path.join(directory, source), target) for source, target in templates.items()]
+
+
+def _commands(data, where):
+    commands = {}
+    for key in COMMAND_FIELDS:
+        value = data.get(key)
+        commands[key] = None if value is None else _strings(value, where + ', ' + key)
+    return commands
+
+
+def _unknown(data, fields, where, warnings):
+    for key in data:
+        if key not in fields:
+            warnings.append("{}: unknown field '{}'".format(where, key))
+
+
+class Toolchain:
+    """A way to build and upload the programs of a platform: the programs it
+    needs, the probe telling it is installed, its commands and build files."""
+
+    def __init__(self, data, directory, where, warnings):
+        if not isinstance(data, dict):
+            raise ManifestError("{}: an object expected".format(where))
+        _unknown(data, TOOLCHAIN_FIELDS, where, warnings)
+        self.id = data.get('id')
+        if not isinstance(self.id, str) or not self.id:
+            raise ManifestError("{}: no id".format(where))
+        where = "{} '{}'".format(where, self.id)
+        self.requires = _strings(data.get('requires', []), where + ', requires')
+        self.env = data.get('env', {})
+        if not isinstance(self.env, dict) or not all(isinstance(v, str)
+                                                     for v in self.env.values()):
+            raise ManifestError("{}, env: an object of strings expected".format(where))
+        self.probe = data.get('probe', {})
+        if not isinstance(self.probe, dict):
+            raise ManifestError("{}, probe: an object expected".format(where))
+        _unknown(self.probe, PROBE_FIELDS, where + ', probe', warnings)
+        for key in ('argv', 'anyFile'):
+            if key in self.probe:
+                _strings(self.probe[key], "{}, probe, {}".format(where, key))
+        self.install = data.get('install', '')
+        self.templates = _templates(data, directory, where)
+        self.commands = _commands(data, where)
+
+    @classmethod
+    def implicit(cls, commands):
+        """The one toolchain of a platform with its commands at the top."""
+        build = commands.get('build') or ['']
+        toolchain = cls({'id': os.path.basename(build[0]) or 'none'}, '', '', [])
+        toolchain.commands = commands
+        return toolchain
+
+
+def _arduino(data, where):
+    if data is None:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get('fqbn'), str):
+        raise ManifestError("{}: an object with fqbn expected".format(where))
+    usb = [v.lower() for v in _strings(data.get('usb', []), where + ', usb')]
+    for ident in usb:
+        if not USB_ID.match(ident):
+            raise ManifestError("{}: '{}' is not a USB vid:pid".format(where, ident))
+    return {'board': data.get('board', data['fqbn']), 'fqbn': data['fqbn'], 'usb': usb}
+
+
 def _components(data, base, where, warnings):
     components = data.get('components', {})
     if not isinstance(components, dict):
@@ -117,9 +192,7 @@ class Platform:
     def __init__(self, directory, warnings):
         path = os.path.join(directory, PLATFORM_FILE)
         data = read_json(path)
-        for key in data:
-            if key not in PLATFORM_FIELDS:
-                warnings.append("{}: unknown field '{}'".format(path, key))
+        _unknown(data, PLATFORM_FIELDS, path, warnings)
         self.directory = directory
         self.id = data.get('id')
         if not isinstance(self.id, str) or not self.id:
@@ -130,27 +203,32 @@ class Platform:
         self.input_events = bool(data.get('inputEvents', False))
         self.files = [os.path.join(directory, f)
                       for f in _strings(data.get('files', []), path + ', files')]
-        templates = data.get('templates', {})
-        if not isinstance(templates, dict):
-            raise ManifestError("{}, templates: an object expected".format(path))
-        self.templates = [(os.path.join(directory, source), target)
-                          for source, target in templates.items()]
-        for source in self.files + [source for source, _ in self.templates]:
+        self.templates = _templates(data, directory, path)
+        commands = _commands(data, path)
+        toolchains = data.get('toolchains')
+        if toolchains is None:
+            self.toolchains = [Toolchain.implicit(commands)]
+        elif isinstance(toolchains, list) and toolchains:
+            self.toolchains = [Toolchain(t, directory, path + ', toolchain', warnings)
+                               for t in toolchains]
+            for toolchain in self.toolchains:
+                for key, value in commands.items():
+                    if toolchain.commands[key] is None:
+                        toolchain.commands[key] = value
+        else:
+            raise ManifestError("{}, toolchains: a list of toolchains expected".format(path))
+        self.arduino = _arduino(data.get('arduino'), path + ', arduino')
+        for source in self.files + [source for source, _ in self.templates] + \
+                [source for t in self.toolchains for source, _ in t.templates]:
             if not os.path.isfile(source):
                 raise ManifestError("{}: no file {}".format(path, source))
-        self.commands = {}
-        for key in COMMAND_FIELDS:
-            value = data.get(key)
-            self.commands[key] = None if value is None else _strings(value, path + ', ' + key)
         self.components = _components(data, directory, path, warnings)
 
 
 def load_project(path, platform, warnings):
     """The components of the project HAL file."""
     data = read_json(path)
-    for key in data:
-        if key not in PROJECT_FIELDS:
-            warnings.append("{}: unknown field '{}'".format(path, key))
+    _unknown(data, PROJECT_FIELDS, path, warnings)
     if data.get('platform', platform) != platform:
         raise ManifestError("{}: the file of the platform '{}', not '{}'".format(
             path, data.get('platform'), platform))

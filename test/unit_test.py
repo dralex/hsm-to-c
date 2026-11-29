@@ -27,7 +27,9 @@ import sys
 import tempfile
 
 import testenv
+from hsmc import arduino  # pylint: disable=wrong-import-order
 from hsmc import gencode  # pylint: disable=wrong-import-order
+from hsmc import platform as places  # pylint: disable=wrong-import-order
 from hsmc.gencode import Generator, GeneratorError, fill  # pylint: disable=wrong-import-order
 from hsmc.manifest import ManifestError, load_project  # pylint: disable=wrong-import-order
 
@@ -134,10 +136,51 @@ def test_notices(work):
 
 
 def test_names():
-    cases = [('hsm box', 'hsm_box'), ('Игра', 'Igra'), ('', 'program'), ('a.b-c', 'a.b-c')]
+    cases = [('hsm box', 'hsm_box'), ('Игра', 'Igra'), ('', 'program'), ('a.b-c', 'a.b-c'),
+             ('-x', '_-x'), ('.x', '_.x'), ('a' * 70, 'a' * 63)]
     bad = [(text, gencode.sketch_name(text)) for text, name in cases
            if gencode.sketch_name(text) != name]
     return str(bad) if bad else None
+
+
+def test_libraries(work):
+    """A declared 1.0 library, a 1.5 one included by the program and the
+    bundled one it includes; a declared library missing."""
+    libs = os.path.join(work, 'libs')
+    write(os.path.join(libs, 'Declared', 'Declared.h'), '')
+    write(os.path.join(libs, 'Declared', 'utility', 'u.c'), '')
+    write(os.path.join(libs, 'Disp', 'library.properties'), 'name=Disp Lib\n')
+    write(os.path.join(libs, 'Disp', 'src', 'Disp.h'), '#include <Bus.h>\n')
+    write(os.path.join(libs, 'Disp', 'src', 'inner', 'x.cpp'), '#include "../Disp.h"\n')
+    write(os.path.join(libs, 'Disp', 'examples', 'e', 'e.ino'), '#include <Unused.h>\n')
+    write(os.path.join(libs, 'Unused', 'Unused.h'), '')
+    core = os.path.join(work, 'arduino')
+    bus = os.path.join(core, 'hardware', 'arduino', 'avr', 'libraries', 'Bus', 'src')
+    write(os.path.join(bus, 'Bus.h'), '')
+    write(os.path.join(bus, 'Bus.cpp'), '#include "Bus.h"\n#include <avr/io.h>\n')
+    program = os.path.join(work, 'program')
+    write(os.path.join(program, 'local.h'), '')
+    write(os.path.join(program, 'prog.cpp'),
+          '#include <stdio.h>\n#include "local.h"\n  # include <Disp.h>\n// #include <Unused.h>\n')
+    saved = dict(os.environ)
+    os.environ.update(HSMC_LIBRARIES=libs, ARDUINO_DIR=core, HOME=os.path.join(work, 'home'))
+    try:
+        platform = places.load_platform('ArduinoUno', [])
+        found, missing = arduino.resolve(platform, program, ['Declared', 'Missing'],
+                                         packaged=True)
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+    got = [(lib.name, lib.bundled, [os.path.relpath(d, work) for d in lib.includes()],
+            [os.path.relpath(f, work) for f in lib.sources()]) for lib in found]
+    expected = [('Declared', False, ['libs/Declared', 'libs/Declared/utility'],
+                 ['libs/Declared/utility/u.c']),
+                ('Disp', False, ['libs/Disp/src'], ['libs/Disp/src/inner/x.cpp']),
+                ('Bus', True, ['arduino/hardware/arduino/avr/libraries/Bus/src'],
+                 ['arduino/hardware/arduino/avr/libraries/Bus/src/Bus.cpp'])]
+    if got != expected or missing != ['Missing'] or found[1].names() != {'Disp', 'Disp_Lib'}:
+        return '{} {}'.format(got, missing)
+    return None
 
 
 def main():
@@ -147,7 +190,8 @@ def main():
         for name, case in [('fill', test_fill), ('project', lambda: test_project(work)),
                            ('duplicate signal', lambda: test_duplicate_signal(work)),
                            ('platform', lambda: test_platform(work)),
-                           ('notices', lambda: test_notices(work)), ('names', test_names)]:
+                           ('notices', lambda: test_notices(work)), ('names', test_names),
+                           ('libraries', lambda: test_libraries(work))]:
             problem = case()
             if problem:
                 print('FAIL {}: {}'.format(name, problem))

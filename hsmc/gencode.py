@@ -31,6 +31,7 @@ from hsmd.model import (ROOT, STATE, COMPOSITE, FINAL, CHOICE, SHALLOW, DEEP, EN
                         TERMINATE, EVENT_ANY, EVENT_UNKNOWN, EXIT_FIRST)
 
 from hsmc import VERSION
+from hsmc import arduino
 from hsmc import platform as places
 from hsmc.manifest import ManifestError, C_IDENTIFIER, load_project
 
@@ -48,6 +49,7 @@ HANDLER_KINDS = (STATE, COMPOSITE, FINAL)
 SCRIPT_KINDS = ('.h', '.c', '.cpp')
 SOURCE_KINDS = ('.c', '.cpp')
 SKETCH_CHARS = re.compile(r'[^A-Za-z0-9_.-]')
+SKETCH_LENGTH = 63
 PLACEHOLDER_LINE = re.compile(r'^(\s*)\$\{(\w+)\}\s*$')
 SECTION_TITLES = {conventions.SECTION_INIT: 'Global Initialization',
                   conventions.SECTION_SCRIPTS: 'Init Scripts',
@@ -63,8 +65,17 @@ class GeneratorError(Exception):
 
 
 def sketch_name(text):
-    """A program name: the letters arduino-cli accepts in a sketch name."""
-    return SKETCH_CHARS.sub('_', conventions.latin(text)) or 'program'
+    """A program name: a sketch name of arduino-cli and the Arduino IDE."""
+    name = SKETCH_CHARS.sub('_', conventions.latin(text)) or 'program'
+    if not name[0].isalnum() and name[0] != '_':
+        name = '_' + name
+    return name[:SKETCH_LENGTH]
+
+
+def _write_text(path, text):
+    with open(path, 'w', encoding='utf-8') as out:
+        out.write(text)
+    return path
 
 
 def c_string(text):
@@ -166,6 +177,7 @@ class Generator:
         self.terminates = any(r.target is not None and r.target.kind == TERMINATE
                               for v in self.__vertices() for r in v.reactions)
         self.sketch = None
+        self.missing_libraries = []
 
     # ------------------------------------------------------------------------
     # the model
@@ -516,8 +528,9 @@ class Generator:
             result += [name for name in component.libraries if name not in result]
         return result
 
-    def write(self, outdir):
-        """Write the program into the directory; the list of the written files."""
+    def write(self, outdir, toolchains=True):
+        """Write the program into the directory, with the build files of the
+        toolchains or without them; the list of the written files."""
         directory = os.path.basename(os.path.normpath(os.path.abspath(outdir)))
         self.sketch = sketch_name(directory)
         if self.sketch != directory:
@@ -529,8 +542,11 @@ class Generator:
         for component in self.components:
             copies += [(path, os.path.basename(path)) for path in component.files]
         copies += [(path, os.path.basename(path)) for path in scripts]
+        templates = list(self.platform.templates)
+        if toolchains:
+            templates += [t for toolchain in self.platform.toolchains for t in toolchain.templates]
         templates = [(source, string.Template(target).substitute(sketch=self.sketch))
-                     for source, target in self.platform.templates]
+                     for source, target in templates]
         sources = {}
         for name in [HEADER, MACHINE] + [target for _, target in templates]:
             sources[name] = None
@@ -552,20 +568,34 @@ class Generator:
             'loop_code': 'sm_loop();',
             'c_sources': ' '.join(sorted(n for n in sources if n.endswith('.c'))),
             'cpp_sources': ' '.join(sorted(n for n in sources if n.endswith('.cpp'))),
+            'fqbn': self.platform.arduino['fqbn'] if self.platform.arduino else '',
+            'library_dirs': '',
+            'library_sources': '',
         }
-        texts = [(HEADER, self.header()), (MACHINE, self.machine_code(scripts))]
-        for source, target in templates:
-            with open(source, encoding='utf-8') as template:
-                texts.append((target, fill(template.read(), values)))
         os.makedirs(outdir, exist_ok=True)
         written = []
-        for name, text in texts:
-            path = os.path.join(outdir, name)
-            with open(path, 'w', encoding='utf-8') as out:
-                out.write(text)
-            written.append(path)
+        for name, text in [(HEADER, self.header()), (MACHINE, self.machine_code(scripts))]:
+            written.append(_write_text(os.path.join(outdir, name), text))
         for path, name in unique:
             target = os.path.join(outdir, name)
             shutil.copyfile(path, target)
             written.append(target)
+        if self.platform.arduino is not None and toolchains:
+            # the Makefile builds with the packaged core and the libraries on disk
+            libraries, self.missing_libraries = arduino.resolve(
+                self.platform, outdir, self.libraries(), packaged=True)
+            for name in self.missing_libraries:
+                self.warnings.append("the Arduino library {} is not found: install it ({})".format(
+                    name, arduino.install_hint([name])))
+            dirs = [d for library in libraries for d in library.includes()]
+            values['library_dirs'] = ' '.join(dirs)
+            values['library_sources'] = ' '.join(f for lib in libraries for f in lib.sources())
+            for path in dirs:
+                if any(char.isspace() for char in path):
+                    self.warnings.append("the library path '{}' has a space: the Makefile "
+                                         "cannot use it".format(path))
+        for source, target in templates:
+            with open(source, encoding='utf-8') as template:
+                text = fill(template.read(), values)
+            written.append(_write_text(os.path.join(outdir, target), text))
         return written

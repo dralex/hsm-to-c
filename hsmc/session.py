@@ -197,8 +197,9 @@ class Session:
         try:
             generator.write(outdir)
             findings = found.generator_findings(generator)
-            values = {'dir': outdir, 'sketch': generator.sketch, 'port': ''}
-            command = places.command(generator.platform, 'build', values)
+            values = {'dir': outdir, 'sketch': generator.sketch, 'port': '', 'fqbn': ''}
+            toolchain = places.select_toolchain(generator.platform)
+            command = places.command(toolchain, 'build', values)
             result = subprocess.run(command, capture_output=True, text=True, errors='replace',
                                     check=False)
             output = result.stdout + result.stderr
@@ -207,7 +208,7 @@ class Session:
                 for line in output.splitlines():
                     self.channel.log(line, 'error')
                 self.broken = 'the build failed'
-            self.binary = places.command(generator.platform, 'run', values)[0]
+            self.binary = places.command(toolchain, 'run', values)[0]
         except OSError as e:
             findings.append(found.error_finding(e, found.RULE_TOOLCHAIN))
             self.broken = 'cannot run {}: {}'.format(e.filename or 'the build', e.strerror)

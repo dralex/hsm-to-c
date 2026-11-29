@@ -1,0 +1,143 @@
+# -----------------------------------------------------------------------------
+# HSM-to-C platform HAL
+#
+# Arduino Uno: the template of the Makefile of the Ubuntu packages
+#
+# Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
+#
+# This program is free software; you can redistribute it and/or
+# modify it under the terms of the GNU Lesser General Public
+# License as published by the Free Software Foundation; either
+# version 3 of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+# Lesser General Public License for more details.
+#
+# You should have received a copy of the GNU Lesser General Public License
+# along with this program. If not, see https://www.gnu.org/licenses/
+#
+# -----------------------------------------------------------------------------
+
+# The build of the sketch ${sketch} for Arduino Uno: gcc-avr, avr-libc, avrdude
+# and the Arduino core of ARDUINO_DIR; make upload PORT=/dev/ttyACM0
+
+SKETCH = ${sketch}
+C_SOURCES = ${c_sources}
+CPP_SOURCES = ${cpp_sources}
+LIBRARY_DIRS = ${library_dirs}
+LIBRARY_SOURCES = ${library_sources}
+
+ARDUINO_DIR ?= /usr/share/arduino
+PORT ?= /dev/ttyACM0
+MCU = atmega328p
+F_CPU = 16000000L
+UPLOAD_SPEED = 115200
+FLASH_SIZE = 32256
+RAM_SIZE = 2048
+BUILD = build
+
+# arduino-core-avr 1.8 (Ubuntu 22.04 and later) or arduino-core 1.0.5 (20.04)
+ifneq ($$(wildcard $$(ARDUINO_DIR)/hardware/arduino/avr/cores/arduino/Arduino.h),)
+HARDWARE = $$(ARDUINO_DIR)/hardware/arduino/avr
+ARDUINO_VERSION = 10819
+else
+HARDWARE = $$(ARDUINO_DIR)/hardware/arduino
+ARDUINO_VERSION = 105
+endif
+CORE_DIR = $$(HARDWARE)/cores/arduino
+VARIANT_DIR = $$(HARDWARE)/variants/standard
+
+CC = avr-gcc
+CXX = avr-g++
+AR = avr-ar
+OBJCOPY = avr-objcopy
+SIZE = avr-size
+AVRDUDE = avrdude
+
+CPPFLAGS = -mmcu=$$(MCU) -DF_CPU=$$(F_CPU) -DARDUINO=$$(ARDUINO_VERSION) -DARDUINO_AVR_UNO \
+           -DARDUINO_ARCH_AVR -I$$(CORE_DIR) -I$$(VARIANT_DIR) $$(addprefix -I,$$(LIBRARY_DIRS)) \
+           -Os -ffunction-sections -fdata-sections -MMD -MP
+CFLAGS = -std=gnu11
+CXXFLAGS = -std=gnu++11 -fpermissive -fno-exceptions -fno-threadsafe-statics \
+           -Wno-error=narrowing
+ASFLAGS = -x assembler-with-cpp
+# the program is checked, the core and the libraries are taken as they are
+WARNINGS = -Wall -Wextra
+QUIET = -w
+LDFLAGS = -mmcu=$$(MCU) -Os -Wl,--gc-sections
+
+PROGRAM_OBJECTS = $$(addprefix $$(BUILD)/,$$(SKETCH).ino.o $$(C_SOURCES:.c=.c.o) \
+                  $$(CPP_SOURCES:.cpp=.cpp.o))
+CORE_SOURCES = $$(wildcard $$(CORE_DIR)/*.c $$(CORE_DIR)/*.cpp $$(CORE_DIR)/*.S)
+CORE_OBJECTS = $$(patsubst $$(CORE_DIR)/%,$$(BUILD)/core/%.o,$$(CORE_SOURCES))
+LIBRARY_OBJECTS = $$(addprefix $$(BUILD)/libraries,$$(addsuffix .o,$$(LIBRARY_SOURCES)))
+OBJECTS = $$(PROGRAM_OBJECTS) $$(LIBRARY_OBJECTS) $$(CORE_OBJECTS)
+ELF = $$(BUILD)/$$(SKETCH).elf
+HEX = $$(BUILD)/$$(SKETCH).hex
+
+.PHONY: all upload clean
+
+all: $$(HEX)
+
+$$(HEX): $$(ELF)
+	$$(OBJCOPY) -O ihex -R .eeprom $$< $$@
+	@$$(SIZE) $$< | awk -v flash=$$(FLASH_SIZE) -v ram=$$(RAM_SIZE) 'NR == 2 { \
+	    f = $$$$1 + $$$$2; r = $$$$2 + $$$$3; \
+	    printf "Sketch uses %d bytes (%d%%) of program storage space. Maximum is %d bytes.\n", \
+	           f, f * 100 / flash, flash; \
+	    printf "Global variables use %d bytes (%d%%) of dynamic memory. Maximum is %d bytes.\n", \
+	           r, r * 100 / ram, ram; \
+	    if (f > flash || r > ram) { print "the sketch is too big for the board"; exit 1 } }'
+
+# the core as an archive: its unused modules (the serial port) stay out
+$$(ELF): $$(PROGRAM_OBJECTS) $$(LIBRARY_OBJECTS) $$(BUILD)/core.a
+	$$(CC) $$(LDFLAGS) -o $$@ $$(PROGRAM_OBJECTS) $$(LIBRARY_OBJECTS) $$(BUILD)/core.a -lm
+
+$$(BUILD)/core.a: $$(CORE_OBJECTS)
+	$$(AR) rcs $$@ $$^
+
+$$(BUILD)/$$(SKETCH).ino.o: $$(SKETCH).ino
+	@mkdir -p $$(@D)
+	$$(CXX) -x c++ -include Arduino.h $$(CPPFLAGS) $$(CXXFLAGS) $$(WARNINGS) -c $$< -o $$@
+
+$$(BUILD)/%.c.o: %.c
+	@mkdir -p $$(@D)
+	$$(CC) $$(CPPFLAGS) $$(CFLAGS) $$(WARNINGS) -c $$< -o $$@
+
+$$(BUILD)/%.cpp.o: %.cpp
+	@mkdir -p $$(@D)
+	$$(CXX) $$(CPPFLAGS) $$(CXXFLAGS) $$(WARNINGS) -c $$< -o $$@
+
+$$(BUILD)/core/%.c.o: $$(CORE_DIR)/%.c
+	@mkdir -p $$(@D)
+	$$(CC) $$(CPPFLAGS) $$(CFLAGS) $$(QUIET) -c $$< -o $$@
+
+$$(BUILD)/core/%.cpp.o: $$(CORE_DIR)/%.cpp
+	@mkdir -p $$(@D)
+	$$(CXX) $$(CPPFLAGS) $$(CXXFLAGS) $$(QUIET) -c $$< -o $$@
+
+$$(BUILD)/core/%.S.o: $$(CORE_DIR)/%.S
+	@mkdir -p $$(@D)
+	$$(CC) $$(CPPFLAGS) $$(ASFLAGS) -c $$< -o $$@
+
+$$(BUILD)/libraries/%.c.o: /%.c
+	@mkdir -p $$(@D)
+	$$(CC) $$(CPPFLAGS) $$(CFLAGS) $$(QUIET) -c $$< -o $$@
+
+$$(BUILD)/libraries/%.cpp.o: /%.cpp
+	@mkdir -p $$(@D)
+	$$(CXX) $$(CPPFLAGS) $$(CXXFLAGS) $$(QUIET) -c $$< -o $$@
+
+$$(BUILD)/libraries/%.S.o: /%.S
+	@mkdir -p $$(@D)
+	$$(CC) $$(CPPFLAGS) $$(ASFLAGS) -c $$< -o $$@
+
+upload: $$(HEX)
+	$$(AVRDUDE) -p $$(MCU) -c arduino -b $$(UPLOAD_SPEED) -P $$(PORT) -D -U flash:w:$$<:i
+
+clean:
+	rm -rf $$(BUILD)
+
+-include $$(OBJECTS:.o=.d)

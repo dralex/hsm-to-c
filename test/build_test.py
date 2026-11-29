@@ -29,6 +29,7 @@ import sys
 import tempfile
 
 import testenv
+from hsmc import arduino  # pylint: disable=wrong-import-order
 from hsmc import platform as places  # pylint: disable=wrong-import-order
 from hsmc.manifest import ManifestError  # pylint: disable=wrong-import-order
 
@@ -43,13 +44,34 @@ with open(os.environ['FAKE_ARDUINO_LOG'], 'a') as log:
     log.write(' '.join(args) + '\\n')
 if args[:2] == ['board', 'list']:
     print(os.environ.get('FAKE_BOARDS', '{{"detected_ports": []}}'))
+if args[:2] == ['core', 'list']:
+    print('arduino:avr 1.8.8 1.8.8 Arduino AVR Boards')
 '''
+# the programs of the toolchain make: they log their arguments
+FAKE_TOOL = '''#!{python}
+import os, sys
+with open(os.environ['FAKE_ARDUINO_LOG'], 'a') as log:
+    log.write(' '.join([os.path.basename(sys.argv[0])] + sys.argv[1:]) + '\\n')
+'''
+CH340 = ('1a86', '7523', 'QinHeng USB Serial')
+UNO_USB = ('2341', '0043', 'Arduino (www.arduino.cc)')
 
 
-def ports(*items):
+def ports(*items, usb=()):
     return json.dumps({'detected_ports': [
-        {'port': {'address': address, 'protocol': 'serial'},
+        {'port': dict({'address': address, 'protocol': 'serial'},
+                      **({'properties': {'vid': '0x1a86', 'pid': '0x7523'}}
+                         if address in usb else {})),
          'matching_boards': [json.loads(board)] if board else []} for address, board in items]})
+
+
+def device_file(work, name, mode=0o666):
+    """A plain file standing for a serial port."""
+    path = os.path.join(work, name)
+    with open(path, 'w', encoding='utf-8'):
+        pass
+    os.chmod(path, mode)
+    return path
 
 
 def hsmc(args, env=None, stdin=None):
@@ -87,13 +109,17 @@ def test_input(work):
     return None
 
 
+def _program(directory, name, text):
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, name)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text.format(python=sys.executable))
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+
+
 def fake_arduino(work):
     directory = os.path.join(work, 'fakebin')
-    os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, 'arduino-cli')
-    with open(path, 'w', encoding='utf-8') as f:
-        f.write(FAKE.format(python=sys.executable))
-    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+    _program(directory, 'arduino-cli', FAKE)
     log = os.path.join(work, 'arduino.log')
     if os.path.exists(log):
         os.remove(log)
@@ -112,15 +138,20 @@ def test_detect(work):
                  (ports(('/dev/ttyUSB0', NANO), ('/dev/ttyACM1', UNO)), '/dev/ttyACM1', None),
                  (json.dumps([{'port': {'address': 'COM3'}, 'matching_boards':
                                [json.loads(UNO)]}]), 'COM3', None),
+                 (ports(('/dev/ttyUSB0', None), ('/dev/ttyS0', None), usb=['/dev/ttyUSB0']),
+                  '/dev/ttyUSB0', None),
                  (ports(('/dev/ttyUSB0', NANO), ('/dev/ttyS0', None)), None,
-                  'no arduino:avr:uno board is connected; the ports: /dev/ttyUSB0 (Arduino Nano)'
+                  'no Arduino Uno is connected; the ports: /dev/ttyUSB0 (Arduino Nano)'
                   '; /dev/ttyS0'),
+                 (ports(('/dev/ttyUSB0', None), ('/dev/ttyUSB1', None),
+                        usb=['/dev/ttyUSB0', '/dev/ttyUSB1']), None,
+                  'several serial ports, none known as Arduino Uno'),
                  (ports(('/dev/ttyACM0', UNO), ('/dev/ttyACM1', UNO)), None,
-                  'several arduino:avr:uno boards')]
+                  'several Arduino Uno boards')]
         for boards, port, error in cases:
             os.environ['FAKE_BOARDS'] = boards
             try:
-                got = places.detect_port(platform)
+                got = arduino.detect_port(platform, platform.toolchains[0])
             except ManifestError as e:
                 if error is None or error not in str(e):
                     return '{}: {}'.format(boards, e)
@@ -133,18 +164,129 @@ def test_detect(work):
     return None
 
 
+def fake_sysfs(work, devices):
+    """A /sys holding the tty devices, each (name, (vid, pid, product)) or
+    (name, None) for one without a USB parent."""
+    root = os.path.join(work, 'sys')
+    shutil.rmtree(root, ignore_errors=True)
+    for number, (name, usb) in enumerate(devices):
+        where = os.path.join(root, 'devices', 'pci0', 'usb1', '1-{}'.format(number))
+        interface = os.path.join(where, '1-{}:1.0'.format(number))
+        os.makedirs(interface)
+        if usb is not None:
+            for key, value in zip(('idVendor', 'idProduct', 'product'), usb):
+                with open(os.path.join(where, key), 'w', encoding='utf-8') as f:
+                    f.write(value + '\n')
+        tty = os.path.join(root, 'class', 'tty', name)
+        os.makedirs(tty)
+        os.symlink(interface, os.path.join(tty, 'device'))
+    os.makedirs(os.path.join(root, 'class', 'tty', 'console'), exist_ok=True)
+    return root
+
+
+def test_detect_sysfs(work):
+    platform = places.load_platform('ArduinoUno', [])
+    make = platform.toolchains[1]
+    cases = [([('ttyUSB0', CH340), ('ttyACM0', UNO_USB)], '/dev/ttyACM0', None),
+             ([('ttyUSB0', CH340), ('ttyS0', None)], '/dev/ttyUSB0', None),
+             ([('ttyUSB0', CH340), ('ttyUSB1', CH340)], None,
+              'several serial ports, none known as Arduino Uno: give the port (/dev/ttyUSB0 '
+              '(1a86:7523 QinHeng USB Serial); /dev/ttyUSB1'),
+             ([('ttyACM0', UNO_USB), ('ttyACM1', UNO_USB)], None, 'several Arduino Uno boards'),
+             ([('ttyS0', None)], None, 'no Arduino Uno is connected; the ports: none')]
+    for devices, port, error in cases:
+        sysfs = fake_sysfs(work, devices)
+        try:
+            got = arduino.detect_port(platform, make, sysfs=sysfs)
+        except ManifestError as e:
+            if error is None or error not in str(e):
+                return '{}: {}'.format(devices, e)
+            continue
+        if got != port:
+            return '{}: {}'.format(devices, got)
+    return None
+
+
 def test_upload(work):
     env, log = fake_arduino(work)
-    env['FAKE_BOARDS'] = ports(('/dev/ttyACM7', UNO))
+    port = device_file(work, 'ttyACM7')
+    env['FAKE_BOARDS'] = ports((port, UNO))
     out = os.path.join(work, 'uno', 'basic')
-    result = hsmc(['build', '--platform', 'ArduinoUno', '--out', out, '--upload',
-                   os.path.join(GRAPHS, 'basic.graphml')], env=env)
+    result = hsmc(['build', '--platform', 'ArduinoUno', '--toolchain', 'arduino-cli', '--out',
+                   out, '--upload', os.path.join(GRAPHS, 'basic.graphml')], env=env)
     with open(log, encoding='utf-8') as f:
         calls = f.read().splitlines()
     upload = [c for c in calls if c.startswith('upload ')]
-    if result.returncode != 0 or not calls[0].startswith('board list') \
-       or upload != ['upload --fqbn arduino:avr:uno --port /dev/ttyACM7 ' + os.path.abspath(out)]:
+    if result.returncode != 0 or 'board list --format json' not in calls \
+       or upload != ['upload --fqbn arduino:avr:uno --port {} {}'.format(port,
+                                                                         os.path.abspath(out))]:
         return 'exit {} {}\n{}'.format(result.returncode, calls, result.stdout + result.stderr)
+    return None
+
+
+def fake_make(work):
+    """The programs and the core of the toolchain make, logging their calls."""
+    env, log = fake_arduino(work)
+    directory = os.path.join(work, 'fakemake')
+    for name in ('make', 'avr-gcc', 'avrdude'):
+        _program(directory, name, FAKE_TOOL)
+    core = os.path.join(work, 'arduino', 'hardware', 'arduino', 'avr', 'cores', 'arduino')
+    os.makedirs(core, exist_ok=True)
+    device_file(core, 'Arduino.h')
+    env.update(PATH=directory + os.pathsep + env['PATH'], ARDUINO_DIR=os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(core))))))
+    return env, log
+
+
+def test_upload_make(work):
+    env, log = fake_make(work)
+    port = device_file(work, 'ttyUSB3')
+    out = os.path.abspath(os.path.join(work, 'make', 'basic'))
+    for chosen in (['--toolchain', 'make'], []):
+        if os.path.exists(log):
+            os.remove(log)
+        result = hsmc(['build', '--platform', 'ArduinoUno', '--out', out, '--upload', '--port',
+                       port, os.path.join(GRAPHS, 'basic.graphml')] + chosen,
+                      env=dict(env, HSMC_TOOLCHAIN='make'))
+        with open(log, encoding='utf-8') as f:
+            calls = [c for c in f.read().splitlines() if c.startswith('make ')]
+        expected = ['make -s --no-print-directory -C ' + out,
+                    'make -s --no-print-directory -C {} upload PORT={}'.format(out, port)]
+        if result.returncode != 0 or calls != expected or \
+           'the toolchain make' not in result.stdout or \
+           not os.path.isfile(os.path.join(out, 'Makefile')):
+            return 'exit {} {}\n{}'.format(result.returncode, calls,
+                                           result.stdout + result.stderr)
+    return None
+
+
+def test_no_toolchain(work):
+    empty = os.path.join(work, 'empty')
+    os.makedirs(empty, exist_ok=True)
+    diagnostics = os.path.join(work, 'notoolchain.json')
+    result = hsmc(['build', '--platform', 'ArduinoUno', '--out', os.path.join(work, 'none'),
+                   '--diagnostics', diagnostics, os.path.join(GRAPHS, 'basic.graphml')],
+                  env=dict(os.environ, PATH=empty, ARDUINO_DIR=empty))
+    with open(diagnostics, encoding='utf-8') as f:
+        rules = [e['rule'] for e in json.load(f) if e['rule'] != 'generator']
+    if result.returncode != 3 or rules != ['toolchain'] or \
+       'arduino-cli: arduino-cli is not found; install: ' not in result.stderr or \
+       'make: make is not found; install: sudo apt install' not in result.stderr:
+        return 'exit {} {}\n{}'.format(result.returncode, rules, result.stderr)
+    return None
+
+
+def test_port_access(work):
+    env, _ = fake_make(work)
+    port = device_file(work, 'ttyACM9', 0o444)
+    result = hsmc(['build', '--platform', 'ArduinoUno', '--toolchain', 'make', '--out',
+                   os.path.join(work, 'access'), '--upload', '--port', port,
+                   os.path.join(GRAPHS, 'basic.graphml')], env=env)
+    if os.access(port, os.W_OK):
+        return None                  # the superuser writes it anyway
+    if result.returncode != 1 or 'no access to {}: add the user to the group dialout'.format(
+            port) not in result.stderr:
+        return 'exit {}\n{}'.format(result.returncode, result.stderr)
     return None
 
 
@@ -167,7 +309,9 @@ def main():
     failed = 0
     try:
         for name, case in [('diagnostics', test_diagnostics), ('input', test_input),
-                           ('detect', test_detect), ('upload', test_upload),
+                           ('detect', test_detect), ('detect sysfs', test_detect_sysfs),
+                           ('upload', test_upload), ('upload make', test_upload_make),
+                           ('no toolchain', test_no_toolchain), ('port access', test_port_access),
                            ('missing tool', test_missing_tool)]:
             problem = case(work)
             if problem:

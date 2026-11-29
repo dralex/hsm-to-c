@@ -15,11 +15,14 @@ set(CPACK_DEBIAN_PACKAGE_SECTION "python")
 set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "The C programs of the CyberiadaML HSM diagrams
 Generates the C program of a state machine diagram on the C HSM dispatcher for
 a platform - Arduino Uno, the Linux console - with the HAL of the platform and
-of the project, builds it and uploads it: the commands hsmc-gencode,
-hsmc-build and hsmc-check. Includes the plugin of CyberiadaPro, the Cyberiada
-state machine editor.")
+of the project, builds it and uploads it, or exports an Arduino IDE sketch:
+the commands hsmc-gencode, hsmc-build, hsmc-export and hsmc-check. Arduino Uno
+is built by arduino-cli or by make with the packaged toolchain. Includes the
+plugin of CyberiadaPro, the Cyberiada state machine editor.")
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "python3 (>= 3.8), python3-hsm-dispatcher (>= 0.2.2), hsm-dispatcher-c (>= 0.1.0), python3-libcyberiadamlpp (>= 1.0.7) | python3-cyberiadaml (>= 1.8.0)")
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "gcc, make")
+# the Arduino Uno toolchain of the Ubuntu packages; arduino-cli is not packaged before 26.04
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "gcc, make, gcc-avr, avr-libc, avrdude, arduino-core-avr | arduino-core")
+set(CPACK_DEBIAN_PACKAGE_SUGGESTS "arduino-cli")
 set(CPACK_DEBIAN_PACKAGE_ENHANCES "cyberiada-pro")
 
 # a per-release build tags the version (e.g. 0.1.0+ubuntu2404)

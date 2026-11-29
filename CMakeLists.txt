@@ -45,7 +45,8 @@ install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/platforms/
         DESTINATION ${PLATFORM_INSTALL_DIR})
 
 # the commands, as the wheel's entry points make them
-foreach(command_function "hsmc-gencode;gencode" "hsmc-build;build" "hsmc-check;check")
+foreach(command_function "hsmc-gencode;gencode" "hsmc-build;build" "hsmc-export;export"
+                         "hsmc-check;check")
   list(GET command_function 0 command)
   list(GET command_function 1 function)
   file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/${command}
@@ -73,20 +74,21 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/docs/ARCHITECTURE.md
         DESTINATION ${DOC_INSTALL_DIR}/docs)
 
 # the tests need hsmd and the CyberiadaML module in this Python, cc and make;
-# the Arduino test is skipped without arduino-cli, the editor part of the
-# plugin test without CyberiadaPro
+# the Arduino tests are skipped without their toolchain (arduino-cli, the
+# Ubuntu packages), the editor part of the plugin test without CyberiadaPro
 find_package(Python3 3.8 COMPONENTS Interpreter)
 if(Python3_FOUND)
   enable_testing()
   foreach(suite "unit;unit_test.py" "diagrams;graphs_test.py" "build;build_test.py"
-          "session;session_test.py" "arduino;arduino_test.py" "plugin;plugin_test.py")
+          "session;session_test.py" "arduino;arduino_test.py"
+          "arduino-make;arduino_make_test.py" "export;export_test.py" "plugin;plugin_test.py")
     list(GET suite 0 name)
     list(GET suite 1 script)
     add_test(NAME ${name}
              COMMAND ${Python3_EXECUTABLE} -B ${script}
              WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/test)
   endforeach()
-  set_tests_properties(arduino PROPERTIES SKIP_RETURN_CODE 77)
+  set_tests_properties(arduino arduino-make PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # optional per-release suffix (e.g. ubuntu2404) for the package version
