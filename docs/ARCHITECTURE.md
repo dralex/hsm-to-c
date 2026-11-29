@@ -104,9 +104,10 @@ completion and returns. The HAL that detects an event dispatches it at once:
 The generator emits no event checks; the components only name their events,
 so that the signal enum and the check of the diagram know them. An event is
 dispatched from the loop context only: never from an interrupt and never from
-an action of the machine (the dispatcher refuses a nested dispatch, see the
-dispatcher README). An interrupt sets a flag that the module's loop function
-turns into an event.
+an action of the machine. The loop gives the run to completion, as the event
+loop of M. Samek does (PSiCC2, 6.3.3): a dispatch returns before the next loop
+action runs. An interrupt sets a flag that the module's loop function turns
+into an event.
 
 The signals are numbered by the generator in `sm.h`: the signals of the
 components first, then the events of the diagram no component raises (the
@@ -186,7 +187,8 @@ them in `HSMC_DISPATCHER_DIR`, in the installed `share/hsm-dispatcher-c`, or in
 the sibling source tree `../hsm-dispatcher-c`. The generator depends on these
 properties of the dispatcher: the `CYB_INIT_SIG` drill-down after a
 transition, the local transitions between a composite state and its substates
-(PNST 1044, 6.3.2), the refused nested dispatch and the error hook.
+(PNST 1044, 6.3.2) and the hook of the broken contracts (the depth, a choice
+without a true branch).
 
 ## The tools
 

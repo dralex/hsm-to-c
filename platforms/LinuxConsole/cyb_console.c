@@ -41,7 +41,7 @@
 static int realtime;
 static int running = 1;
 
-static const char *const errors[] = {"", "too deep", "nested dispatch", "no true branch"};
+static const char *const errors[] = {"", "too deep", "no true branch"};
 
 static void on_error(CybHsm *const me, int code)
 {

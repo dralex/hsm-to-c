@@ -249,7 +249,7 @@ timer too and prints:
 | `ENTER <state>` | a state is entered |
 | `EXIT <state>` | a state is left |
 | `EVENT <name>` | a time event the machine uses is dispatched |
-| `ERROR <text>` | the dispatcher reported an error: `too deep`, `nested dispatch`, `no true branch` |
+| `ERROR <text>` | the dispatcher reported a broken contract: `too deep`, `no true branch` |
 
 ## The Diagrams
 
