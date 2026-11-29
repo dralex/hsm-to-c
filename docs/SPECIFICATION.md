@@ -583,7 +583,7 @@ On a release `..._UP` comes first, then the click. `hal_button_pressed(int b)`
 ### Display Module
 
 `cyb_display.h`. The rows on P0.13-P0.15, the columns on P0.04-P0.12; TIMER2
-lights a row every 4 ms. `x` is the column (0-4 from the left), `y` the row
+lights a row every 3 ms (a frame of 9 ms). `x` is the column (0-4 from the left), `y` the row
 (0-4 from the top).
 
 | Function | Does |
