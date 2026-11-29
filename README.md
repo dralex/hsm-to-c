@@ -64,11 +64,12 @@ editor afterwards.
 
 The tests generate every diagram of `test/graphs` for the Linux console,
 build it, feed it its scenario and compare the output with the expected trace;
-they compile the same diagrams for Arduino Uno with each toolchain installed
+they build the same diagrams for Arduino Uno with each toolchain installed
 (`arduino`: `arduino-cli` with the `arduino:avr` core, `ARDUINO_CLI` names
-another binary; `arduino-make`: the Ubuntu packages) and export the hsm-box
-sketch (`export`). A missing toolchain skips its test; `ctest -V -R arduino`
-tells why.
+another binary, and `make` with the Ubuntu packages) and export a sketch with
+its libraries (`export`); hsm-box beside this repository is built and exported
+too when its LCD_I2C is installed. The `arduino` test is skipped only when no
+toolchain is installed; `ctest -V -R arduino` tells what each one misses.
 
 ## Requirements
 
