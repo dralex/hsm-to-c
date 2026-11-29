@@ -79,7 +79,7 @@ find_package(Python3 3.8 COMPONENTS Interpreter)
 if(Python3_FOUND)
   enable_testing()
   foreach(suite "unit;unit_test.py" "diagrams;graphs_test.py" "build;build_test.py"
-          "arduino;arduino_test.py" "plugin;plugin_test.py")
+          "session;session_test.py" "arduino;arduino_test.py" "plugin;plugin_test.py")
     list(GET suite 0 name)
     list(GET suite 1 script)
     add_test(NAME ${name}

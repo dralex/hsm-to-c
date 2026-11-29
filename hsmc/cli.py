@@ -169,7 +169,13 @@ def plugin(argv=None):
     return installer.run(argv)
 
 
-COMMANDS = {'gencode': gencode, 'build': build, 'check': check, 'plugin': plugin}
+def session(argv=None):
+    from hsmc import session as served  # pylint: disable=import-outside-toplevel
+    return served.run(argv)
+
+
+COMMANDS = {'gencode': gencode, 'build': build, 'check': check, 'plugin': plugin,
+            'session': session}
 
 
 def main(argv=None):
