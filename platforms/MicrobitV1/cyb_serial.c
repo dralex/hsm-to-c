@@ -182,6 +182,14 @@ static void handle(char *text)
         }
         return;
     }
+    if (*text == '@') {
+        if (!cyb_board_simulate(text + 1)) {
+            write_text("unknown input: ");
+            write_text(text);
+            write_text("\n");
+        }
+        return;
+    }
 #endif
     CybSignal sig = sm_signal_by_name(text);
     if (sig == CYB_EMPTY_SIG) {

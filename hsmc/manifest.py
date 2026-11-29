@@ -34,12 +34,14 @@ FUNCTION_FIELD = 'initializationFunction'
 IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'name',
                   'description', 'initializationParameters')
 PLATFORM_FIELDS = ('id', 'language', 'description', 'files', 'templates', 'build', 'upload',
-                   'run', 'toolchains', 'arduino', 'drive', 'inputEvents', 'components')
+                   'run', 'toolchains', 'arduino', 'drive', 'display', 'inputEvents',
+                   'components')
 TOOLCHAIN_FIELDS = ('id', 'requires', 'env', 'probe', 'install', 'templates', 'build', 'upload',
                     'run')
 PROBE_FIELDS = ('argv', 'output', 'anyFile')
 ARDUINO_FIELDS = ('board', 'fqbn', 'usb')
 DRIVE_FIELDS = ('label', 'marker', 'file', 'usb')
+DISPLAY_FIELDS = ('glyphs', 'pictures', 'texts')
 PROJECT_FIELDS = ('platform', 'components')
 COMMAND_FIELDS = ('build', 'upload', 'run')
 PLATFORM_FILE = 'platform.json'
@@ -199,6 +201,21 @@ def _drive(data, where, warnings):
             'usb': _usb(data, where)}
 
 
+def _display(data, directory, where, warnings):
+    """A LED matrix: the font file, the functions taking pictures and texts."""
+    if data is None:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get('glyphs'), str):
+        raise ManifestError("{}: an object with glyphs expected".format(where))
+    _unknown(data, DISPLAY_FIELDS, where, warnings)
+    glyphs = os.path.join(directory, data['glyphs'])
+    if not os.path.isfile(glyphs):
+        raise ManifestError("{}: no file {}".format(where, glyphs))
+    return {'glyphs': glyphs,
+            'pictures': _strings(data.get('pictures', []), where + ', pictures'),
+            'texts': _strings(data.get('texts', []), where + ', texts')}
+
+
 def _components(data, base, where, warnings):
     components = data.get('components', {})
     if not isinstance(components, dict):
@@ -240,6 +257,7 @@ class Platform:
             raise ManifestError("{}, toolchains: a list of toolchains expected".format(path))
         self.arduino = _arduino(data.get('arduino'), path + ', arduino')
         self.drive = _drive(data.get('drive'), path + ', drive', warnings)
+        self.display = _display(data.get('display'), directory, path + ', display', warnings)
         for source in self.files + [source for source, _ in self.templates] + \
                 [source for t in self.toolchains for source, _ in t.templates]:
             if not os.path.isfile(source):

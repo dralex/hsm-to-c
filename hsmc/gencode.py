@@ -32,6 +32,7 @@ from hsmd.model import (ROOT, STATE, COMPOSITE, FINAL, CHOICE, SHALLOW, DEEP, EN
 
 from hsmc import VERSION
 from hsmc import arduino
+from hsmc import microbit
 from hsmc import platform as places
 from hsmc.manifest import ManifestError, C_IDENTIFIER, load_project
 
@@ -201,6 +202,7 @@ class Generator:
         self.__check()
         self.reachable = self.__reachable()
         self.signals = self.__signals()
+        self.__check_display()
         self.handlers = self.__names()
         self.terminates = any(r.target is not None and r.target.kind == TERMINATE
                               for v in self.__vertices() for r in v.reactions)
@@ -291,6 +293,28 @@ class Generator:
                 self.warnings.append(Remark("{}: unreachable, not generated".format(
                     vertex_text(vertex)), vertex.id))
         return seen
+
+    def __check_display(self):
+        """The picture and text literals of the LED matrix calls."""
+        display = self.platform.display
+        if display is None:
+            return
+        try:
+            font = microbit.load(display['glyphs'])
+        except (OSError, microbit.GlyphError) as e:
+            raise GeneratorError("{}: {}".format(display['glyphs'], e)) from e
+        texts = []
+        for vertex in self.__vertices():
+            for kind, blocks in (('entry', vertex.entry), ('exit', vertex.exit)):
+                texts += [('{} {}'.format(vertex_text(vertex), kind), b.text, vertex.id)
+                          for b in blocks]
+            texts += [(transition_text(r), r.behavior, self.__element(r))
+                      for r in vertex.reactions if r.behavior]
+        texts += [(SECTION_TITLES[key], '\n'.join(lines), None)
+                  for key, lines in self.sections.items() if key in SECTION_TITLES]
+        for where, text, element in texts:
+            for problem in microbit.check(text, display, font):
+                self.warnings.append(Remark('{}: {}'.format(where, problem), element))
 
     def __vertices(self):
         """The reachable vertices in the document order."""

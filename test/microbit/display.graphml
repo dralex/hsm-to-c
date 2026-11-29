@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <data key="gFormat">Cyberiada-GraphML-1.0</data>
+  <key id="gFormat" for="graphml" attr.name="format" attr.type="string"/>
+  <key id="dName" for="graph" attr.name="name" attr.type="string"/>
+  <key id="dName" for="node" attr.name="name" attr.type="string"/>
+  <key id="dStateMachine" for="graph" attr.name="stateMachine" attr.type="string"/>
+  <key id="dNote" for="node" attr.name="note" attr.type="string"/>
+  <key id="dVertex" for="node" attr.name="vertex" attr.type="string"/>
+  <key id="dData" for="node" attr.name="data" attr.type="string"/>
+  <key id="dData" for="edge" attr.name="data" attr.type="string"/>
+  <graph id="G0" edgedefault="directed">
+    <data key="dStateMachine"/>
+    <data key="dName">display</data>
+    <node id="nMeta">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_META</data>
+      <data key="dData">standardVersion/ 1.0
+
+platform/ MicrobitV1
+
+platformLanguage/ C</data>
+    </node>
+    <node id="nInit">
+      <data key="dNote">formal</data>
+      <data key="dName">Global Initialization</data>
+      <data key="dData">#include &lt;stdio.h&gt;</data>
+    </node>
+    <node id="n0">
+      <data key="dVertex">initial</data>
+    </node>
+    <node id="n1">
+      <data key="dName">Picture</data>
+      <data key="dData">entry/
+hal_display_show(".#.#."
+                 "#####"
+                 "#####"
+                 ".###."
+                 "..#..");</data>
+    </node>
+    <node id="n2">
+      <data key="dName">Symbols</data>
+      <data key="dData">entry/
+hal_display_symbol("♥");
+hal_display_symbol("i");
+hal_display_symbol("Ж");
+hal_display_symbol("ж");
+hal_display_symbol("\xE2\x99");</data>
+    </node>
+    <node id="n3">
+      <data key="dName">Scroll</data>
+      <data key="dData">entry/
+hal_display_scroll("Hi", 100);
+
+DISPLAY_DONE/
+printf("scrolled at %lu\n", hal_time());</data>
+    </node>
+    <node id="n4">
+      <data key="dName">Animate</data>
+      <data key="dData">entry/
+hal_display_animate("↑→↓", 50);</data>
+    </node>
+    <node id="n5">
+      <data key="dName">Pixels</data>
+      <data key="dData">entry/
+hal_display_number(7);
+hal_display_pixel(0, 0, 1);
+printf("pixel %d %d\n", hal_display_get_pixel(0, 0), hal_display_get_pixel(4, 4));
+hal_display_image(hal_image_shift(hal_image_symbol("■"), 2, 3));
+hal_display_brightness(3);</data>
+    </node>
+    <node id="n6">
+      <data key="dName">Stopped</data>
+      <data key="dData">entry/
+hal_display_number(-12);
+
+DISPLAY_DONE/
+printf("not stopped\n");
+
+STOP/
+hal_display_stop();
+printf("stopped\n");</data>
+    </node>
+    <edge id="e0" source="n0" target="n1"/>
+    <edge id="e1" source="n1" target="n2">
+      <data key="dData">NEXT/</data>
+    </edge>
+    <edge id="e2" source="n2" target="n3">
+      <data key="dData">NEXT/</data>
+    </edge>
+    <edge id="e3" source="n3" target="n4">
+      <data key="dData">NEXT/</data>
+    </edge>
+    <edge id="e4" source="n4" target="n5">
+      <data key="dData">DISPLAY_DONE/
+printf("animated at %lu\n", hal_time());</data>
+    </edge>
+    <edge id="e5" source="n5" target="n6">
+      <data key="dData">NEXT/</data>
+    </edge>
+  </graph>
+</graphml>

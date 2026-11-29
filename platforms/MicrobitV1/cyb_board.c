@@ -20,7 +20,10 @@
  *
  * ----------------------------------------------------------------------------- */
 
+#include <stdlib.h>
+
 #include "cyb_board.h"
+#include "cyb_buttons.h"
 #include "cyb_nrf51.h"
 #include "cyb_serial.h"
 #include "sm.h"
@@ -56,6 +59,29 @@ void cyb_board_wait(void)
         __WFI();
     }
 }
+
+void cyb_board_dispatch(CybSignal sig)
+{
+    if (!the_sm_finished) {
+        SIGNAL_DISPATCH(&the_sm, sig);
+    }
+}
+
+#ifdef CYB_EMULATOR
+/* "A 1": the button A pressed; "B 0": B released */
+int cyb_board_simulate(const char *line)
+{
+    char *rest;
+    if ((line[0] == 'A' || line[0] == 'B') && line[1] == ' ') {
+        long value = strtol(line + 2, &rest, 10);
+        if (rest != line + 2 && *rest == '\0') {
+            cyb_buttons_simulate(line[0] == 'A' ? CYB_BUTTON_A : CYB_BUTTON_B, (int)value);
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif
 
 int cyb_board_wait_event(volatile uint32_t *event)
 {

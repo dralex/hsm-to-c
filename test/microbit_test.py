@@ -21,11 +21,12 @@
 #
 #  -----------------------------------------------------------------------------
 
-"""Every diagram of test/graphs the generator accepts is built for the BBC
-micro:bit v1 with the warnings as errors; with qemu-system-arm its emulator
-build is fed <name>.in and EOT, and the output must be the console trace
-<name>.txt. Without the ARM compiler the test is skipped (77). Arguments: the
-names to test."""
+"""Every diagram of test/graphs the generator accepts and every diagram of
+test/microbit is built for the BBC micro:bit v1 with the warnings as errors;
+with qemu-system-arm its emulator build is fed <name>.in and EOT, and the
+output must be <name>.txt beside it (the console trace for test/graphs).
+Without the ARM compiler the test is skipped (77). Arguments: the names to
+test."""
 
 import glob
 import os
@@ -40,6 +41,7 @@ from hsmc import platform as places  # pylint: disable=wrong-import-order
 from hsmc.gencode import Generator, GeneratorError  # pylint: disable=wrong-import-order
 
 GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
+MICROBIT = os.path.join(testenv.TEST_DIR, 'microbit')
 PLATFORM = 'MicrobitV1'
 CFLAGS = 'CFLAGS=-std=c11 -Wall -Wextra -Werror -Os -g'
 END_OF_INPUT = '\x04'
@@ -65,9 +67,8 @@ def make(outdir, *targets, stdin=None):
 
 def test(diagram, workdir, emulator):
     """(a problem, a note); None, None for a diagram the generator refuses."""
-    name = os.path.splitext(os.path.basename(diagram))[0]
-    base = os.path.join(GRAPHS, name)
-    outdir = os.path.join(workdir, name)
+    base = os.path.splitext(diagram)[0]
+    outdir = os.path.join(workdir, os.path.basename(base))
     try:
         Generator(diagram, platform=PLATFORM).write(outdir)
     except GeneratorError:
@@ -103,7 +104,8 @@ def main(names):
     emulator = shutil.which(os.environ.get('QEMU', 'qemu-system-arm')) is not None
     if not emulator:
         print('no qemu-system-arm: the emulator runs are skipped')
-    diagrams = sorted(glob.glob(os.path.join(GRAPHS, '*.graphml')))
+    diagrams = sorted(glob.glob(os.path.join(GRAPHS, '*.graphml'))) + \
+        sorted(glob.glob(os.path.join(MICROBIT, '*.graphml')))
     if names:
         diagrams = [d for d in diagrams if os.path.splitext(os.path.basename(d))[0] in names]
     workdir = tempfile.mkdtemp(prefix='hsmc-microbit-')

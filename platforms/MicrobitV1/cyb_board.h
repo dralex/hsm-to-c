@@ -25,6 +25,8 @@
 
 #include <stdint.h>
 
+#include "hsm.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -48,6 +50,12 @@ void cyb_board_wait(void);
 int cyb_board_wait_event(volatile uint32_t *event);
 /* The emulator build leaves QEMU with the status; the board stays */
 void cyb_board_exit(int status) __attribute__((noreturn));
+/* Dispatches the event of a HAL module unless the machine has finished */
+void cyb_board_dispatch(CybSignal sig);
+#ifdef CYB_EMULATOR
+/* An input line of the emulator after '@': NAME VALUE...; 0 when unknown */
+int cyb_board_simulate(const char *line);
+#endif
 /* Prints ERROR hard fault, shows the sad face and stops */
 void cyb_board_fault(void) __attribute__((noreturn));
 

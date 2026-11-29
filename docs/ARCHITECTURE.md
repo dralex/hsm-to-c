@@ -318,14 +318,17 @@ by the protocol of the Linux console, so every diagram scenario of the tests
 runs on a Cortex-M0 model of the board and must print the trace of the console:
 
 ```
- scenario .in --stdin--> qemu-system-arm -M microbit --UART--> serial module: NAME, +N, EOT
- trace .txt  <--stdout--          (the emulator build)  <-UART-- ENTER, EXIT, EVENT, prints
-                                                                 EOT: semihosting exit 0
+ scenario .in --stdin--> qemu-system-arm -M microbit --UART--> serial module: NAME, +N, EOT,
+                                                                 @A 1 (the devices QEMU lacks)
+ trace .txt  <--stdout--          (the emulator build)  <-UART-- ENTER, EXIT, EVENT, prints,
+                                                                 DISPLAY rows; EOT: exit 0
 ```
 
-QEMU has no RTC, I2C, ADC or radio: the emulator checks the generated code, the
-dispatcher, the startup, the timer and the serial port; every wait on a
-peripheral has a time limit, so the absent devices read as missing.
+QEMU has no RTC, I2C, ADC or radio and no buttons or LEDs to watch: the
+emulator build takes the buttons (and later the pads, the motion samples, the
+radio frames) from its input and prints the display, so the timing of the
+modules runs on the virtual clock and the scenarios are reproducible. Every
+wait on a peripheral has a time limit, so the absent devices read as missing.
 
 ## The dispatcher
 
@@ -379,7 +382,8 @@ hsmc/             cli.py, gencode.py, manifest.py, platform.py, arduino.py, driv
                   microbit.py, check.py, findings.py, plugin.py, session.py
 platforms/        ArduinoUno/, MicrobitV1/, LinuxConsole/: platform.json, templates, HAL sources
 editor-plugin/    plugin.json, i18n, icons
-test/             graphs/<name>.graphml + .in (scenario) + .txt (trace); unit tests
+test/             graphs/<name>.graphml + .in (scenario) + .txt (trace); microbit/ the same
+                  for the micro:bit modules; unit tests
 docs/             ARCHITECTURE.md, SPECIFICATION.md, COMMENTS.md
 ```
 
@@ -397,5 +401,6 @@ are compiled for Arduino Uno by each toolchain installed, the hsm-box sketch
 is exported and compiled without its library installed, and the plugin is
 tested in CyberiadaPro when it is available. With the ARM compiler the
 diagrams are built for the micro:bit, and with QEMU their scenarios run on the
-emulator build against the console traces; the host compiler tests the parts
-the emulator lacks (the font, the buttons, the gestures, the radio frames).
+emulator build against the console traces; the diagrams of `test/microbit`
+drive the micro:bit modules through the emulator input against their own
+traces.

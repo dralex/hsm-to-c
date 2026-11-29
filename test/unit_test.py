@@ -29,6 +29,7 @@ import tempfile
 import testenv
 from hsmc import arduino  # pylint: disable=wrong-import-order
 from hsmc import gencode  # pylint: disable=wrong-import-order
+from hsmc import microbit  # pylint: disable=wrong-import-order
 from hsmc import platform as places  # pylint: disable=wrong-import-order
 from hsmc.findings import generator_findings  # pylint: disable=wrong-import-order
 from hsmc.gencode import Generator, GeneratorError, fill  # pylint: disable=wrong-import-order
@@ -129,6 +130,68 @@ def test_drive(work):
         problem = raises(lambda d=directory: Platform(d, []), ManifestError, words)
         if problem:
             return '{}: {}'.format(section, problem)
+    return None
+
+
+def test_glyphs():
+    """The glyphs file: the rows, the aliases, the folded Cyrillic, the errors."""
+    font = microbit.parse(['# a comment', 'U+0023 hash', '.#.#.', '#####', '.#.#.', '#####',
+                           '.#.#.', 'Ж', '#.#.#', '#.#.#', '.###.', '#.#.#', '#.#.#', 'X = Ж',
+                           'U+0020 space', '.....', '.....', '.....', '.....', '.....'])
+    if font.find('#') != (0xAFABEA, 5) or font.find('ж') != font.find('Ж') or        font.find('X') != font.find('Ж') or font.find(' ')[1] != microbit.SPACE_WIDTH:
+        return 'the glyphs: {}'.format(font.glyphs)
+    if (0x436, font.find('Ж')[0] | (5 << microbit.WIDTH_SHIFT)) not in font.table():
+        return 'no folded ж in the table'
+    for lines, words in [(['A', '#####'], 'five rows'), (['AB'], 'U+XXXX'),
+                         (['A = B'], "no glyph 'B'"),
+                         (['A'] + ['#####'] * 5 + ['A'] + ['#####'] * 5, 'twice')]:
+        problem = raises(lambda l=lines: microbit.parse(l), microbit.GlyphError, words)
+        if problem:
+            return '{}: {}'.format(lines, problem)
+    return None
+
+
+def test_font(work):
+    """cyb_font.c of the platform is the table of its glyphs.txt."""
+    directory = os.path.join(testenv.REPOSITORY, 'platforms', 'MicrobitV1')
+    written = os.path.join(work, 'cyb_font.c')
+    microbit.write_font(os.path.join(directory, 'glyphs.txt'), written)
+    with open(written, encoding='utf-8') as fresh, \
+         open(os.path.join(directory, 'cyb_font.c'), encoding='utf-8') as committed:
+        if fresh.read() != committed.read():
+            return 'cyb_font.c differs from glyphs.txt: python3 -m hsmc.microbit font ' \
+                   'platforms/MicrobitV1/glyphs.txt platforms/MicrobitV1/cyb_font.c'
+    return None
+
+
+def test_display_literals(work):
+    """The picture and text literals: the escapes, the joined literals, the
+    problems and their elements."""
+    display = places.load_platform('MicrobitV1', []).display
+    font = microbit.load(display['glyphs'])
+    found = microbit.literals('hal_display_show(".#.#." \n "\x23#\043#." , 1); hal_image(x);',
+                              display['pictures'])
+    if found != [('hal_display_show', b'.#.#.####.')]:
+        return 'the literals: {}'.format(found)
+    text = ('hal_display_show("#####" "#####");\nhal_display_show(".#.#. ##### ##### .###. '
+            '..x..");\nhal_display_scroll("Привет ♥ €", 0); hal_display_symbol("\\xE2\\x99");'
+            '\nhal_display_animate(frames, 50);')
+    problems = microbit.check(text, display, font)
+    expected = ['hal_display_show: 10 pixels, 25 expected',
+                "hal_display_show: 'x' not a pixel (# or .)",
+                'hal_display_show: 24 pixels, 25 expected',
+                "hal_display_scroll: no glyph for '€' (U+20AC)",
+                'hal_display_symbol: the text is not UTF-8']
+    if problems != expected:
+        return 'the problems: {}'.format(problems)
+    with open(os.path.join(testenv.TEST_DIR, 'microbit', 'display.graphml'),
+              encoding='utf-8') as source:
+        diagram = source.read()
+    path = os.path.join(work, 'glyph.graphml')
+    write(path, diagram.replace('hal_display_symbol("i");', 'hal_display_symbol("€");'))
+    remarks = [w for w in Generator(path).warnings if 'U+20AC' in w]
+    if len(remarks) != 1 or remarks[0].element != 'n2':
+        return 'the remark: {}'.format([(w, getattr(w, 'element', None)) for w in remarks])
     return None
 
 
@@ -237,7 +300,9 @@ def main():
         for name, case in [('fill', test_fill), ('project', lambda: test_project(work)),
                            ('duplicate signal', lambda: test_duplicate_signal(work)),
                            ('platform', lambda: test_platform(work)),
-                           ('drive', lambda: test_drive(work)),
+                           ('drive', lambda: test_drive(work)), ('glyphs', test_glyphs),
+                           ('font', lambda: test_font(work)),
+                           ('display literals', lambda: test_display_literals(work)),
                            ('notices', lambda: test_notices(work)),
                            ('never taken', lambda: test_never_taken(work)), ('names', test_names),
                            ('libraries', lambda: test_libraries(work))]:

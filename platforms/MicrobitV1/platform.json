@@ -2,20 +2,33 @@
   "id": "MicrobitV1",
   "language": "C",
   "description": "BBC micro:bit v1.3, v1.5 (nRF51822): bare metal, built by the Ubuntu ARM compiler, uploaded by a copy to its drive",
-  "files": ["cyb_trace.h", "cyb_board.h", "cyb_board.c", "cyb_startup.c", "cyb_syscalls.c",
-            "cyb_nrf51.h", "nrf51.ld"],
+  "files": [
+    "cyb_trace.h",
+    "cyb_board.h",
+    "cyb_board.c",
+    "cyb_startup.c",
+    "cyb_syscalls.c",
+    "cyb_nrf51.h",
+    "nrf51.ld"
+  ],
   "templates": {"main.c.in": "main.c", "Makefile.in": "Makefile"},
-  "drive": {"label": "MICROBIT", "marker": "DETAILS.TXT", "file": "${sketch}.hex",
-            "usb": ["0d28:0204"]},
+  "drive": {"label": "MICROBIT", "marker": "DETAILS.TXT", "file": "${sketch}.hex", "usb": ["0d28:0204"]},
+  "display": {
+    "glyphs": "glyphs.txt",
+    "pictures": ["hal_display_show", "hal_image"],
+    "texts": ["hal_display_symbol", "hal_image_symbol", "hal_display_scroll", "hal_display_animate"]
+  },
   "toolchains": [
-    {"id": "make",
-     "requires": ["make", "arm-none-eabi-gcc"],
-     "env": {"NEWLIB_DIR": "/usr/lib/arm-none-eabi/newlib"},
-     "probe": {"anyFile": ["${NEWLIB_DIR}/nano.specs"]},
-     "install": "sudo apt install make gcc-arm-none-eabi libnewlib-arm-none-eabi",
-     "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
-     "upload": ["make", "-s", "--no-print-directory", "-C", "${dir}", "upload", "DRIVE=${port}"],
-     "run": ["make", "-s", "--no-print-directory", "-C", "${dir}", "run"]}
+    {
+      "id": "make",
+      "requires": ["make", "arm-none-eabi-gcc"],
+      "env": {"NEWLIB_DIR": "/usr/lib/arm-none-eabi/newlib"},
+      "probe": {"anyFile": ["${NEWLIB_DIR}/nano.specs"]},
+      "install": "sudo apt install make gcc-arm-none-eabi libnewlib-arm-none-eabi",
+      "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
+      "upload": ["make", "-s", "--no-print-directory", "-C", "${dir}", "upload", "DRIVE=${port}"],
+      "run": ["make", "-s", "--no-print-directory", "-C", "${dir}", "run"]
+    }
   ],
   "components": {
     "timer": {
@@ -31,8 +44,10 @@
         "TIMER_ELAPSED": {"description": "the timer started by hal_timer_start() ran out"}
       },
       "methods": {
-        "hal_timer_start": {"parameters": [{"name": "ms", "type": "unsigned long"}],
-                            "description": "start the one-shot timer, restart a running one"},
+        "hal_timer_start": {
+          "parameters": [{"name": "ms", "type": "unsigned long"}],
+          "description": "start the one-shot timer, restart a running one"
+        },
         "hal_timer_stop": {"description": "stop the timer, no TIMER_ELAPSED"},
         "hal_timer_left": {"returns": "unsigned long", "description": "the ms left, 0 when stopped"},
         "hal_time": {"returns": "unsigned long", "description": "the ms since the start"}
@@ -44,12 +59,109 @@
       "initializationFunction": "cyb_serial_init",
       "loopActions": ["cyb_serial_update"],
       "methods": {
-        "hal_print": {"parameters": [{"name": "s", "type": "const char *"}],
-                      "description": "print the text on the USB serial port"},
-        "hal_print_int": {"parameters": [{"name": "v", "type": "long"}],
-                          "description": "print the number"},
-        "hal_println": {"parameters": [{"name": "s", "type": "const char *"}],
-                        "description": "print the text and a line end"}
+        "hal_print": {
+          "parameters": [{"name": "s", "type": "const char *"}],
+          "description": "print the text on the USB serial port"
+        },
+        "hal_print_int": {"parameters": [{"name": "v", "type": "long"}], "description": "print the number"},
+        "hal_println": {
+          "parameters": [{"name": "s", "type": "const char *"}],
+          "description": "print the text and a line end"
+        }
+      }
+    },
+    "buttons": {
+      "importFiles": ["cyb_buttons.h"],
+      "buildFiles": ["cyb_buttons.h", "cyb_buttons.c"],
+      "initializationFunction": "cyb_buttons_init",
+      "loopActions": ["cyb_buttons_update"],
+      "signals": {
+        "BUTTON_A_DOWN": {"description": "the button A is pressed"},
+        "BUTTON_A_UP": {"description": "the button A is released"},
+        "BUTTON_A": {"description": "a click of A: released, not long, B not pressed meanwhile"},
+        "BUTTON_A_LONG": {"description": "A held for CYB_BUTTON_LONG_MS (1500) ms"},
+        "BUTTON_B_DOWN": {"description": "the button B is pressed"},
+        "BUTTON_B_UP": {"description": "the button B is released"},
+        "BUTTON_B": {"description": "a click of B: released, not long, A not pressed meanwhile"},
+        "BUTTON_B_LONG": {"description": "B held for CYB_BUTTON_LONG_MS (1500) ms"},
+        "BUTTON_AB": {"description": "A and B were down together: on the release of the last"}
+      },
+      "methods": {
+        "hal_button_pressed": {
+          "parameters": [{"name": "button", "type": "int"}],
+          "returns": "int",
+          "description": "1 while CYB_BUTTON_A or CYB_BUTTON_B is held"
+        }
+      }
+    },
+    "display": {
+      "importFiles": ["cyb_display.h"],
+      "buildFiles": ["cyb_display.h", "cyb_display.c", "cyb_font.h", "cyb_font.c"],
+      "initializationFunction": "cyb_display_init",
+      "loopActions": ["cyb_display_update"],
+      "signals": {"DISPLAY_DONE": {"description": "a scroll or an animation ended by itself"}},
+      "methods": {
+        "hal_display_show": {
+          "parameters": [{"name": "picture", "type": "const char *"}],
+          "description": "show the picture: '#' on, '.' off, row by row"
+        },
+        "hal_display_symbol": {
+          "parameters": [{"name": "ch", "type": "const char *"}],
+          "description": "show the glyph of the character: \"♥\", \"→\", \"A\""
+        },
+        "hal_display_scroll": {
+          "parameters": [{"name": "text", "type": "const char *"}, {"name": "step_ms", "type": "unsigned long"}],
+          "description": "scroll the text, DISPLAY_DONE at the end"
+        },
+        "hal_display_animate": {
+          "parameters": [
+            {"name": "symbols", "type": "const char *"},
+            {"name": "frame_ms", "type": "unsigned long"}
+          ],
+          "description": "the glyphs one after another, DISPLAY_DONE after the last"
+        },
+        "hal_display_number": {
+          "parameters": [{"name": "n", "type": "long"}],
+          "description": "one character shown, a longer number scrolled"
+        },
+        "hal_display_image": {"parameters": [{"name": "image", "type": "CybImage"}], "description": "show the image"},
+        "hal_display_pixel": {
+          "parameters": [
+            {"name": "x", "type": "int"},
+            {"name": "y", "type": "int"},
+            {"name": "on", "type": "int"}
+          ],
+          "description": "set a pixel"
+        },
+        "hal_display_get_pixel": {
+          "parameters": [{"name": "x", "type": "int"}, {"name": "y", "type": "int"}],
+          "returns": "int",
+          "description": "1 when the pixel is on"
+        },
+        "hal_display_clear": {"description": "all pixels off"},
+        "hal_display_stop": {"description": "end the scroll or the animation, no DISPLAY_DONE"},
+        "hal_display_brightness": {"parameters": [{"name": "level", "type": "int"}], "description": "0 (dark) to 9"},
+        "hal_display_off": {"description": "free the column pins for the edge connector"},
+        "hal_display_on": {"description": "take the column pins back"},
+        "hal_image": {
+          "parameters": [{"name": "picture", "type": "const char *"}],
+          "returns": "CybImage",
+          "description": "the image of the picture"
+        },
+        "hal_image_symbol": {
+          "parameters": [{"name": "ch", "type": "const char *"}],
+          "returns": "CybImage",
+          "description": "the image of the glyph"
+        },
+        "hal_image_shift": {
+          "parameters": [
+            {"name": "image", "type": "CybImage"},
+            {"name": "dx", "type": "int"},
+            {"name": "dy", "type": "int"}
+          ],
+          "returns": "CybImage",
+          "description": "the image moved right by dx, down by dy"
+        }
       }
     }
   }

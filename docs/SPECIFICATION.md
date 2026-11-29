@@ -562,8 +562,9 @@ until the loop reads, so a sender that waits (the emulator) loses nothing.
 
 ### Buttons Module
 
-`cyb_buttons.h`. A on P0.17, B on P0.26, pressed low. The buttons are sampled
-every 5 ms; a change counts after 4 equal samples (20 ms).
+`cyb_buttons.h`. A on P0.17, B on P0.26, pressed low. A level counts when it
+has held for `CYB_BUTTON_STABLE_MS` (20) ms; a button held at the start is
+down after that time.
 
 | Event | When |
 |---|---|
@@ -636,11 +637,13 @@ column; a space is three columns wide.
 ✔ = ✓
 ```
 
-A glyph is a line starting with its character (a name may follow), then five
-lines of five `#` or `.`, left aligned: the width is the last lit column. `X = Y`
-makes `X` show the glyph of `Y`. `#` starts a comment line. `python3 -m
+A glyph is a line starting with its character or `U+XXXX` (the space, `#`; a
+name may follow), then five lines of five `#` or `.`, left aligned: the width is
+the last lit column, an empty glyph three columns. `X = Y` makes `X` show the
+glyph of `Y`. Outside a glyph a `#` line is a comment. `python3 -m
 hsmc.microbit font glyphs.txt cyb_font.c` writes the sorted table of the
-program; the lowercase Cyrillic letters are given the glyphs of the capitals.
+program (`cyb_font.c` is committed); the lowercase Cyrillic letters are given
+the glyphs of the capitals.
 
 | Set | Characters |
 |---|---|
@@ -770,14 +773,19 @@ a millisecond in the action.
 ### The Emulator Build
 
 `make emulator` defines `CYB_EMULATOR`: the virtual clock of the Linux timer,
-the trace on, and the serial input of the Linux console:
+the trace on, the serial input of the Linux console, and the devices QEMU
+lacks driven by the input and shown in the output:
 
 | Line | Meaning |
 |---|---|
 | `NAME` | dispatch the event, echoed as `> NAME` |
 | `+N` | advance the clock by N ms, echoed as `> +N` |
+| `@A 1`, `@A 0`, `@B 1`, `@B 0` | press, release the button, echoed |
 | `# ...`, empty | ignored |
 | EOT (`0x04`) | the end of the input |
+
+An unknown `@` line prints `unknown input: <line>`. Every change of the image
+prints `DISPLAY <row>/<row>/<row>/<row>/<row>`, `#` on and `.` off.
 
 The loop ends when the machine finishes or the input ends; the program then
 leaves QEMU through semihosting with the status 0. `hsmc-build --run` runs

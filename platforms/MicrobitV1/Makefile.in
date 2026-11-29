@@ -64,12 +64,13 @@ QEMU_FLAGS = -M microbit -nographic -monitor none -serial stdio \
 
 all: $$(HEX)
 
+# the emulator build keeps its output for the program
 $$(HEX): $$(ELF)
 	$$(OBJCOPY) -O ihex $$< $$@
-	@$$(SIZE) $$< | awk -v flash=$$(FLASH_SIZE) -v ram=$$(RAM_SIZE) 'NR == 2 { \
+	@if [ "$$(BUILD)" = build ]; then $$(SIZE) $$< | awk -v flash=$$(FLASH_SIZE) -v ram=$$(RAM_SIZE) 'NR == 2 { \
 	    f = $$$$1 + $$$$2; r = $$$$2 + $$$$3; \
 	    printf "The program uses %d bytes (%d%%) of the flash, %d bytes (%d%%) of the RAM.\n", \
-	           f, f * 100 / flash, r, r * 100 / ram }'
+	           f, f * 100 / flash, r, r * 100 / ram }'; fi
 
 $$(ELF): $$(OBJECTS) nrf51.ld
 	$$(LINK) $$(LDFLAGS) -o $$@ $$(OBJECTS)

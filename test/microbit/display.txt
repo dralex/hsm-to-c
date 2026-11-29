@@ -1,0 +1,48 @@
+ENTER Picture
+DISPLAY .#.#./#####/#####/.###./..#..
+> NEXT
+EXIT Picture
+ENTER Symbols
+DISPLAY ..#../...../..#../..#../..#..
+DISPLAY #.#.#/#.#.#/.###./#.#.#/#.#.#
+DISPLAY ###../...#./.##../...../.#...
+> NEXT
+EXIT Symbols
+ENTER Scroll
+DISPLAY ...../...../...../...../.....
+> +1500
+DISPLAY ....#/....#/....#/....#/....#
+DISPLAY ...#./...#./...##/...#./...#.
+DISPLAY ..#../..#../..###/..#../..#..
+DISPLAY .#..#/.#..#/.####/.#..#/.#..#
+DISPLAY #..#./#..#./####./#..#./#..#.
+DISPLAY ..#.#/..#../###.#/..#.#/..#.#
+DISPLAY .#.#./.#.../##.#./.#.#./.#.#.
+DISPLAY #.#../#..../#.#../#.#../#.#..
+DISPLAY .#.../...../.#.../.#.../.#...
+DISPLAY #..../...../#..../#..../#....
+DISPLAY ...../...../...../...../.....
+scrolled at 1500
+> NEXT
+EXIT Scroll
+ENTER Animate
+DISPLAY ..#../.###./#.#.#/..#../..#..
+> +200
+DISPLAY ..#../...#./#####/...#./..#..
+DISPLAY ..#../..#../#.#.#/.###./..#..
+animated at 1700
+EXIT Animate
+ENTER Pixels
+DISPLAY ####./...#./..#../.#.../.#...
+pixel 1 0
+DISPLAY ...../...../...../..###/..###
+> NEXT
+EXIT Pixels
+ENTER Stopped
+DISPLAY ...../...../...../...../.....
+> +250
+DISPLAY ...../...../....#/...../.....
+DISPLAY ...../...../...##/...../.....
+> STOP
+stopped
+> +1000
