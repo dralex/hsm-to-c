@@ -513,7 +513,11 @@ class Generator:
 
     def write(self, outdir):
         """Write the program into the directory; the list of the written files."""
-        self.sketch = sketch_name(os.path.basename(os.path.normpath(os.path.abspath(outdir))))
+        directory = os.path.basename(os.path.normpath(os.path.abspath(outdir)))
+        self.sketch = sketch_name(directory)
+        if self.sketch != directory:
+            self.warnings.append("the program is named {}, not {}: a sketch directory must be "
+                                 "named as its program".format(self.sketch, directory))
         scripts = self.__scripts()
         copies = [(os.path.join(self.dispatcher, f), f) for f in places.DISPATCHER_FILES]
         copies += [(path, os.path.basename(path)) for path in self.platform.files]
