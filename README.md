@@ -5,8 +5,10 @@ diagram into a C program. The diagram is stored in the CyberiadaML GraphML
 format; the tool writes the C code of the machine for the C dispatcher
 `hsm-dispatcher-c`, adds the hardware abstraction layer (HAL) of the platform
 and of the project, the entry point and the build files, then builds the
-program and uploads or runs it. The platforms are Arduino Uno and the Linux
-console; the console platform is the test bench of the diagrams.
+program and uploads or runs it, or exports an Arduino IDE sketch. The
+platforms are Arduino Uno, built by `arduino-cli` or by `make` with the Ubuntu
+packages (20.04 and later), and the Linux console, the test bench of the
+diagrams.
 
 The code is distributed under the GNU General Public License (version 3). The
 platform HAL sources and templates in `platforms`, copied into the generated
@@ -28,6 +30,8 @@ The documentation is located in the `docs` directory and contains:
     hsmc-build diagram.graphml                       # generate and build
     hsmc-build diagram.graphml --upload              # Arduino Uno: upload, the port detected
     hsmc-build diagram.graphml --upload --port /dev/ttyACM0  # or on this port
+    hsmc-build diagram.graphml --toolchain make      # Arduino Uno: the Ubuntu packages
+    hsmc-export diagram.graphml ~/Arduino            # the sketch for the Arduino IDE
     hsmc-build --platform LinuxConsole diagram.graphml --run --input scenario.in
     hsmc-check diagram.graphml                       # compile the action code
     python3 -m hsmc plugin                           # install the CyberiadaPro plugin
@@ -38,11 +42,18 @@ directory (`--project` names another place). On the Linux console the program
 reads the events from the standard input: an event name a line, `+N` to
 advance the clock by N ms.
 
+Arduino Uno takes `arduino-cli` when it is installed with the `arduino:avr`
+core, else `make` with `gcc-avr`, `avr-libc`, `avrdude` and the packaged core;
+the libraries are found in `~/Arduino/libraries` and the other places of the
+IDE. The export copies the installed libraries into the sketch, so the IDE
+(1.8, 2.x) builds it as it is: open `<sketch>.ino`, choose the board Arduino
+Uno.
+
 The CyberiadaPro plugin offers the same actions for the diagrams with
-`platformLanguage/ C`: check, generate, build, upload (Arduino Uno) - the
-findings and the compiler errors are marked on the elements - and runs any C
-diagram on the Linux console: a scenario file, or a session step by step with
-the active states and the fired transitions marked on the canvas.
+`platformLanguage/ C`: check, generate, build, upload and export (Arduino
+Uno) - the findings and the compiler errors are marked on the elements - and
+runs any C diagram on the Linux console: a scenario file, or a session step
+by step with the active states and the fired transitions marked on the canvas.
 `python3 -m hsmc plugin [DIR]` copies it into the user plugin folder of the
 editor (or into DIR), bound to the Python that runs the command; restart the
 editor afterwards.
@@ -53,9 +64,11 @@ editor afterwards.
 
 The tests generate every diagram of `test/graphs` for the Linux console,
 build it, feed it its scenario and compare the output with the expected trace;
-they compile the same diagrams for Arduino Uno when `arduino-cli` with the
-`arduino:avr` core is installed (`ARDUINO_CLI` names another binary); otherwise
-the `arduino` test is skipped and `ctest -V -R arduino` tells why.
+they compile the same diagrams for Arduino Uno with each toolchain installed
+(`arduino`: `arduino-cli` with the `arduino:avr` core, `ARDUINO_CLI` names
+another binary; `arduino-make`: the Ubuntu packages) and export the hsm-box
+sketch (`export`). A missing toolchain skips its test; `ctest -V -R arduino`
+tells why.
 
 ## Requirements
 
@@ -66,4 +79,9 @@ the `arduino` test is skipped and `ctest -V -R arduino` tells why.
 * `hsm-dispatcher-c` - the dispatcher sources, installed or in the sibling
   directory `../hsm-dispatcher-c`
 * `gcc`, `make` - the Linux console platform and `hsmc-check`
-* `arduino-cli` with the `arduino:avr` core - the Arduino Uno platform
+* the Arduino Uno platform, either of:
+  * `arduino-cli` with the `arduino:avr` core (in the Ubuntu packages since
+    26.04, else from arduino.cc);
+  * the Ubuntu packages `make gcc-avr avr-libc avrdude arduino-core-avr`
+    (20.04: `arduino-core` instead of `arduino-core-avr`)
+* the user in the group `dialout` for the upload

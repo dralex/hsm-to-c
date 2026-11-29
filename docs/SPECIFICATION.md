@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.1 (2026-11-28)
+Document version: 0.2 (2026-11-29)
 
 The interfaces of the framework: the commands, the HAL description files, the
 templates, the generated files, the platform HAL and the diagrams it accepts.
@@ -10,11 +10,12 @@ The reasons are in `ARCHITECTURE.md`; the comments of a diagram are in
 ## The Commands
 
     hsmc-gencode [options] DIAGRAM OUTDIR
-    hsmc-build   [options] DIAGRAM [--out DIR] [--diagnostics FILE]
+    hsmc-build   [options] DIAGRAM [--out DIR] [--diagnostics FILE] [--toolchain ID]
                  [--upload [--port PORT] | --run [--realtime] [--input FILE]]
+    hsmc-export  [options] DIAGRAM FOLDER
     hsmc-check   [options] DIAGRAM [--json FILE]
 
-The options of all three:
+The options of all four:
 
 * `--main NAME` - the state machine of the document, by name or identifier;
   the first one by default, the others are ignored with a notice;
@@ -24,22 +25,31 @@ The options of all three:
 
 `hsmc-gencode` writes the program into `OUTDIR`, created when missing; the
 files it writes are replaced, other files are kept. The name of the program
-(`${sketch}`) is the last component of `OUTDIR`, transliterated to ASCII, the
-characters other than letters, digits, `_`, `.`, `-` replaced by `_`.
+(`${sketch}`) is the last component of `OUTDIR` made a sketch name as
+arduino-cli and the Arduino IDE require: transliterated to ASCII, the
+characters other than letters, digits, `_`, `.`, `-` replaced by `_`, a `_`
+put before a leading `.` or `-`, cut to 63 characters.
 
 `hsmc-build` writes the program into `--out DIR`, by default
 `build/<platform>/<diagram name>` in the current directory, and runs the build
-command of the platform; its output is passed through.
+command of the toolchain; its output is passed through.
 
+* `--toolchain ID` - the toolchain of the platform (Arduino Uno: `arduino-cli`,
+  `make`); by default `HSMC_TOOLCHAIN`, else the first toolchain found
+  installed (see The Toolchains); its name is printed;
 * `--diagnostics FILE` - writes the diagnostics file of the editor: the
   warnings of the generator and the compiler lines whose file is a `#line`
   label of the diagram, by element (as `hsmc-check`);
-* `--upload` - runs the upload command (Arduino) on `--port PORT`; without it
-  the port is the one serial port where `arduino-cli board list` finds a board
-  of the platform's FQBN; none or several are an error listing the ports;
+* `--upload` - runs the upload command of the toolchain on `--port PORT`;
+  without it the port is detected (see The Upload Port); a port the user cannot
+  write is an error naming the group `dialout`;
 * `--run` - runs the program (Linux) with the standard output of the command,
   its input from `--input FILE` or else the standard input; `--realtime` is
   passed to the program.
+
+`hsmc-export` writes the Arduino IDE sketch of a platform with the `arduino`
+section into `FOLDER/<sketch>`, `<sketch>` being the diagram file name made a
+sketch name (see The Arduino IDE Export).
 
 `hsmc-check` writes the program into a temporary directory and compiles the
 generated machine (`sm.c`) with the host C compiler (`cc -fsyntax-only`). The
@@ -48,10 +58,19 @@ editor: a list of `{"severity", "rule", "message", "element"}`, `element`
 being the identifier of the diagram element when it is known.
 
 The exit status is 0 on success, 1 when the diagram is refused or the build,
-the upload or the check fails, 2 on a wrong command line, 3 when a tool of the
-platform (`make`, `cc`, `arduino-cli`) cannot be run.
+the upload, the export or the check fails, 2 on a wrong command line, 3 when no
+toolchain of the platform is installed or its tool (`make`, `cc`,
+`arduino-cli`, `avr-gcc`, `avrdude`) cannot be run; the message names what to
+install.
 
-`python3 -m hsmc gencode|build|check ...` runs the same commands without their
+| Variable | Meaning |
+|---|---|
+| `HSMC_TOOLCHAIN` | the toolchain when `--toolchain` is not given |
+| `HSMC_LIBRARIES` | directories of Arduino libraries searched first, `:`-separated |
+| `ARDUINO_DIR` | the packaged Arduino core, `/usr/share/arduino` by default |
+| `HSMC_PLATFORMS_DIR`, `HSMC_DISPATCHER_DIR` | the platform files, the dispatcher sources |
+
+`python3 -m hsmc gencode|build|export|check ...` runs the same commands without their
 wrappers; `python3 -m hsmc plugin [DIR]` installs the CyberiadaPro plugin into
 the user plugin folder of the editor (or into DIR), its commands bound to the
 Python that runs it; `python3 -m hsmc session [options] DIAGRAM [--tick MS]`
@@ -68,14 +87,21 @@ it in when it is missing):
 | `check` | diagnostics | `check DIAGRAM --json <file>` | |
 | `generate` | files | `gencode DIAGRAM <dir>/<document name>` | |
 | `build` | log, diagnostics | `build DIAGRAM --out <dir>/<document name> --diagnostics <file>` | |
-| `upload` | log, diagnostics | `build ... --upload [--port <port>]` | `platform/ ArduinoUno`, `arduino-cli` |
+| `upload` | log, diagnostics | `build ... --upload [--port <port>]` | `platform/ ArduinoUno` |
+| `export` | files | `export DIAGRAM <ide dir>` | `platform/ ArduinoUno` |
 | `scenario` | log | `build DIAGRAM --platform LinuxConsole --out <run dir>/program --run --input <file>` | `make`, `cc` |
 | `run` (session) | log | `session DIAGRAM --tick <tick>` | `make`, `cc` |
 
 The parameters: `main` and `platform` (`ArduinoUno`, `LinuxConsole`; empty: the
 defaults of the commands) of the document, `dir` (the program directory,
-`${document_dir}/build`), `port` (empty: detected), `tick` (the step of the
-session clock, 100 ms) and `scenario` (a `.in` file of the document).
+`${document_dir}/build`), `toolchain` (`arduino-cli`, `make`; empty: the first
+installed) and `port` (empty: detected) of build and upload, `ide` (the folder
+of the export, `${document_dir}/arduino`), `tick` (the step of the session
+clock, 100 ms) and `scenario` (a `.in` file of the document).
+
+`build`, `upload` and `export` take the toolchain from the command, so they
+are not greyed out by a missing program: the log names the packages to
+install.
 
 `scenario` and `run` take any C diagram to the Linux console: the program is
 built with the console platform and `hal/LinuxConsole.json` of the project,
@@ -135,10 +161,102 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
 * `templates` - template file to output file name, the names may use
   `${sketch}`;
 * `build`, `upload`, `run` - the commands, `null` when the platform has none;
-  they may use `${dir}` (the program directory), `${sketch}` and `${port}`;
+  they may use `${dir}` (the program directory), `${sketch}`, `${port}` and
+  `${fqbn}`;
+* `toolchains` - instead of `build` and `upload`: the alternative toolchains,
+  below;
+* `arduino` - an Arduino board: `fqbn` (the arduino-cli board) and `usb` (the
+  `vid:pid` of the board's USB interface); it enables the Arduino libraries,
+  the upload port detection and the export;
 * `inputEvents` - `true` when the platform delivers any event of the diagram
   (a console): no warning about the events no component raises;
 * `components` - the components of the platform HAL, as below.
+
+### The Toolchains
+
+```json
+"toolchains": [
+  {"id": "arduino-cli",
+   "requires": ["arduino-cli"],
+   "probe": {"argv": ["arduino-cli", "core", "list"], "output": "arduino:avr"},
+   "install": "the arduino-cli of arduino.cc, then: arduino-cli core install arduino:avr",
+   "templates": {"sketch.yaml.in": "sketch.yaml"},
+   "build": ["arduino-cli", "compile", "--fqbn", "${fqbn}", "--export-binaries", "${dir}"],
+   "upload": ["arduino-cli", "upload", "--fqbn", "${fqbn}", "--port", "${port}", "${dir}"]},
+  {"id": "make",
+   "requires": ["make", "avr-gcc", "avrdude"],
+   "env": {"ARDUINO_DIR": "/usr/share/arduino"},
+   "probe": {"anyFile": ["${ARDUINO_DIR}/hardware/arduino/avr/cores/arduino/Arduino.h",
+                         "${ARDUINO_DIR}/hardware/arduino/cores/arduino/Arduino.h"]},
+   "install": "sudo apt install make gcc-avr avr-libc avrdude arduino-core-avr (20.04: arduino-core)",
+   "templates": {"Makefile.in": "Makefile"},
+   "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
+   "upload": ["make", "-s", "--no-print-directory", "-C", "${dir}", "upload", "PORT=${port}"]}
+]
+```
+
+* `requires` - the programs found on `PATH`;
+* `env` - the variables the commands and the probe may use, `${NAME}`: the
+  environment value, else this default;
+* `probe` - `argv` whose output contains `output`, `anyFile` one of which
+  exists;
+* `install` - the hint printed when the toolchain is missing;
+* `templates` - written into every program besides the platform templates, so
+  the program builds with any toolchain; left out of the export.
+
+The toolchain holds when its programs are found and its probe passes; the
+first holding one is taken. None holding is the exit status 3 with each
+`install` and the reason it fails.
+
+### The Arduino Uno Makefile
+
+`make` builds `build/<sketch>.hex` with avr-gcc for the ATmega328P at 16 MHz:
+
+* the core of `ARDUINO_DIR`: `hardware/arduino/avr` (`arduino-core-avr` 1.8,
+  `-DARDUINO=10819`) or `hardware/arduino` (`arduino-core` 1.0.5,
+  `-DARDUINO=105`), compiled into an archive;
+* the sketch `.ino` compiled as C++ with `Arduino.h`; the program files with
+  `-Wall -Wextra`, the core and the libraries with `-w`;
+* `${library_dirs}` and `${library_sources}` of the template: the libraries
+  found by the resolver;
+* the flash and the RAM used are printed; above the Uno limits (32256, 2048
+  bytes) the build fails.
+
+`make upload PORT=<port>` runs `avrdude -p atmega328p -c arduino -b 115200
+-P <port> -D -U flash:w:build/<sketch>.hex:i`; `make clean` removes `build/`.
+
+### The Upload Port
+
+Without `--port` the port is the one found:
+
+1. the toolchain `arduino-cli`: `arduino-cli board list --format json`; the
+   toolchain `make`: the `tty` devices of `/sys/class/tty` with a USB parent;
+2. the ports of the board: its `fqbn` (arduino-cli), its `usb` ids (sysfs);
+3. none: the only USB serial port, the converter of a clone board.
+
+None or several are an error listing the ports with their names.
+
+### The Arduino Libraries
+
+A platform with `arduino` resolves the libraries of the program: the
+`libraries` of its components, then every `#include` of the program files and
+of the found libraries that no program file and no library already found
+gives.
+
+| Order | Directories | Kind |
+|---|---|---|
+| 1 | `HSMC_LIBRARIES` | installed |
+| 2 | `<directories.user>/libraries` of `arduino-cli config dump` | installed |
+| 3 | `~/Arduino/libraries`, `~/sketchbook/libraries` | installed |
+| 4 | `${ARDUINO_DIR}/hardware/arduino/avr/libraries`, `${ARDUINO_DIR}/libraries` | bundled |
+| 5 | `<directories.data>/packages/arduino/hardware/avr/<version>/libraries` (not for `make`) | bundled |
+
+A library is a directory of these: the 1.5 format (`src/`, compiled with its
+subdirectories) or the 1.0 format (the directory and its `utility/`). A header
+is given by the first library of its name, else by the first library holding
+it at the top of its sources. A header no library holds (`avr/io.h`,
+`Arduino.h`, `stdio.h`) is left to the compiler; a `libraries` entry not found
+is an error of the `make` build and of the export.
 
 ## The HAL Description
 
@@ -173,8 +291,9 @@ The fields of a component, all optional:
   among all components; the value may carry a `description`;
 * `methods` - the functions the diagram may call: the documentation and the
   editors, not checked by the generator;
-* `libraries` - the Arduino libraries the sources need; `hsmc-build` checks
-  them with `arduino-cli lib list` on a platform built by `arduino-cli`.
+* `libraries` - the Arduino libraries the sources need, by their names;
+  `hsmc-build` checks them with `arduino-cli lib list` for the toolchain
+  `arduino-cli` and finds them on disk for `make` and the export.
 
 The lapki-compiler fields `constructorParameters`, `variables`, `singletone`,
 `img`, `name`, `description` are accepted and ignored; other fields give a
@@ -196,6 +315,24 @@ on its line expands to lines indented as the placeholder.
 | `${hal_loop}` | `<action>();` of every `loopActions` entry |
 | `${loop_code}` | `sm_loop();` |
 | `${c_sources}`, `${cpp_sources}` | the `.c` and the `.cpp` files of the program, space separated |
+| `${fqbn}` | the `fqbn` of `arduino` |
+| `${library_dirs}`, `${library_sources}` | the include directories and the source files of the Arduino libraries, space separated |
+
+## The Arduino IDE Export
+
+`hsmc-export` writes the files of `hsmc-gencode` without the toolchain
+templates into `FOLDER/<sketch>`, then:
+
+* every installed library (not bundled) of the program, as resolved above,
+  into `src/<library>/`: its sources (the 1.5 `src/` or the 1.0 files with
+  `utility/`) and its `LICENSE*`, `COPYING*`, `README*`, `library.properties`;
+* every `#include <H>` or `#include "H"` of the sketch files naming a header
+  at the top of a copied library, unless the including file is beside it,
+  becomes `#include "<the relative path>"`;
+* `README.txt`: the diagram, the board to choose, the copied libraries.
+
+The files written are replaced, other files are kept; a library not found is
+an error.
 
 ## The Generated Files
 
@@ -205,7 +342,7 @@ on its line expands to lines indented as the placeholder.
 | `sm.c` | the state handlers, the convention code of the diagram |
 | `hsm.h`, `hsm.c` | the dispatcher |
 | the platform `files`, the `buildFiles` | the HAL |
-| the template outputs | the entry file, the build file |
+| the template outputs | the entry file, the build files of the toolchains |
 
 `sm.h`, includable from C and C++:
 

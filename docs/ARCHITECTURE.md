@@ -1,14 +1,16 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.1 (2026-11-28)
+Document version: 0.2 (2026-11-29)
 
 The framework turns a Hierarchical State Machine (HSM) diagram, stored in the
 CyberiadaML-GraphML format (CGML, PNST 1044-2025), into a C program for a
 chosen platform: the C code of the machine, the copies of the dispatcher and
 of the hardware abstraction layer (HAL), the entry point and the build files.
-It builds the program and, for a controller, uploads it. The first platforms
-are Arduino Uno and the Linux console; the console platform is also the test
-bench of the framework.
+It builds the program and, for a controller, uploads it, or exports it as an
+Arduino IDE sketch. The first platforms are Arduino Uno and the Linux console;
+the console platform is also the test bench of the framework. Arduino Uno is
+built and uploaded on every Ubuntu from 20.04: by `arduino-cli` or by `make`
+with the Ubuntu packages.
 
 The generator is a local Python tool. It does not run the machine itself: the
 generated program runs on the C dispatcher `hsm-dispatcher-c`. It reads the
@@ -44,9 +46,12 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D5 | the signals | the generated `sm.h`: the enum of all signals and the instance `the_sm` |
 | D6 | the names of the time events | `TIME_TICK`, `TIME_TICK_1S`, `TIME_TICK_1M`, `TIME_TICK_1H` (as `hsm-to-python`), the one-shot `TIMER_ELAPSED` |
 | D7 | the language | the machine in C; the HAL headers are a C interface, the bodies may be C++ |
-| D8 | the build | Arduino Uno: an arduino-cli sketch; Linux: a Makefile |
+| D8 | the build | Linux: a Makefile; Arduino Uno: an arduino-cli sketch and a Makefile of the Ubuntu packages, both generated |
 | D9 | the entry point | generated from a template of the platform; no application layer |
 | D10 | several machines in a document | one machine a program, `--main NAME` |
+| D11 | the Arduino toolchain | chosen at the build: `arduino-cli` with the `arduino:avr` core when installed, else `make` with `gcc-avr`, `avr-libc`, `avrdude` and the packaged core |
+| D12 | the upload port | `arduino-cli board list`, else the USB serial ports of sysfs |
+| D13 | the Arduino IDE export | a sketch folder, the installed libraries copied into its `src/` |
 
 ## The model
 
@@ -171,7 +176,7 @@ decides whether a loop exists:
 
 | Platform | Entry | Build | Upload / run | Time |
 |---|---|---|---|---|
-| `ArduinoUno` | `<sketch>.ino` | `arduino-cli compile --fqbn arduino:avr:uno` | `arduino-cli upload --port` | `millis()` |
+| `ArduinoUno` | `<sketch>.ino` | `arduino-cli compile --fqbn arduino:avr:uno` or `make` (avr-gcc) | `arduino-cli upload` or `avrdude` | `millis()` |
 | `LinuxConsole` | `main.c` | `make` (gcc) | the program, stdin to the terminal | a virtual clock, or the wall clock with `--realtime` |
 
 The Linux console platform is the test HAL: its console module reads the
@@ -179,6 +184,69 @@ events from the standard input (an event name, `+N` to advance the virtual
 clock by N ms), and its trace header prints the states entered and left. The
 project gives its own stubs of the device HAL for this platform; they print
 their calls. A scenario file fed to the program gives a reproducible trace.
+
+## The Arduino toolchains
+
+The Uno program carries the build files of both toolchains, so it is built
+either way and opens in the Arduino IDE as it is. `hsmc-build` takes the first
+toolchain of the platform found installed:
+
+```
+                    hsmc-build [--upload] [--toolchain ID | HSMC_TOOLCHAIN]
+                                        |
+                     the first toolchain whose probe holds
+              +-------------------------+--------------------------+
+              v                                                    v
+ arduino-cli + core arduino:avr                 make + Ubuntu 20.04+ packages
+ +------------------------------------+         +----------------------------------------+
+ | sketch.yaml                        |         | Makefile: avr-gcc, avr-libc,           |
+ | compile --fqbn arduino:avr:uno     |         |   the core of /usr/share/arduino       |
+ | the libraries of arduino-cli       |         |   (arduino-core 1.0.5 | -core-avr 1.8) |
+ | upload --port                      |         |   the libraries found on disk          |
+ | port: arduino-cli board list       |         | make upload: avrdude -c arduino        |
+ +------------------------------------+         | port: /sys/class/tty, the USB ids      |
+              |                                 +----------------------------------------+
+              +------- the port must be writable (the group dialout) -----+
+```
+
+No toolchain installed is an error naming the packages of each.
+
+## The Arduino libraries
+
+The HAL names the libraries it needs; the sources name more through their
+`#include` lines. One resolver finds them on disk for the Makefile and for the
+export; `arduino-cli` keeps its own.
+
+```
+ hal/<P>.json "libraries"  +  #include <X.h> of the program files
+                        |
+                        v  hsmc.arduino
+ installed: HSMC_LIBRARIES, the arduino-cli user directory, ~/Arduino/libraries,
+            ~/sketchbook/libraries
+ bundled:   the core libraries ($ARDUINO_DIR, the arduino-cli core): Wire, SPI ...
+                        |
+          +-------------+---------------------------+
+          v                                         v
+ make: -I and the sources in the Makefile   export: the installed ones copied
+                                            into src/<library>/ of the sketch
+```
+
+## The Arduino IDE export
+
+```
+ hsmc-export DIAGRAM FOLDER          FOLDER/<sketch>/
+                                       <sketch>.ino, sm.c, sm.h, hsm.c, hsm.h, the HAL
+                                       src/LCD_I2C/  LCD_I2C.h, LCD_I2C.cpp, LICENSE
+                                       README.txt    the board, the copied libraries
+
+ #include <LCD_I2C.h>   -->   #include "src/LCD_I2C/LCD_I2C.h"
+```
+
+The IDE (1.8, 2.x) compiles the `src/` folder of a sketch but looks for a
+`<header>` in the installed libraries only. The relative include finds the
+copy, so the sketch builds without the library and, with it installed, the
+library is not compiled twice. The bundled libraries are not copied: every IDE
+has them.
 
 ## The dispatcher
 
@@ -195,16 +263,18 @@ without a true branch).
 | Command | Does |
 |---|---|
 | `hsmc-gencode` | writes the program into a directory |
-| `hsmc-build` | generates and builds, the compiler errors by element; `--upload [--port PORT]` (Arduino, the port detected), `--run` (Linux) |
+| `hsmc-build` | generates and builds, the compiler errors by element; `--toolchain`, `--upload [--port PORT]` (Arduino, the port detected), `--run` (Linux) |
+| `hsmc-export` | writes the Arduino IDE sketch with the libraries copied |
 | `hsmc-check` | generates and compiles the machine with the host compiler, reports by diagram element (text or JSON) |
 
 ## The editor plugin
 
 The CyberiadaPro plugin runs these commands for the diagrams with
-`platformLanguage/ C` in `CGML_META`: check, generate, build and upload as
-one-shot actions, a scenario run and a session on the Linux console for any C
-diagram. The editor gives a one-shot action no input, so the interactive run is
-a session: `hsmc session` stands between the editor and the console program.
+`platformLanguage/ C` in `CGML_META`: check, generate, build, upload and the
+Arduino IDE export as one-shot actions, a scenario run and a session on the
+Linux console for any C diagram. The editor gives a one-shot action no input,
+so the interactive run is a session: `hsmc session` stands between the editor
+and the console program.
 
 ```
  CyberiadaPro            hsmc/session.py                       console program --session
@@ -226,7 +296,8 @@ marks need no name lookup; the human trace of the console stays as it was.
 ## The code layout
 
 ```
-hsmc/             cli.py, gencode.py, manifest.py, platform.py, check.py, plugin.py
+hsmc/             cli.py, gencode.py, manifest.py, platform.py, arduino.py, check.py,
+                  findings.py, plugin.py, session.py
 platforms/        ArduinoUno/, LinuxConsole/: platform.json, templates, HAL sources
 editor-plugin/    plugin.json, i18n, icons
 test/             graphs/<name>.graphml + .in (scenario) + .txt (trace); unit tests
@@ -243,5 +314,6 @@ dispatcher.
 `test/graphs` on the Linux console platform: generated, compiled with
 `-Wall -Werror`, fed its scenario, the output compared with the expected
 trace; the diagrams expected to be refused must be refused. The same diagrams
-are compiled for Arduino Uno when `arduino-cli` is installed, and the plugin
-is tested in CyberiadaPro when it is available.
+are compiled for Arduino Uno by each toolchain installed, the hsm-box sketch
+is exported and compiled without its library installed, and the plugin is
+tested in CyberiadaPro when it is available.
