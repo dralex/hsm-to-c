@@ -1,7 +1,7 @@
 # -----------------------------------------------------------------------------
 #  HSM-to-C conversion tool
 #
-#  The editor plugin: the installer, the texts, the actions in the batch mode of CyberiadaPro
+#  The editor plugin: the descriptor, the commands it runs, the actions in the batch mode of CyberiadaPro
 #
 #  Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
 #
@@ -23,6 +23,7 @@
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -33,7 +34,189 @@ from hsmc import plugin  # pylint: disable=wrong-import-order
 PLUGIN = 'hsm-to-c'
 REPOSITORY = testenv.REPOSITORY
 SOURCES = os.path.dirname(REPOSITORY)
+GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
+BOX = os.path.join(SOURCES, 'hsm-box', 'diagrams', 'hsm-box.graphml')
+DESCRIPTOR = os.path.join(REPOSITORY, 'editor-plugin', 'plugin.json')
+FAKE_ARDUINO = '''#!{python}
+import os, sys
+with open(os.environ['FAKE_ARDUINO_LOG'], 'a') as log:
+    log.write(' '.join(sys.argv[1:]) + '\\n')
+if sys.argv[1:3] == ['board', 'list']:
+    print('{{"detected_ports": [{{"port": {{"address": "/dev/ttyACM5"}}, '
+          '"matching_boards": [{{"name": "Arduino Uno", "fqbn": "arduino:avr:uno"}}]}}]}}')
+'''
+SESSION_BASIC = '''expect-active n1
+event GO
+step event
+expect-active n2
+expect-fired e1
+step time
+restart
+expect-active n1
+stop
+'''
+SESSION_BOX = '''expect-active n0
+event KEY_OK
+step event
+expect-active n1 n1::n0
+expect-fired n0-n1 n1::n3-n1::n0
+stop
+'''
 
+
+def descriptor():
+    with open(DESCRIPTOR, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def all_actions(data):
+    return data['actions'] + data.get('session', {}).get('actions', [])
+
+
+def fake_arduino(directory):
+    """A fake arduino-cli on PATH: every call logged, one Uno connected."""
+    bindir = os.path.join(directory, 'fakebin')
+    os.makedirs(bindir, exist_ok=True)
+    path = os.path.join(bindir, 'arduino-cli')
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(FAKE_ARDUINO.format(python=sys.executable))
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+    log = os.path.join(directory, 'arduino.log')
+    return dict(os.environ, PATH=bindir + os.pathsep + os.environ['PATH'],
+                FAKE_ARDUINO_LOG=log), log
+
+
+def uno_copy(directory):
+    """basic.graphml for Arduino Uno."""
+    with open(os.path.join(GRAPHS, 'basic.graphml'), encoding='utf-8') as f:
+        text = f.read()
+    path = os.path.join(directory, 'uno.graphml')
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(text.replace('platform/ LinuxConsole', 'platform/ ArduinoUno'))
+    return path
+
+
+# ----------------------------------------------------------------------------
+# the descriptor and its commands, without the editor
+
+def installer():
+    """The copy bound to this Python, the same folder on a second install, a
+    foreign folder refused."""
+    with tempfile.TemporaryDirectory() as directory:
+        folder = plugin.install(directory)
+        with open(os.path.join(folder, 'plugin.json'), encoding='utf-8') as f:
+            installed = json.load(f)
+        heads = [a['argv'][0] for a in all_actions(installed)]
+        if 'interpreter' in installed or set(heads) != {sys.executable} \
+           or installed['env'].get('PYTHONPATH') != REPOSITORY:
+            print('FAIL install: {} {}'.format(folder, heads))
+            return 1
+        if plugin.install(directory) != folder:
+            print('FAIL install twice')
+            return 1
+        foreign = os.path.join(directory, 'other')
+        os.makedirs(os.path.join(foreign, PLUGIN))
+        try:
+            plugin.install(foreign)
+        except plugin.PluginError:
+            print('ok   install')
+            return 0
+        print('FAIL install: a foreign folder replaced')
+        return 1
+
+
+def translation():
+    """Every text of the descriptor is translated, no stale translation."""
+    data = descriptor()
+    with open(os.path.join(REPOSITORY, 'editor-plugin', 'i18n', 'ru.json'), encoding='utf-8') as f:
+        ru = json.load(f)
+    texts = {data['name'], data.get('description', '')}
+    for item in data.get('parameters', []) + all_actions(data):
+        texts.update([item.get('label', ''), item.get('description', ''), item.get('reason', '')])
+    texts.discard('')
+    stale = sorted(set(ru) - texts)
+    missing = sorted(texts - set(ru))
+    if stale or missing:
+        print('FAIL translation: stale {} missing {}'.format(stale, missing))
+        return 1
+    print('ok   translation')
+    return 0
+
+
+def expand(argv, values):
+    """The argv of an action as the editor makes it."""
+    result = []
+    for item in argv:
+        if isinstance(item, dict):
+            if values.get('param:' + item['if']):
+                result += expand(item['argv'], values)
+            continue
+        for key, value in values.items():
+            item = item.replace('${' + key + '}', str(value))
+        if '${' in item:
+            raise ValueError('an unknown variable in ' + item)
+        result.append(item)
+    return result
+
+
+def commands():
+    """Every action's argv expanded and run by the real commands."""
+    data = descriptor()
+    actions = {a['id']: a for a in all_actions(data)}
+    params = {p['id'] for p in data['parameters']}
+    for action in actions.values():
+        unknown = set(action.get('parameters', [])) - params
+        if unknown or (action.get('outdir') and action['outdir'] not in params):
+            print('FAIL descriptor {}: {}'.format(action['id'], unknown or action['outdir']))
+            return 1
+    failed = 0
+    with tempfile.TemporaryDirectory() as directory:
+        env, log = fake_arduino(directory)
+        basic = os.path.join(GRAPHS, 'basic.graphml')
+        cases = [('check', basic, {}, 0), ('generate', basic, {}, 0), ('build', basic, {}, 0),
+                 ('build', basic, {'param:platform': 'LinuxConsole', 'param:main': 'basic'}, 0),
+                 ('scenario', basic, {'param:scenario': os.path.join(GRAPHS, 'basic.in')}, 0),
+                 ('upload', uno_copy(directory), {}, 0),
+                 ('upload', uno_copy(directory), {'param:port': '/dev/ttyUSB3'}, 0)]
+        for number, (ident, diagram, extra, code) in enumerate(cases):
+            run_dir = os.path.join(directory, 'run{}'.format(number))
+            os.makedirs(run_dir)
+            values = {'document': diagram, 'document_name': 'basic',
+                      'document_dir': os.path.dirname(diagram), 'rundir': run_dir,
+                      'outdir': os.path.join(run_dir, 'out'),
+                      'diagnostics': os.path.join(run_dir, 'diagnostics.json'),
+                      'param:tick': '100', 'param:main': '', 'param:platform': '',
+                      'param:port': '', 'param:scenario': ''}
+            values.update(extra)
+            argv = [sys.executable] + expand(actions[ident]['argv'], values)
+            result = subprocess.run(argv, capture_output=True, text=True, env=env,
+                                    stdin=subprocess.DEVNULL, check=False)
+            if result.returncode != code:
+                print('FAIL command {} {}: exit {}\n{}'.format(
+                    ident, extra, result.returncode, result.stdout + result.stderr))
+                failed += 1
+        with open(log, encoding='utf-8') as f:
+            uploads = [line.split()[4] for line in f if line.startswith('upload ')]
+        if uploads != ['/dev/ttyACM5', '/dev/ttyUSB3']:
+            print('FAIL command upload ports: {}'.format(uploads))
+            failed += 1
+        # the session: the model and the shutdown
+        argv = [sys.executable] + expand(actions['run']['argv'], {
+            'document': basic, 'param:tick': '100', 'param:main': ''})
+        script = ('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"session":1}}\n'
+                  '{"jsonrpc":"2.0","id":2,"method":"shutdown"}\n')
+        result = subprocess.run(argv, input=script, capture_output=True, text=True, check=False)
+        replies = [json.loads(line) for line in result.stdout.splitlines()]
+        if result.returncode != 0 or replies[0].get('result', {}).get('kind') != 'driven':
+            print('FAIL command run: exit {}\n{}'.format(result.returncode, result.stdout))
+            failed += 1
+    if not failed:
+        print('ok   commands')
+    return failed
+
+
+# ----------------------------------------------------------------------------
+# the editor
 
 def starts(path):
     """The editor starts here: a build of another machine cannot load its libraries."""
@@ -57,61 +240,25 @@ def editor():
     return None
 
 
-def batch(binary, *args):
+def batch(binary, *args, env=None):
     # a private profile: the run neither reads nor writes the user's settings
     with tempfile.TemporaryDirectory() as profile:
-        env = dict(os.environ, QT_QPA_PLATFORM='offscreen',
+        env = dict(env or os.environ, QT_QPA_PLATFORM='offscreen',
                    XDG_CONFIG_HOME=os.path.join(profile, 'config'),
-                   XDG_DATA_HOME=os.path.join(profile, 'data'))
+                   XDG_DATA_HOME=os.path.join(profile, 'data'),
+                   XDG_RUNTIME_DIR=profile)
         result = subprocess.run([binary, '--batch'] + list(args), stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, universal_newlines=True, env=env,
                                 cwd=REPOSITORY, check=False, timeout=300)
     return result.returncode, result.stdout + result.stderr
 
 
-def installer():
-    """The copy bound to this Python, the same folder on a second install, a
-    foreign folder refused."""
-    with tempfile.TemporaryDirectory() as directory:
-        folder = plugin.install(directory)
-        with open(os.path.join(folder, 'plugin.json'), encoding='utf-8') as f:
-            descriptor = json.load(f)
-        argv = descriptor['actions'][0]['argv']
-        if 'interpreter' in descriptor or argv[0] != sys.executable \
-           or descriptor['env'].get('PYTHONPATH') != REPOSITORY:
-            print('FAIL install: {} {}'.format(folder, descriptor.get('actions')))
-            return 1
-        if plugin.install(directory) != folder:
-            print('FAIL install twice')
-            return 1
-        foreign = os.path.join(directory, 'other')
-        os.makedirs(os.path.join(foreign, PLUGIN))
-        try:
-            plugin.install(foreign)
-        except plugin.PluginError:
-            print('ok   install')
-            return 0
-        print('FAIL install: a foreign folder replaced')
-        return 1
-
-
-def translation():
-    """Every text of the descriptor is translated, no stale translation."""
-    with open(os.path.join(REPOSITORY, 'editor-plugin', 'plugin.json'), encoding='utf-8') as f:
-        descriptor = json.load(f)
-    with open(os.path.join(REPOSITORY, 'editor-plugin', 'i18n', 'ru.json'), encoding='utf-8') as f:
-        ru = json.load(f)
-    texts = {descriptor['name'], descriptor.get('description', '')}
-    for item in descriptor.get('parameters', []) + descriptor['actions']:
-        texts.update([item.get('label', ''), item.get('description', '')])
-    texts.discard('')
-    stale = sorted(set(ru) - texts)
-    missing = sorted(texts - set(ru))
-    if stale or missing:
-        print('FAIL translation: stale {} missing {}'.format(stale, missing))
-        return 1
-    print('ok   translation')
-    return 0
+def check(name, ok, code, out):
+    if ok:
+        print('ok   {}'.format(name))
+        return 0
+    print('FAIL {}: exit {}\n{}'.format(name, code, out))
+    return 1
 
 
 def actions(binary):
@@ -122,59 +269,71 @@ def actions(binary):
                             os.path.join(directory, folder))
         good = os.path.join(directory, 'graphs', 'basic.graphml')
         bad = os.path.join(directory, 'check', 'bad.graphml')
-        code, out = batch(binary, good, '--plugin-path', '.', '--run-plugin', PLUGIN + ':check',
-                          '--dump-plugin')
-        if code != 0 or 'count: 0' not in out:
-            print('FAIL check good: exit {}\n{}'.format(code, out))
-            failed += 1
-        else:
-            print('ok   check good')
-        code, out = batch(binary, bad, '--plugin-path', '.', '--run-plugin', PLUGIN + ':check',
-                          '--dump-plugin')
-        if code != 0 or 'undeclared_name' not in out or 'n1' not in out:
-            print('FAIL check bad: exit {}\n{}'.format(code, out))
-            failed += 1
-        else:
-            print('ok   check bad')
-        # the platform language is filled in a diagram without one
+        run = ('--plugin-path', '.', '--dump-plugin')
+        code, out = batch(binary, good, '--run-plugin', PLUGIN + ':check', *run)
+        failed += check('check good', code == 0 and 'count: 0' in out, code, out)
+        code, out = batch(binary, bad, '--run-plugin', PLUGIN + ':check', *run)
+        failed += check('check bad', code == 0 and 'undeclared_name' in out and 'n1' in out,
+                        code, out)
         bare = os.path.join(directory, 'graphs', 'bare.graphml')
         with open(good, encoding='utf-8') as f:
             text = f.read()
         with open(bare, 'w', encoding='utf-8') as f:
             f.write(text.replace('\n\nplatformLanguage/ C', ''))
-        code, out = batch(binary, bare, '--plugin-path', '.', '--run-plugin', PLUGIN + ':check',
-                          '--dump-plugin')
+        code, out = batch(binary, bare, '--run-plugin', PLUGIN + ':check', *run)
         with open(bare, encoding='utf-8') as f:
             saved = f.read()
-        if code != 0 or 'platformLanguage/ C' not in saved:
-            print('FAIL platform language: exit {}\n{}'.format(code, out))
-            failed += 1
-        else:
-            print('ok   platform language')
+        failed += check('platform language', code == 0 and 'platformLanguage/ C' in saved,
+                        code, out)
         program_dir = os.path.join(directory, 'program')
-        code, out = batch(binary, good, '--plugin-path', '.', '--run-plugin', PLUGIN + ':generate',
-                          '--plugin-param', 'dir=' + program_dir, '--dump-plugin')
-        if code != 0 or not os.path.isfile(os.path.join(program_dir, 'basic', 'sm.c')):
-            print('FAIL generate: exit {}\n{}'.format(code, out))
-            failed += 1
-        else:
-            print('ok   generate')
+        code, out = batch(binary, good, '--run-plugin', PLUGIN + ':generate',
+                          '--plugin-param', 'dir=' + program_dir, *run)
+        failed += check('generate', code == 0 and os.path.isfile(
+            os.path.join(program_dir, 'basic', 'sm.c')), code, out)
+        code, out = batch(binary, bad, '--run-plugin', PLUGIN + ':build', '--plugin-param',
+                          'dir=' + program_dir, *run)
+        failed += check('build diagnostics', code == 0 and 'compiler n1' in out
+                        and 'compiler e1' in out, code, out)
+        code, out = batch(binary, good, '--run-plugin', PLUGIN + ':scenario', '--plugin-param',
+                          'scenario=' + os.path.join(directory, 'graphs', 'basic.in'), *run)
+        failed += check('scenario', code == 0 and 'unknown event: NOPE' in out
+                        and 'leave busy' in out, code, out)
+        env, log = fake_arduino(directory)
+        uno = uno_copy(directory)
+        code, out = batch(binary, uno, '--run-plugin', PLUGIN + ':upload', '--plugin-param',
+                          'dir=' + program_dir, *run, env=env)
+        uploaded = os.path.isfile(log) and '--port /dev/ttyACM5' in open(log).read()
+        failed += check('upload', code == 0 and uploaded, code, out)
+        code, out = batch(binary, good, '--run-plugin', PLUGIN + ':upload', *run, env=env)
+        failed += check('upload refused', code == 6 and 'platform/ ArduinoUno' in out, code, out)
+        failed += session(binary, good, SESSION_BASIC, directory, 'session basic')
+        if os.path.isfile(BOX):
+            box = os.path.join(directory, 'box')
+            shutil.copytree(os.path.dirname(os.path.dirname(BOX)), box,
+                            ignore=shutil.ignore_patterns('.git', 'build'))
+            failed += session(binary, os.path.join(box, 'diagrams', 'hsm-box.graphml'),
+                              SESSION_BOX, directory, 'session hsm-box')
     return failed
 
 
+def session(binary, diagram, script, directory, name):
+    path = os.path.join(directory, name.replace(' ', '-') + '.session')
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(script)
+    code, out = batch(binary, diagram, '--plugin-path', '.', '--run-plugin', PLUGIN + ':run',
+                      '--session-script', path, '--dump-session')
+    return check(name, code == 0, code, out)
+
+
 def main():
-    failed = installer() + translation()
+    failed = installer() + translation() + commands()
     binary = editor()
     if binary is None:
         print('skipped the editor part: no CyberiadaPro binary')
         return 1 if failed else 0
     print('editor: {}'.format(os.path.realpath(binary)))
     code, out = batch(binary, '--plugin-path', '.', '--list-plugins')
-    if code != 0 or PLUGIN not in out or 'enabled' not in out:
-        print('FAIL list: exit {}\n{}'.format(code, out))
-        failed += 1
-    else:
-        print('ok   list')
+    failed += check('list', code == 0 and PLUGIN in out and 'enabled' in out, code, out)
     failed += actions(binary)
     return 1 if failed else 0
 

@@ -54,4 +54,5 @@ packages = ["hsmc"]
 "share/cyberiada-pro/plugins/hsm-to-c/i18n" = ["editor-plugin/i18n/ru.json"]
 "share/cyberiada-pro/plugins/hsm-to-c/icons" = [
     "editor-plugin/icons/build.svg", "editor-plugin/icons/check.svg",
-    "editor-plugin/icons/generate.svg", "editor-plugin/icons/upload.svg"]
+    "editor-plugin/icons/generate.svg", "editor-plugin/icons/run.svg",
+    "editor-plugin/icons/scenario.svg", "editor-plugin/icons/upload.svg"]
