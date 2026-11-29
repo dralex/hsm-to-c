@@ -1,5 +1,25 @@
 # hsm-to-c project changelog
 
+## Unreleased
+
+Added:
+- Arduino Uno on every Ubuntu from 20.04: the toolchain `make` (the generated
+  Makefile, gcc-avr, avr-libc, avrdude, the packaged Arduino core 1.0.5 or
+  1.8) beside `arduino-cli`, taken when arduino-cli is not installed;
+  `hsmc-build --toolchain`, `HSMC_TOOLCHAIN`;
+- the Arduino libraries found on disk (the places of the IDE and of
+  arduino-cli, `HSMC_LIBRARIES`) with the libraries they include;
+- the upload port from sysfs without arduino-cli, the only USB serial port of
+  a clone board, the check of the port access (the group `dialout`);
+- `hsmc-export`: the Arduino IDE sketch, the installed libraries copied into
+  its `src/`; the plugin action Export for the Arduino IDE, the parameter
+  Toolchain.
+
+Changed:
+- the platform format: `toolchains`, `arduino`, the placeholders `${fqbn}`,
+  `${library_dirs}`, `${library_sources}`;
+- a sketch name starts with a letter, a digit or `_`, 63 characters at most.
+
 ## Version 0.1.0
 
 Added:

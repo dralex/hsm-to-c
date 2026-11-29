@@ -165,9 +165,9 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   `${fqbn}`;
 * `toolchains` - instead of `build` and `upload`: the alternative toolchains,
   below;
-* `arduino` - an Arduino board: `fqbn` (the arduino-cli board) and `usb` (the
-  `vid:pid` of the board's USB interface); it enables the Arduino libraries,
-  the upload port detection and the export;
+* `arduino` - an Arduino board: `board` (its name in the IDE), `fqbn` (the
+  arduino-cli board) and `usb` (the `vid:pid` of the board's USB interface);
+  it enables the Arduino libraries, the upload port detection and the export;
 * `inputEvents` - `true` when the platform delivers any event of the diagram
   (a console): no warning about the events no component raises;
 * `components` - the components of the platform HAL, as below.
@@ -246,7 +246,7 @@ gives.
 | Order | Directories | Kind |
 |---|---|---|
 | 1 | `HSMC_LIBRARIES` | installed |
-| 2 | `<directories.user>/libraries` of `arduino-cli config dump` | installed |
+| 2 | `<directories.user>/libraries` of arduino-cli (`config get`, `config dump`) | installed |
 | 3 | `~/Arduino/libraries`, `~/sketchbook/libraries` | installed |
 | 4 | `${ARDUINO_DIR}/hardware/arduino/avr/libraries`, `${ARDUINO_DIR}/libraries` | bundled |
 | 5 | `<directories.data>/packages/arduino/hardware/avr/<version>/libraries` (not for `make`) | bundled |
@@ -326,9 +326,10 @@ templates into `FOLDER/<sketch>`, then:
 * every installed library (not bundled) of the program, as resolved above,
   into `src/<library>/`: its sources (the 1.5 `src/` or the 1.0 files with
   `utility/`) and its `LICENSE*`, `COPYING*`, `README*`, `library.properties`;
-* every `#include <H>` or `#include "H"` of the sketch files naming a header
-  at the top of a copied library, unless the including file is beside it,
-  becomes `#include "<the relative path>"`;
+* every `#include <H>` of the sketch files naming a header at the top of a
+  copied library, and every such `#include "H"` of a file not beside the
+  header, becomes `#include "<the relative path>"` (`<H>` never looks beside
+  the file);
 * `README.txt`: the diagram, the board to choose, the copied libraries.
 
 The files written are replaced, other files are kept; a library not found is
