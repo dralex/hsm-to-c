@@ -26,8 +26,9 @@ The documentation is located in the `docs` directory and contains:
 
     hsmc-gencode diagram.graphml out/blink           # write the program
     hsmc-build diagram.graphml                       # generate and build
-    hsmc-build diagram.graphml --upload /dev/ttyACM0 # Arduino Uno: upload
-    hsmc-build --platform LinuxConsole diagram.graphml --run < scenario.in
+    hsmc-build diagram.graphml --upload              # Arduino Uno: upload, the port detected
+    hsmc-build diagram.graphml --upload /dev/ttyACM0 #   or on this port
+    hsmc-build --platform LinuxConsole diagram.graphml --run --input scenario.in
     hsmc-check diagram.graphml                       # compile the action code
     python3 -m hsmc plugin                           # install the CyberiadaPro plugin
 
@@ -38,10 +39,13 @@ reads the events from the standard input: an event name a line, `+N` to
 advance the clock by N ms.
 
 The CyberiadaPro plugin offers the same actions for the diagrams with
-`platformLanguage/ C`: generate, check (the findings are marked on the
-elements), build and upload (Arduino Uno). `python3 -m hsmc plugin [DIR]`
-copies it into the user plugin folder of the editor (or into DIR), bound to
-the Python that runs the command; restart the editor afterwards.
+`platformLanguage/ C`: check, generate, build, upload (Arduino Uno) - the
+findings and the compiler errors are marked on the elements - and runs any C
+diagram on the Linux console: a scenario file, or a session step by step with
+the active states and the fired transitions marked on the canvas.
+`python3 -m hsmc plugin [DIR]` copies it into the user plugin folder of the
+editor (or into DIR), bound to the Python that runs the command; restart the
+editor afterwards.
 
 ## Tests
 

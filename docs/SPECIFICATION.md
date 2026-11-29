@@ -10,7 +10,8 @@ The reasons are in `ARCHITECTURE.md`; the comments of a diagram are in
 ## The Commands
 
     hsmc-gencode [options] DIAGRAM OUTDIR
-    hsmc-build   [options] DIAGRAM [--out DIR] [--upload PORT | --run [--realtime]]
+    hsmc-build   [options] DIAGRAM [--out DIR] [--diagnostics FILE]
+                 [--upload [PORT] | --run [--realtime] [--input FILE]]
     hsmc-check   [options] DIAGRAM [--json FILE]
 
 The options of all three:
@@ -28,9 +29,17 @@ characters other than letters, digits, `_`, `.`, `-` replaced by `_`.
 
 `hsmc-build` writes the program into `--out DIR`, by default
 `build/<platform>/<diagram name>` in the current directory, and runs the build
-command of the platform. `--upload PORT` runs the upload command (Arduino),
-`--run` the program (Linux) with the standard input and output of the command;
-`--realtime` is passed to the program.
+command of the platform; its output is passed through.
+
+* `--diagnostics FILE` - writes the diagnostics file of the editor: the
+  warnings of the generator and the compiler lines whose file is a `#line`
+  label of the diagram, by element (as `hsmc-check`);
+* `--upload [PORT]` - runs the upload command (Arduino); without PORT the port
+  is the one serial port where `arduino-cli board list` finds a board of the
+  platform's FQBN; none or several are an error listing the ports;
+* `--run` - runs the program (Linux) with the standard output of the command,
+  its input from `--input FILE` or else the standard input; `--realtime` is
+  passed to the program.
 
 `hsmc-check` writes the program into a temporary directory and compiles the
 generated machine (`sm.c`) with the host C compiler (`cc -fsyntax-only`). The
@@ -39,29 +48,63 @@ editor: a list of `{"severity", "rule", "message", "element"}`, `element`
 being the identifier of the diagram element when it is known.
 
 The exit status is 0 on success, 1 when the diagram is refused or the build,
-the upload or the check fails, 2 on a wrong command line.
+the upload or the check fails, 2 on a wrong command line, 3 when a tool of the
+platform (`make`, `cc`, `arduino-cli`) cannot be run.
 
 `python3 -m hsmc gencode|build|check ...` runs the same commands without their
 wrappers; `python3 -m hsmc plugin [DIR]` installs the CyberiadaPro plugin into
 the user plugin folder of the editor (or into DIR), its commands bound to the
-Python that runs it.
+Python that runs it; `python3 -m hsmc session [options] DIAGRAM [--tick MS]`
+serves the editor's session (below) on the standard input and output.
 
 ## The Editor Plugin
 
-`editor-plugin/plugin.json` (plugin API 1), the actions for the diagrams with
-a state machine and `platformLanguage/ C` (the editor fills it in when it is
-missing):
+`editor-plugin/plugin.json` (plugin API 1, session protocol 1), the actions for
+the diagrams with a state machine and `platformLanguage/ C` (the editor fills
+it in when it is missing):
 
-| Action | Result | Command |
+| Action | Result | Command (`python3 -m hsmc ...`) | Also |
+|---|---|---|---|
+| `check` | diagnostics | `check DIAGRAM --json <file>` | |
+| `generate` | files | `gencode DIAGRAM <dir>/<document name>` | |
+| `build` | log, diagnostics | `build DIAGRAM --out <dir>/<document name> --diagnostics <file>` | |
+| `upload` | log, diagnostics | `build ... --upload [<port>]` | `platform/ ArduinoUno`, `arduino-cli` |
+| `scenario` | log | `build DIAGRAM --platform LinuxConsole --out <run dir>/program --run --input <file>` | `make`, `cc` |
+| `run` (session) | log | `session DIAGRAM --tick <tick>` | `make`, `cc` |
+
+The parameters: `main` and `platform` (`ArduinoUno`, `LinuxConsole`; empty: the
+defaults of the commands) of the document, `dir` (the program directory,
+`${document_dir}/build`), `port` (empty: detected), `tick` (the step of the
+session clock, 100 ms) and `scenario` (a `.in` file of the document).
+
+`scenario` and `run` take any C diagram to the Linux console: the program is
+built with the console platform and `hal/LinuxConsole.json` of the project,
+whatever `platform/` the diagram names.
+
+### The Session
+
+`hsmc session` builds the console program into a temporary directory and runs
+it with `--session`; it speaks to the editor in JSON-RPC (the session protocol
+1 of CyberiadaPro) and to the program in lines:
+
+| The editor | The session | The program |
 |---|---|---|
-| `generate` | files | `hsmc gencode DIAGRAM <dir>/<document name>` |
-| `check` | diagnostics | `hsmc check DIAGRAM --json <file>` |
-| `build` | log | `hsmc build DIAGRAM --out <dir>/<document name>` |
-| `upload` | log | `hsmc build ... --upload <port>`, for `platform/ ArduinoUno` |
+| `initialize` | replies the model `{kind: driven, steps: [event, time], speeds: [1, 10, 0], events: <the signals of sm.h>}`, builds, starts | |
+| `event {name}` | queues the event | |
+| `control step event` | the next queued event, else `+tick` until a time event comes | `NAME`, `+tick` |
+| `control step time` | one tick | `+tick` |
+| `control run`, `pause` | the queued events and the ticks, paced by the speed; stops | |
+| `control restart` | starts the program again, the queue empty, the clock at 0 | |
+| `shutdown` | stops the program, replies `{}` | |
 
-The parameters: `main` and `platform` of the document (empty: the defaults of
-the commands), `dir` (the program directory, `${document_dir}/build`) and
-`port` (`/dev/ttyACM0`).
+From the trace of the program it sends `state` (`active`: the entered and not
+left states, outermost first; `fired`; `time`; `queue`), a `history` row per
+handled event (`origin` `user` or `model` for a time event, `outcome` `fired`
+or `dropped`), and the other lines as `log` (`ERROR` lines at the level
+`error`). The end of the program (a final state, a terminate, the end of its
+input) is `state finished`; a failed build is `state finished` with the
+compiler findings in `diagnostics`; a refused diagram is the error -32603 on
+`initialize`.
 
 ## The Platform
 
@@ -221,7 +264,7 @@ dispatches nothing after the machine has finished.
 The Linux console platform, `cyb_console.h`.
 
 * `cyb_console_args(int argc, char **argv)` - `--realtime`: the wall clock and
-  a non-blocking input;
+  a non-blocking input; `--session`: the trace for `hsmc session` (below);
 * `cyb_console_init()` - the initialization function;
 * `cyb_console_update()` - the loop action: reads one line of the standard
   input (blocks on the virtual clock);
@@ -235,21 +278,26 @@ The input lines:
 | `+N` | advance the virtual clock by N ms, echoed as `> +N` |
 | `# ...`, empty | ignored |
 
-An unknown name prints `unknown event: NAME` and is skipped.
+An unknown name prints `unknown event: NAME` and is skipped. With `--session`
+the lines are not echoed and `READY <ms>` (the clock) is printed before every
+read, so the reader knows the step is over.
 
 ### Trace Header
 
-`cyb_trace.h` of the platform defines `CYB_TRACE_ENTER(name)` and
-`CYB_TRACE_EXIT(name)`, called by the handlers with the state name. Arduino Uno
-defines them empty. The Linux console defines `CYB_TRACE_EVENT(name)` for its
-timer too and prints:
+`cyb_trace.h` of the platform defines the hooks the handlers call:
+`CYB_TRACE_ENTER(id, name)` and `CYB_TRACE_EXIT(id, name)` with the identifier
+and the name of the state, `CYB_TRACE_FIRE(id)` when a transition is taken (the
+transition, the state of an internal one, a choice passed). Arduino Uno defines
+them empty. The Linux console defines `CYB_TRACE_EVENT(name)` for its timer too
+and prints:
 
-| Line | When |
-|---|---|
-| `ENTER <state>` | a state is entered |
-| `EXIT <state>` | a state is left |
-| `EVENT <name>` | a time event the machine uses is dispatched |
-| `ERROR <text>` | the dispatcher reported a broken contract: `too deep`, `no true branch` |
+| Line | `--session` | When |
+|---|---|---|
+| `ENTER <state>` | `ENTER <id>` | a state is entered |
+| `EXIT <state>` | `EXIT <id>` | a state is left |
+| | `FIRE <id>` | a transition is taken |
+| `EVENT <name>` | `EVENT <name>` | a time event the machine uses is dispatched |
+| `ERROR <text>` | `ERROR <text>` | the dispatcher reported a broken contract: `too deep`, `no true branch` |
 
 ## The Diagrams
 

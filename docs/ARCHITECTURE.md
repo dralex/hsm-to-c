@@ -195,11 +195,33 @@ without a true branch).
 | Command | Does |
 |---|---|
 | `hsmc-gencode` | writes the program into a directory |
-| `hsmc-build` | generates and builds; `--upload PORT` (Arduino), `--run` (Linux) |
+| `hsmc-build` | generates and builds, the compiler errors by element; `--upload [PORT]` (Arduino, the port detected), `--run` (Linux) |
 | `hsmc-check` | generates and compiles the machine with the host compiler, reports by diagram element (text or JSON) |
 
+## The editor plugin
+
 The CyberiadaPro plugin runs these commands for the diagrams with
-`platformLanguage/ C` in `CGML_META`.
+`platformLanguage/ C` in `CGML_META`: check, generate, build and upload as
+one-shot actions, a scenario run and a session on the Linux console for any C
+diagram. The editor gives a one-shot action no input, so the interactive run is
+a session: `hsmc session` stands between the editor and the console program.
+
+```
+ CyberiadaPro            hsmc/session.py                       console program --session
+ +-----------+ JSON-RPC  +---------------------------+  lines  +------------------------+
+ | event line| --------> | event: queued             |         |                        |
+ | Step, Run | --------> | step, run: an event, a    | ------> | NAME: dispatch         |
+ |           |           |   tick of the clock       | ------> | +N: the virtual clock  |
+ | Restart   | --------> | restart: the program anew |         |                        |
+ | canvas    | <-------- | state: active, fired,     | <------ | ENTER, EXIT <id>       |
+ | history   | <-------- |   time; history           | <------ | FIRE <id>, EVENT <name>|
+ | output    | <-------- | log                       | <------ | the prints, ERROR      |
+ +-----------+           +---------------------------+ <------ | READY <ms>: step over  |
+                          builds the program once                +------------------------+
+```
+
+The trace hooks of the generated code carry the element identifiers, so the
+marks need no name lookup; the human trace of the console stays as it was.
 
 ## The code layout
 
