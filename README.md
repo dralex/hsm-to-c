@@ -7,8 +7,9 @@ format; the tool writes the C code of the machine for the C dispatcher
 and of the project, the entry point and the build files, then builds the
 program and uploads or runs it, or exports an Arduino IDE sketch. The
 platforms are Arduino Uno, built by `arduino-cli` or by `make` with the Ubuntu
-packages (20.04 and later), and the Linux console, the test bench of the
-diagrams.
+packages (20.04 and later), the BBC micro:bit v1 (v1.3, v1.5), built bare metal
+by the Ubuntu ARM compiler and run on QEMU for the tests, and the Linux
+console, the test bench of the diagrams.
 
 The code is distributed under the GNU General Public License (version 3). The
 platform HAL sources and templates in `platforms`, copied into the generated
@@ -33,6 +34,8 @@ The documentation is located in the `docs` directory and contains:
     hsmc-build diagram.graphml --toolchain make      # Arduino Uno: the Ubuntu packages
     hsmc-export diagram.graphml ~/Arduino            # the sketch for the Arduino IDE
     hsmc-build --platform LinuxConsole diagram.graphml --run --input scenario.in
+    hsmc-build microbit.graphml --upload             # micro:bit: copied to its drive MICROBIT
+    hsmc-build microbit.graphml --run --input s.in   # micro:bit: on the emulator (QEMU)
     hsmc-check diagram.graphml                       # compile the action code
     python3 -m hsmc plugin                           # install the CyberiadaPro plugin
 
@@ -49,9 +52,18 @@ IDE. The export copies the installed libraries into the sketch, so the IDE
 (1.8, 2.x) builds it as it is: open `<sketch>.ino`, choose the board Arduino
 Uno.
 
+The micro:bit platform (`platform/ MicrobitV1`) brings the HAL of the board:
+the timer, the USB serial port, the buttons, the 5x5 display with its font of
+symbols (`hal_display_symbol("♥")`, pictures as `"#"`/`"."` strings), the
+pins, the temperature, the motion sensor of both boards and the radio of
+MakeCode. Its upload copies the `.hex` to the drive of the board; its
+emulator build runs the program on `qemu-system-arm -M microbit`, the devices
+QEMU lacks driven by `@` lines of the input (the specification lists them).
+
 The CyberiadaPro plugin offers the same actions for the diagrams with
-`platformLanguage/ C`: check, generate, build, upload and export (Arduino
-Uno) - the findings and the compiler errors are marked on the elements - and
+`platformLanguage/ C`: check, generate, build, upload (Arduino Uno, micro:bit)
+and export (Arduino Uno) - the findings and the compiler errors are marked on
+the elements - and
 runs any C diagram on the Linux console: a scenario file, or a session step
 by step with the active states and the fired transitions marked on the canvas.
 `python3 -m hsmc plugin [DIR]` copies it into the user plugin folder of the
@@ -69,7 +81,11 @@ they build the same diagrams for Arduino Uno with each toolchain installed
 another binary, and `make` with the Ubuntu packages) and export a sketch with
 its libraries (`export`); hsm-box beside this repository is built and exported
 too when its LCD_I2C is installed. The `arduino` test is skipped only when no
-toolchain is installed; `ctest -V -R arduino` tells what each one misses.
+toolchain is installed; `ctest -V -R arduino` tells what each one misses. The
+`microbit` test builds the same diagrams and those of `test/microbit` for the
+micro:bit; with QEMU it runs their scenarios on the emulator against the
+traces, then uploads to a drive played by a thread. It is skipped without
+the ARM compiler.
 
 ## Requirements
 
@@ -86,3 +102,7 @@ toolchain is installed; `ctest -V -R arduino` tells what each one misses.
   * the Ubuntu packages `make gcc-avr avr-libc avrdude arduino-core-avr`
     (20.04: `arduino-core` instead of `arduino-core-avr`)
 * the user in the group `dialout` for the upload
+* the micro:bit platform: the Ubuntu packages `make gcc-arm-none-eabi
+  libnewlib-arm-none-eabi` (20.04 and later); `qemu-system-arm` for its
+  emulator, `udisks2` (`udisksctl`) to mount its drive when the desktop does
+  not

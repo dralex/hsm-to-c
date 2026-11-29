@@ -96,13 +96,13 @@ def fake_arduino(directory):
                 FAKE_ARDUINO_LOG=log, FAKE_PORT=port_file(directory, 'ttyACM5')), log
 
 
-def uno_copy(directory):
-    """basic.graphml for Arduino Uno."""
+def uno_copy(directory, name='uno', platform='platform/ ArduinoUno'):
+    """basic.graphml for Arduino Uno (or with another platform line)."""
     with open(os.path.join(GRAPHS, 'basic.graphml'), encoding='utf-8') as f:
         text = f.read()
-    path = os.path.join(directory, 'uno.graphml')
+    path = os.path.join(directory, name + '.graphml')
     with open(path, 'w', encoding='utf-8') as f:
-        f.write(text.replace('platform/ LinuxConsole', 'platform/ ArduinoUno'))
+        f.write(text.replace('platform/ LinuxConsole', platform))
     return path
 
 
@@ -323,8 +323,12 @@ def actions(binary):
             with open(log, encoding='utf-8') as f:
                 uploaded = '--port {} '.format(env['FAKE_PORT']) in f.read()
         failed += check('upload', code == 0 and uploaded, code, out)
+        bare = uno_copy(directory, 'bare', 'name/ bare')
+        code, out = batch(binary, bare, '--run-plugin', PLUGIN + ':upload', *run, env=env)
+        failed += check('upload refused', code == 6 and 'Set platform/ in' in out, code, out)
         code, out = batch(binary, good, '--run-plugin', PLUGIN + ':upload', *run, env=env)
-        failed += check('upload refused', code == 6 and 'platform/ ArduinoUno' in out, code, out)
+        failed += check('upload console', 'the platform LinuxConsole has no upload command' in out,
+                        code, out)
         ide = os.path.join(directory, 'ide')
         code, out = batch(binary, uno, '--run-plugin', PLUGIN + ':export', '--plugin-param',
                           'ide=' + ide, *run)

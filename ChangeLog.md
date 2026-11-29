@@ -3,6 +3,21 @@
 ## Unreleased
 
 Added:
+- the platform `MicrobitV1`: the BBC micro:bit v1.3 and v1.5 bare metal (the
+  startup, the linker script and the registers of the platform, no SDK),
+  built by `gcc-arm-none-eabi` and newlib of Ubuntu 20.04 and later; the HAL
+  of the timer (TIMER0), the serial port, the buttons (down, up, clicks, long,
+  A+B), the display (pictures, the font `glyphs.txt` of ASCII, Cyrillic and
+  symbols, scrolling, animations), the pins (PWM, servo, tone, touched pads),
+  the temperature and random numbers, the motion sensor of both boards
+  (gestures and compass as the DAL) and the radio packets of MakeCode;
+- the upload by a copy to the USB drive of a board (`drive`, `hsmc.drive`),
+  the flashing waited for, `FAIL.TXT` reported;
+- the micro:bit emulator build on `qemu-system-arm -M microbit`: the console
+  protocol on the UART, the devices QEMU lacks driven by `@` lines, the
+  display, the pins and the packets printed; `hsmc-build --run` (`runEnd`);
+- `hsmc.microbit`: the font table of the program from `glyphs.txt`, the check
+  of the picture and text literals of the display calls (`display`);
 - Arduino Uno on every Ubuntu from 20.04: the toolchain `make` (the generated
   Makefile, gcc-avr, avr-libc, avrdude, the packaged Arduino core 1.0.5 or
   1.8) beside `arduino-cli`, taken when arduino-cli is not installed;
@@ -16,6 +31,8 @@ Added:
   Toolchain.
 
 Changed:
+- the plugin action Upload for any diagram with `platform/`, the platform
+  `MicrobitV1` among the choices;
 - the platform format: `toolchains`, `arduino`, the placeholders `${fqbn}`,
   `${library_dirs}`, `${library_sources}`;
 - a sketch name starts with a letter, a digit or `_`, 63 characters at most;

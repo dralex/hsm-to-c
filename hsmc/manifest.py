@@ -35,7 +35,7 @@ IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'na
                   'description', 'initializationParameters')
 PLATFORM_FIELDS = ('id', 'language', 'description', 'files', 'templates', 'build', 'upload',
                    'run', 'toolchains', 'arduino', 'drive', 'display', 'inputEvents',
-                   'components')
+                   'runEnd', 'components')
 TOOLCHAIN_FIELDS = ('id', 'requires', 'env', 'probe', 'install', 'templates', 'build', 'upload',
                     'run')
 PROBE_FIELDS = ('argv', 'output', 'anyFile')
@@ -239,6 +239,10 @@ class Platform:
         self.description = data.get('description', '')
         # the platform delivers any event of the diagram (a console)
         self.input_events = bool(data.get('inputEvents', False))
+        # the text that ends the input file of a run (an emulator)
+        self.run_end = data.get('runEnd')
+        if self.run_end is not None and not isinstance(self.run_end, str):
+            raise ManifestError("{}, runEnd: a string expected".format(path))
         self.files = [os.path.join(directory, f)
                       for f in _strings(data.get('files', []), path + ', files')]
         self.templates = _templates(data, directory, path)

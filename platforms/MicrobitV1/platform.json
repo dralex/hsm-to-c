@@ -18,6 +18,7 @@
     "pictures": ["hal_display_show", "hal_image"],
     "texts": ["hal_display_symbol", "hal_image_symbol", "hal_display_scroll", "hal_display_animate"]
   },
+  "runEnd": "\u0004",
   "toolchains": [
     {
       "id": "make",

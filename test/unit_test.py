@@ -28,6 +28,7 @@ import tempfile
 
 import testenv
 from hsmc import arduino  # pylint: disable=wrong-import-order
+from hsmc import drive  # pylint: disable=wrong-import-order
 from hsmc import gencode  # pylint: disable=wrong-import-order
 from hsmc import microbit  # pylint: disable=wrong-import-order
 from hsmc import platform as places  # pylint: disable=wrong-import-order
@@ -130,6 +131,65 @@ def test_drive(work):
         problem = raises(lambda d=directory: Platform(d, []), ManifestError, words)
         if problem:
             return '{}: {}'.format(section, problem)
+    return None
+
+
+def test_drive_upload(work):
+    """The micro:bit drive found in the mounts, given, missing; the flashing
+    waited for: done, failed, the drive not back."""
+    board = places.load_platform('MicrobitV1', []).drive
+    base = os.path.join(work, 'drives')
+    first = os.path.join(base, 'media', 'MICROBIT')
+    second = os.path.join(base, 'media', 'my drive')
+    other = os.path.join(base, 'media', 'USB')
+    for directory in (first, second, other):
+        write(os.path.join(directory, 'DETAILS.TXT'), 'DAPLink')
+    labels = os.path.join(base, 'by-label')
+    os.makedirs(labels)
+    os.symlink(os.path.join(base, 'sdb'), os.path.join(labels, 'MICROBIT'))
+    mounts = os.path.join(base, 'mounts')
+    write(mounts, '/dev/sda1 / ext4 rw 0 0\n'
+          '/dev/sdc {} vfat rw 0 0\n'.format(first) +
+          '{} {} vfat rw 0 0\n'.format(os.path.join(base, 'sdb'), second.replace(' ', '\\040')) +
+          '/dev/sdd {} vfat rw 0 0\n'.format(other))
+    found = drive.mounted(board, mounts, labels)
+    if found != [first, second]:
+        return 'the drives: {}'.format(found)
+    problem = raises(lambda: drive.find(board, None, mounts, labels), ManifestError,
+                     'several MICROBIT drives')
+    if problem:
+        return problem
+    if drive.find(board, other, mounts, labels) != other:
+        return 'the drive given is not taken'
+    empty = os.path.join(base, 'empty')
+    write(empty, '/dev/sda1 / ext4 rw 0 0\n')
+    problem = raises(lambda: drive.find(board, None, empty, os.path.join(base, 'none')),
+                     ManifestError, 'no MICROBIT drive: connect the board')
+    if problem:
+        return problem
+    hex_file = os.path.join(first, 'basic.hex')
+    clock = [0.0]
+
+    def flashed(seconds):
+        clock[0] += seconds
+        if os.path.exists(hex_file):
+            os.remove(hex_file)
+
+    write(hex_file, ':00000001FF')
+    if drive.wait(first, board, 'basic', empty, labels, sleep=flashed,
+                  clock=lambda: clock[0]) is not None:
+        return 'the flashing is not seen'
+    write(os.path.join(first, 'FAIL.TXT'), 'error: the hex file\ncannot be decoded')
+    problem = raises(lambda: drive.wait(first, board, 'basic', empty, labels), ManifestError,
+                     'did not take the program: error: the hex file cannot be decoded')
+    if problem:
+        return problem
+    write(os.path.join(other, 'basic.hex'), ':00000001FF')
+    warning = drive.wait(other, board, 'basic', empty, labels, timeout=1.0,
+                         sleep=lambda s: clock.__setitem__(0, clock[0] + s),
+                         clock=lambda: clock[0])
+    if not warning or 'not back' not in warning:
+        return 'the warning: {}'.format(warning)
     return None
 
 
@@ -300,7 +360,9 @@ def main():
         for name, case in [('fill', test_fill), ('project', lambda: test_project(work)),
                            ('duplicate signal', lambda: test_duplicate_signal(work)),
                            ('platform', lambda: test_platform(work)),
-                           ('drive', lambda: test_drive(work)), ('glyphs', test_glyphs),
+                           ('drive', lambda: test_drive(work)),
+                           ('drive upload', lambda: test_drive_upload(work)),
+                           ('glyphs', test_glyphs),
                            ('font', lambda: test_font(work)),
                            ('display literals', lambda: test_display_literals(work)),
                            ('notices', lambda: test_notices(work)),

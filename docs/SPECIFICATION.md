@@ -182,6 +182,8 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   string literal arguments are pictures and texts); see The Diagrams;
 * `inputEvents` - `true` when the platform delivers any event of the diagram
   (a console): no warning about the events no component raises;
+* `runEnd` - the text added after the `--input` file of `--run` (the EOT of an
+  emulator); `--realtime` is refused for such a platform;
 * `components` - the components of the platform HAL, as below.
 
 ### The Toolchains
@@ -308,8 +310,9 @@ Without `--port` the drive is found:
    the board.
 
 The upload command copies the file; then `hsmc-build` waits up to 20 s for
-the drive to come back: a `FAIL.TXT` on it is an error with its text, a drive
-not back is a warning.
+the drive to come back without the file (the board took it), at the same
+place or another mount of the label: a `FAIL.TXT` on it is an error with its
+text, a drive not back is a warning.
 
 ## The HAL Description
 

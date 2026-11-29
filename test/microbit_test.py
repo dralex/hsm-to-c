@@ -25,8 +25,9 @@
 test/microbit is built for the BBC micro:bit v1 with the warnings as errors;
 with qemu-system-arm its emulator build is fed <name>.in and EOT, and the
 output must be <name>.txt beside it (the console trace for test/graphs).
-Without the ARM compiler the test is skipped (77). Arguments: the names to
-test."""
+Then hsmc-build runs a scenario on the emulator (--run --input) and uploads to
+a drive whose board a thread plays: the program taken, then refused. Without
+the ARM compiler the test is skipped (77). Arguments: the names to test."""
 
 import glob
 import os
@@ -35,6 +36,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 import testenv
 from hsmc import platform as places  # pylint: disable=wrong-import-order
@@ -50,6 +53,8 @@ TIMEOUT = 300
 RUN_TIMEOUT = 60
 SIZE = re.compile(r'^The program uses (\d+) bytes', re.MULTILINE)
 REFUSED = 'REFUSED '
+BOARD_POLL_S = 0.05
+BOARD_TIMEOUT_S = 120
 
 
 def read(path, default=''):
@@ -94,6 +99,56 @@ def test(diagram, workdir, emulator):
     return None, note + ', the emulator trace'
 
 
+def hsmc_build(*args):
+    return subprocess.run([sys.executable, '-m', 'hsmc', 'build'] + list(args),
+                          capture_output=True, text=True, timeout=TIMEOUT, check=False)
+
+
+def cli_run(workdir):
+    """hsmc-build --run --input: the scenario ends with EOT on the emulator."""
+    base = os.path.join(MICROBIT, 'buttons')
+    result = hsmc_build(base + '.graphml', '--out', os.path.join(workdir, 'run'), '--run',
+                        '--input', base + '.in')
+    if result.returncode != 0 or not result.stdout.endswith(read(base + '.txt')):
+        return 'exit {}:\n{}{}'.format(result.returncode, result.stdout, result.stderr)
+    return None
+
+
+def play_board(directory, name, failure):
+    """The board: takes the copied program off its drive, FAIL.TXT on a failure."""
+    path = os.path.join(directory, name)
+    deadline = time.monotonic() + BOARD_TIMEOUT_S
+    while time.monotonic() < deadline:
+        if os.path.exists(path):
+            time.sleep(BOARD_POLL_S)        # the copy ends
+            if failure:
+                with open(os.path.join(directory, 'FAIL.TXT'), 'w', encoding='utf-8') as out:
+                    out.write('the hex file cannot be decoded\n')
+            os.remove(path)
+            return
+        time.sleep(BOARD_POLL_S)
+
+
+def cli_upload(workdir):
+    """hsmc-build --upload --port: the program copied, taken; then refused."""
+    diagram = os.path.join(MICROBIT, 'display.graphml')
+    for failure, words, code in ((False, 'the board took the program', 0),
+                                 (True, 'did not take the program', 1)):
+        drive = os.path.join(workdir, 'MICROBIT-{}'.format(int(failure)))
+        os.makedirs(drive)
+        with open(os.path.join(drive, 'DETAILS.TXT'), 'w', encoding='utf-8') as out:
+            out.write('DAPLink\n')
+        board = threading.Thread(target=play_board, args=(drive, 'display.hex', failure))
+        board.start()
+        result = hsmc_build(diagram, '--out', os.path.join(workdir, 'upload', 'display'),
+                            '--upload', '--port', drive)
+        board.join()
+        output = result.stdout + result.stderr
+        if result.returncode != code or words not in output:
+            return 'exit {}:\n{}'.format(result.returncode, output)
+    return None
+
+
 def main(names):
     platform = places.load_platform(PLATFORM, [])
     toolchain = platform.toolchains[0]
@@ -118,6 +173,12 @@ def main(names):
                 failed += 1
             elif note:
                 print('ok   {} ({})'.format(os.path.basename(diagram), note))
+        checks = [('upload', cli_upload)] + ([('run', cli_run)] if emulator else [])
+        for name, check in checks if not names else []:
+            problem = check(workdir)
+            print('{} hsmc-build {}{}'.format('FAIL' if problem else 'ok  ', name,
+                                              ': ' + problem if problem else ''))
+            failed += 1 if problem else 0
     finally:
         shutil.rmtree(workdir)
     return 1 if failed else 0

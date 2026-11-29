@@ -3,7 +3,7 @@
   "id": "hsm-to-c",
   "name": "HSM to C",
   "version": "0.1.0",
-  "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the Linux console: a scenario, or step by step with the states marked. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
+  "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the Linux console: a scenario, or step by step with the states marked. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
   "interpreter": "python3",
   "env": {
     "PYTHONUTF8": "1"
@@ -26,6 +26,7 @@
       "choices": [
         "",
         "ArduinoUno",
+        "MicrobitV1",
         "LinuxConsole"
       ],
       "description": "Empty: platform/ of the diagram"
@@ -58,7 +59,7 @@
       "label": "Port",
       "scope": "persistent",
       "default": "",
-      "description": "The serial port of the controller; empty: the port of the one connected board"
+      "description": "The serial port of the controller, the drive directory of a micro:bit; empty: the one of the connected board"
     },
     {
       "id": "ide",
@@ -253,9 +254,9 @@
         "sm",
         "!fa",
         "meta:platformLanguage=C",
-        "meta:platform=ArduinoUno"
+        "meta:platform"
       ],
-      "reason": "Set platform/ ArduinoUno in CGML_META of the diagram",
+      "reason": "Set platform/ in CGML_META of the diagram",
       "timeout": 0,
       "exit_ok": [
         0,
@@ -264,7 +265,7 @@
       "icon": "icons/upload.svg",
       "toolbar": true,
       "outdir": "dir",
-      "description": "Build the program and upload it to the controller on the port",
+      "description": "Build the program and upload it to the controller: on its port, or by a copy to its drive (micro:bit)",
       "argv": [
         "-m",
         "hsmc",

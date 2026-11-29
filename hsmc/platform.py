@@ -175,9 +175,12 @@ class ToolError(ManifestError):
     """A tool of the platform cannot be run."""
 
 
-def run(argv, cwd=None, stdin=None):
-    """Run a command with the standard output of this process; the exit code."""
+def run(argv, cwd=None, stdin=None, text=None):
+    """Run a command with the standard output of this process, its input the
+    file or the text; the exit code."""
     try:
+        if text is not None:
+            return subprocess.run(argv, cwd=cwd, input=text, text=True, check=False).returncode
         return subprocess.call(argv, cwd=cwd, stdin=stdin)
     except OSError as e:
         raise ToolError("cannot run {}: {}".format(argv[0], e.strerror)) from e

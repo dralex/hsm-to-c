@@ -26,6 +26,7 @@ import sys
 
 from hsmc import VERSION
 from hsmc import arduino
+from hsmc import drive
 from hsmc import findings as found
 from hsmc import platform as places
 from hsmc.gencode import Generator, GeneratorError, sketch_name
@@ -93,7 +94,8 @@ def build(argv=None):
     parser.add_argument('--realtime', action='store_true',
                         help='run on the wall clock (the Linux console)')
     parser.add_argument('--port', metavar='PORT',
-                        help='the port of --upload; the port of the one connected board by default')
+                        help='the port of --upload (the drive directory of a micro:bit); the one '
+                        'of the connected board by default')
     parser.add_argument('--input', metavar='FILE', help='the input of the program run by --run')
     args = parser.parse_args(argv)
     if args.input is not None and not args.run:
@@ -126,19 +128,25 @@ def _build(prog, args, findings):
         if len(platform.toolchains) > 1:
             print('{}: the toolchain {}'.format(prog, toolchain.id))
         _check_libraries(generator, toolchain)
+        for key, wanted in (('upload', args.upload), ('run', args.run)):
+            if wanted and toolchain.commands.get(key) is None:
+                raise ManifestError('the platform {} has no {} command'.format(platform.id, key))
         port = args.port
-        if args.upload:
+        if args.upload and platform.drive is not None:
+            port = drive.find(platform.drive, port)
+            print('{}: the drive {}'.format(prog, port))
+        elif args.upload:
             if not port:
                 port = arduino.detect_port(platform, toolchain)
                 print('{}: the port {}'.format(prog, port))
             arduino.check_port(port)
+        if args.run and args.realtime and platform.run_end is not None:
+            raise ManifestError('--realtime: the program of {} runs on its emulator'.format(
+                platform.id))
         values = {'dir': os.path.abspath(outdir), 'sketch': generator.sketch, 'port': port or '',
                   'fqbn': platform.arduino['fqbn'] if platform.arduino else ''}
         keys = ['build'] + (['upload'] if args.upload else []) + (['run'] if args.run else [])
         commands = [(key, places.command(toolchain, key, values)) for key in keys]
-        for key, command in commands[1:]:
-            if command is None:
-                raise ManifestError('the platform {} has no {} command'.format(platform.id, key))
         for key, command in commands:
             if command is None:
                 continue
@@ -150,11 +158,16 @@ def _build(prog, args, findings):
                 if args.input is None:
                     return places.run(command)
                 with open(args.input, encoding='utf-8') as source:
+                    if platform.run_end is not None:
+                        return places.run(command, text=source.read() + platform.run_end)
                     return places.run(command, stdin=source)
             else:
                 code = places.run(command)
             if code != 0:
                 return _error(prog, 'the {} failed ({})'.format(key, code))
+            if key == 'upload' and platform.drive is not None:
+                warning = drive.wait(port, platform.drive, generator.sketch)
+                print('{}: {}'.format(prog, warning or 'the board took the program'))
     except places.ToolError as e:
         findings.append(found.error_finding(e, found.RULE_TOOLCHAIN))
         _error(prog, e)
