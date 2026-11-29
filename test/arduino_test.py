@@ -45,13 +45,19 @@ COMPILE_TIMEOUT = 600
 WARNING = re.compile(r'^(?P<file>[^\s:][^:]*):\d+(?::\d+)?: warning: ', re.MULTILINE)
 
 
-def available():
+def unavailable():
+    """Why the Uno builds cannot be tested here; None when they can."""
     try:
         cores = subprocess.run([ARDUINO_CLI, 'core', 'list'], capture_output=True, text=True,
-                               check=True).stdout
-    except (OSError, subprocess.CalledProcessError):
-        return False
-    return 'arduino:avr' in cores
+                               check=False)
+    except OSError as e:
+        return 'cannot run {}: {}'.format(ARDUINO_CLI, e.strerror)
+    if cores.returncode != 0:
+        return "'{} core list' failed (exit {}): {}".format(
+            ARDUINO_CLI, cores.returncode, (cores.stderr or cores.stdout).strip())
+    if 'arduino:avr' not in cores.stdout:
+        return 'no arduino:avr core: {} core install arduino:avr'.format(ARDUINO_CLI)
+    return None
 
 
 def test(diagram, workdir):
@@ -76,8 +82,9 @@ def test(diagram, workdir):
 
 
 def main():
-    if not available():
-        print('skipped: no {} with the arduino:avr core'.format(ARDUINO_CLI))
+    reason = unavailable()
+    if reason:
+        print('skipped: ' + reason)
         return SKIPPED
     workdir = tempfile.mkdtemp(prefix='hsmc-arduino-')
     failed = 0

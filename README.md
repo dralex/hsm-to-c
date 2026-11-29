@@ -53,8 +53,9 @@ editor afterwards.
 
 The tests generate every diagram of `test/graphs` for the Linux console,
 build it, feed it its scenario and compare the output with the expected trace;
-they compile the same diagrams for Arduino Uno when `arduino-cli` is
-installed.
+they compile the same diagrams for Arduino Uno when `arduino-cli` with the
+`arduino:avr` core is installed (`ARDUINO_CLI` names another binary); otherwise
+the `arduino` test is skipped and `ctest -V -R arduino` tells why.
 
 ## Requirements
 
