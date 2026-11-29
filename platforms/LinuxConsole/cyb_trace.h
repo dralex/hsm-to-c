@@ -23,10 +23,24 @@
 #ifndef CYB_TRACE_H
 #define CYB_TRACE_H
 
-#include <stdio.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-#define CYB_TRACE_ENTER(name) printf("ENTER %s\n", (name))
-#define CYB_TRACE_EXIT(name)  printf("EXIT %s\n", (name))
-#define CYB_TRACE_EVENT(name) printf("EVENT %s\n", (name))
+/* The trace of the console (cyb_console.c): the names, or the identifiers
+   and the transitions taken with --session */
+void cyb_trace_enter(const char *id, const char *name);
+void cyb_trace_exit(const char *id, const char *name);
+void cyb_trace_fire(const char *id);
+void cyb_trace_event(const char *name);
+
+#ifdef __cplusplus
+}
+#endif
+
+#define CYB_TRACE_ENTER(id, name) cyb_trace_enter((id), (name))
+#define CYB_TRACE_EXIT(id, name)  cyb_trace_exit((id), (name))
+#define CYB_TRACE_FIRE(id)        cyb_trace_fire(id)
+#define CYB_TRACE_EVENT(name)     cyb_trace_event(name)
 
 #endif

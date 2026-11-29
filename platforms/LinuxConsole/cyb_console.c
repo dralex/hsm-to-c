@@ -30,6 +30,7 @@
 
 #include "cyb_console.h"
 #include "cyb_timer.h"
+#include "cyb_trace.h"
 #include "sm.h"
 
 /* The wait for the input in the real time mode, ms */
@@ -39,6 +40,7 @@
 #define LINE_SIZE 256
 
 static int realtime;
+static int session;
 static int running = 1;
 
 static const char *const errors[] = {"", "too deep", "no true branch"};
@@ -58,8 +60,10 @@ void cyb_console_args(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--realtime") == 0) {
             realtime = 1;
+        } else if (strcmp(argv[i], "--session") == 0) {
+            session = 1;
         } else if (strcmp(argv[i], "--help") == 0) {
-            printf("usage: %s [--realtime]\n"
+            printf("usage: %s [--realtime] [--session]\n"
                    "The input: an event name a line, +N to advance the clock by N ms, "
                    "# comment.\n", argv[0]);
             exit(0);
@@ -89,7 +93,9 @@ static void handle(char *line)
     if (*line == '\0' || *line == '#') {
         return;
     }
-    printf("> %s\n", line);
+    if (!session) {
+        printf("> %s\n", line);
+    }
     if (*line == '+') {
         char *rest;
         unsigned long ms = strtoul(line + 1, &rest, 10);
@@ -116,6 +122,9 @@ void cyb_console_update(void)
     if (!running) {
         return;
     }
+    if (session) {
+        printf("READY %lu\n", hal_time());
+    }
     if (realtime) {
         fd_set set;
         struct timeval wait = {0, CYB_POLL_MS * 1000L};
@@ -135,4 +144,26 @@ void cyb_console_update(void)
 int cyb_console_running(void)
 {
     return running;
+}
+
+void cyb_trace_enter(const char *id, const char *name)
+{
+    printf("ENTER %s\n", session ? id : name);
+}
+
+void cyb_trace_exit(const char *id, const char *name)
+{
+    printf("EXIT %s\n", session ? id : name);
+}
+
+void cyb_trace_fire(const char *id)
+{
+    if (session) {
+        printf("FIRE %s\n", id);
+    }
+}
+
+void cyb_trace_event(const char *name)
+{
+    printf("EVENT %s\n", name);
 }

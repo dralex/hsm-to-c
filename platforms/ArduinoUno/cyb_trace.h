@@ -23,8 +23,9 @@
 #ifndef CYB_TRACE_H
 #define CYB_TRACE_H
 
-#define CYB_TRACE_ENTER(name) ((void)0)
-#define CYB_TRACE_EXIT(name)  ((void)0)
-#define CYB_TRACE_EVENT(name) ((void)0)
+#define CYB_TRACE_ENTER(id, name) ((void)0)
+#define CYB_TRACE_EXIT(id, name)  ((void)0)
+#define CYB_TRACE_FIRE(id)        ((void)0)
+#define CYB_TRACE_EVENT(name)     ((void)0)
 
 #endif

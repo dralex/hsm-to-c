@@ -322,6 +322,7 @@ class Generator:
         return TOP if parent.kind == ROOT else '&' + self.handlers[parent.id]
 
     def __outcome(self, writer, reaction, indent):
+        writer.add(indent + 'CYB_TRACE_FIRE({});'.format(c_string(self.__element(reaction))))
         if reaction.behavior.strip():
             self.__code(writer, reaction.behavior, self.__element(reaction), 'action', indent)
         target = reaction.target
@@ -364,15 +365,18 @@ class Generator:
 
     def __state(self, writer, vertex):
         level = INDENT * 2
+        ident = c_string(vertex.id)
         title = c_string(vertex.name or vertex.id)
         writer.add(self.__prototype(self.handlers[vertex.id]), '{', INDENT + 'switch (e->sig) {',
-                   INDENT + 'case CYB_ENTRY_SIG:', level + 'CYB_TRACE_ENTER({});'.format(title))
+                   INDENT + 'case CYB_ENTRY_SIG:',
+                   level + 'CYB_TRACE_ENTER({}, {});'.format(ident, title))
         if vertex.kind == FINAL and vertex.parent.kind == ROOT:
             writer.add(level + 'the_sm_finished = 1;')
         for block in vertex.entry:
             self.__code(writer, block.text, vertex.id, 'entry', level)
         writer.add(level + 'return CYB_HANDLED();',
-                   INDENT + 'case CYB_EXIT_SIG:', level + 'CYB_TRACE_EXIT({});'.format(title))
+                   INDENT + 'case CYB_EXIT_SIG:',
+                   level + 'CYB_TRACE_EXIT({}, {});'.format(ident, title))
         for block in vertex.exit:
             self.__code(writer, block.text, vertex.id, 'exit', level)
         writer.add(level + 'return CYB_HANDLED();')
@@ -393,7 +397,8 @@ class Generator:
     def __choice(self, writer, vertex):
         level = INDENT * 2
         writer.add(self.__prototype(self.handlers[vertex.id]), '{',
-                   INDENT + 'if (e->sig == CYB_INIT_SIG) {')
+                   INDENT + 'if (e->sig == CYB_INIT_SIG) {',
+                   level + 'CYB_TRACE_FIRE({});'.format(c_string(vertex.id)))
         if not self.__choose(writer, vertex.reactions, level):
             writer.add(level + 'CybHsm_error(me, CYB_ERR_CHOICE);', level + 'return CYB_HANDLED();')
         writer.add(INDENT + '}', INDENT + 'return Q_SUPER({});'.format(self.__super(vertex)),
