@@ -131,10 +131,12 @@ def test_box():
     code, replies = session(BOX, [event('KEY_OK'), step('event'), event('KEY_RED'),
                                   step('event')])
     states = kinds(replies, 'state')
-    got = [(s['active'], s['fired']) for s in states if s['fired']]
-    expected = [(['n0'], ['n3-n0']),
+    # the setup starts at 3 minutes through the choice; its branch edge is not pinned
+    expected = [(['n0', 'n0::n1'], ['n3-n0', 'n0::n0-n0::n5', 'n0::n5']),
                 (['n1', 'n1::n0'], ['n0-n1', 'n1::n3-n1::n0']),
                 (['n1', 'n1::n1'], ['n1::n0-n1::n1'])]
+    got = [(s['active'], s['fired'][:len(fired)]) for s, (_, fired) in
+           zip([s for s in states if s['fired']], expected)]
     if code != 0 or got != expected:
         return 'exit {}\n{}'.format(code, '\n'.join(map(str, replies)))
     return None

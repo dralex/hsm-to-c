@@ -18,7 +18,10 @@ Added:
 Changed:
 - the platform format: `toolchains`, `arduino`, the placeholders `${fqbn}`,
   `${library_dirs}`, `${library_sources}`;
-- a sketch name starts with a letter, a digit or `_`, 63 characters at most.
+- a sketch name starts with a letter, a digit or `_`, 63 characters at most;
+- the warnings of the generator name the diagram element (selected in the
+  editor) by the state names; a transition without a guard before others is
+  warned itself, an edge without a label noted.
 
 ## Version 0.1.0
 

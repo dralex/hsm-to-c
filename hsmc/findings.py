@@ -50,8 +50,11 @@ class Finding:
         self.message = message
 
     def __str__(self):
-        position = (self.where or 'document') + (', line {}'.format(self.line) if self.line else '')
-        return '{}: {}: {} ({})'.format(self.severity, position, self.message, self.rule)
+        # the message of an element finding without a place names the element itself
+        position = self.where or ('' if self.element else 'document')
+        position += ', line {}'.format(self.line) if self.line else ''
+        return '{}: {}{} ({})'.format(self.severity, position + ': ' if position else '',
+                                      self.message, self.rule)
 
     def diagnostic(self):
         """The entry of the editor's diagnostics file."""
@@ -82,7 +85,7 @@ def place(generator, filename):
 
 
 def generator_findings(generator):
-    return [Finding(WARNING, RULE_GENERATOR, None, None, None, w)
+    return [Finding(WARNING, RULE_GENERATOR, None, getattr(w, 'element', None), None, w)
             for w in generator.warnings if SKETCH_WARNING not in w]
 
 

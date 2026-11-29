@@ -30,6 +30,7 @@ import testenv
 from hsmc import arduino  # pylint: disable=wrong-import-order
 from hsmc import gencode  # pylint: disable=wrong-import-order
 from hsmc import platform as places  # pylint: disable=wrong-import-order
+from hsmc.findings import generator_findings  # pylint: disable=wrong-import-order
 from hsmc.gencode import Generator, GeneratorError, fill  # pylint: disable=wrong-import-order
 from hsmc.manifest import ManifestError, load_project  # pylint: disable=wrong-import-order
 
@@ -132,6 +133,33 @@ def test_notices(work):
             return 'no warning "{}" in:\n{}'.format(words, joined)
     if 'state_Lost' in code or code.count('case STOP_SIG:') != 1:
         return 'the code of the unreachable state or of the second transition'
+    elements = {getattr(w, 'element', None) for w in generator.warnings}
+    if not {'n9', 'e4', 'eX'} <= elements:
+        return 'the warnings do not name n9, e4, eX: {}'.format(elements)
+    return None
+
+
+def test_never_taken(work):
+    """A choice branch without a label hides the others: the warnings say which."""
+    with open(BASIC, encoding='utf-8') as source:
+        text = source.read()
+    extra = ('    <node id="nCh">\n      <data key="dVertex">choice</data>\n    </node>\n'
+             '    <edge id="eA" source="nCh" target="n2">\n    </edge>\n'
+             '    <edge id="eB" source="nCh" target="n1">\n'
+             '      <data key="dData">[count == 1]/</data>\n    </edge>\n')
+    text = text.replace('<edge id="e1" source="n1" target="n2">',
+                        '<edge id="e1" source="n1" target="nCh">')
+    hidden = os.path.join(work, 'hidden.graphml')
+    write(hidden, text.replace('  </graph>\n</graphml>', extra + '  </graph>\n</graphml>'))
+    generator = Generator(hidden)
+    generator.machine_code()
+    expected = {'eA': ["choice -> 'Busy': always taken (no guard)", "the edge 'eA' has no label"],
+                'eB': ["choice [count == 1] -> 'Idle': never taken, the transition -> 'Busy' "
+                       "(no guard) is taken first"]}
+    findings = {f.element: f.message for f in generator_findings(generator)}
+    for element, words in expected.items():
+        if element not in findings or not all(w in findings[element] for w in words):
+            return 'no warning {} on {} in:\n{}'.format(words, element, findings)
     return None
 
 
@@ -190,7 +218,8 @@ def main():
         for name, case in [('fill', test_fill), ('project', lambda: test_project(work)),
                            ('duplicate signal', lambda: test_duplicate_signal(work)),
                            ('platform', lambda: test_platform(work)),
-                           ('notices', lambda: test_notices(work)), ('names', test_names),
+                           ('notices', lambda: test_notices(work)),
+                           ('never taken', lambda: test_never_taken(work)), ('names', test_names),
                            ('libraries', lambda: test_libraries(work))]:
             problem = case()
             if problem:

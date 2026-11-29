@@ -468,5 +468,14 @@ Refused, with the element named:
 Warnings:
 
 * an event of the diagram no component raises;
-* two transitions of one state and event without guards (the first is taken);
+* an unreachable state or choice (not generated);
+* a transition without a guard before other transitions of its state and event
+  or of its choice (the guards are tried in the document order, `[else]` last):
+  it is always taken - the warning counts the transitions never taken and notes
+  an edge without a label, often drawn under another one; each transition never
+  taken is warned too, naming the transition taken instead;
 * `CGML_COMPONENT`, `Arguments`: ignored by this generator.
+
+A warning about a diagram element names it by the state names
+(`choice in 'Setup' [time_mode == 1] -> '1 minute'`) and gives its identifier
+as `element` of the diagnostics, so the editor selects it on a click.

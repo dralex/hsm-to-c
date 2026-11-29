@@ -64,6 +64,34 @@ class GeneratorError(Exception):
         self.element = element
 
 
+class Remark(str):
+    """A warning; element: the identifier of the diagram element it is about."""
+
+    def __new__(cls, text, element=None):
+        remark = super().__new__(cls, text)
+        remark.element = element
+        return remark
+
+
+def vertex_text(vertex):
+    """A vertex for the user: a state by its name, a pseudostate by its parent."""
+    if vertex.is_state() or vertex.name:
+        return "'{}'".format(vertex.name or vertex.id)
+    parent = vertex.parent
+    if parent is None or parent.kind == ROOT:
+        return vertex.kind
+    return "{} in '{}'".format(vertex.kind, parent.name or parent.id)
+
+
+def transition_text(reaction, source=True):
+    """A transition for the user: [the source,] the event, the guard, the target."""
+    parts = [vertex_text(reaction.source)] if source else []
+    parts += [reaction.trigger] if reaction.trigger else []
+    parts += ['[{}]'.format(reaction.guard)] if reaction.guard else []
+    parts.append('(internal)' if reaction.target is None else '-> ' + vertex_text(reaction.target))
+    return ' '.join(parts)
+
+
 def sketch_name(text):
     """A program name: a sketch name of arduino-cli and the Arduino IDE."""
     name = SKETCH_CHARS.sub('_', conventions.latin(text)) or 'program'
@@ -260,8 +288,8 @@ class Generator:
             stack += [r.target for r in vertex.reactions if r.target is not None]
         for vertex in self.machine.vertices.values():
             if vertex.id not in seen and vertex.kind in HANDLER_KINDS + (CHOICE,):
-                self.warnings.append("{}, {} '{}': unreachable, not generated".format(
-                    self.machine.where(), vertex.kind, vertex.name or vertex.id))
+                self.warnings.append(Remark("{}: unreachable, not generated".format(
+                    vertex_text(vertex)), vertex.id))
         return seen
 
     def __vertices(self):
@@ -286,8 +314,8 @@ class Generator:
                 if reaction.trigger and reaction.trigger not in names:
                     names.append(reaction.trigger)
                     if not self.platform.input_events:
-                        self.warnings.append("{}: no component raises the event {}".format(
-                            reaction.where, reaction.trigger))
+                        self.warnings.append(Remark("{}: no component raises the event".format(
+                            transition_text(reaction)), self.__element(reaction)))
         return names
 
     def __names(self):
@@ -353,12 +381,10 @@ class Generator:
         """The transitions of one event: the guards in the document order,
         else last; True when one is taken unconditionally."""
         ordered = [r for r in reactions if not r.is_else()] + [r for r in reactions if r.is_else()]
-        closed = False
+        closed = None
         for reaction in ordered:
-            if closed:
-                self.warnings.append("{}: never taken, an earlier transition of the event has "
-                                     "no guard".format(reaction.where))
-                continue
+            if closed is not None:
+                break
             if reaction.guard and not reaction.is_else():
                 writer.add(indent + 'if (')
                 writer.code(reaction.guard, self.__label(self.__element(reaction), 'guard'),
@@ -368,8 +394,26 @@ class Generator:
                 writer.add(indent + '}')
             else:
                 self.__outcome(writer, reaction, indent)
-                closed = True
-        return closed
+                closed = reaction
+        if closed is not None:
+            self.__never_taken(closed, ordered[ordered.index(closed) + 1:])
+        return closed is not None
+
+    def __never_taken(self, taken, others):
+        """The warnings of a transition always taken and of those after it."""
+        if not others:
+            return
+        why = '' if taken.is_else() else ' (no guard)'
+        text = "{}: always taken{}; the transitions after it ({}) are never taken".format(
+            transition_text(taken), why, len(others))
+        if not (taken.trigger or taken.guard or taken.behavior.strip()):
+            text += "; the edge '{}' has no label, it may be drawn under another one".format(
+                taken.id)
+        self.warnings.append(Remark(text, self.__element(taken)))
+        for reaction in others:
+            self.warnings.append(Remark("{}: never taken, the transition {}{} is taken first".format(
+                transition_text(reaction), transition_text(taken, source=False), why),
+                self.__element(reaction)))
 
     @staticmethod
     def __prototype(name):
