@@ -28,6 +28,7 @@
 #include "cyb_motion.h"
 #include "cyb_nrf51.h"
 #include "cyb_pins.h"
+#include "cyb_radio.h"
 #include "cyb_sensors.h"
 #include "cyb_serial.h"
 #include "sm.h"
@@ -74,15 +75,19 @@ void cyb_board_dispatch(CybSignal sig)
 #ifdef CYB_EMULATOR
 #define NAME_SIZE 8U
 #define ARGUMENTS 4
+#define RADIO_PREFIX 6U
 
 /* "A 1": the button A pressed; "PIN 1 0", "TOUCH 0 1", "ANALOG 2 512",
-   "TEMP 25", "SEED 7", "ACCEL 0 0 -1024", "MAG 20000 0 40000" */
+   "TEMP 25", "SEED 7", "ACCEL 0 0 -1024", "MAG 20000 0 40000", "RADIO 1 00..." */
 int cyb_board_simulate(const char *line)
 {
     char name[NAME_SIZE];
     long args[ARGUMENTS];
     size_t length = 0;
     int count = 0;
+    if (strncmp(line, "RADIO ", RADIO_PREFIX) == 0) {
+        return cyb_radio_simulate(line + RADIO_PREFIX);
+    }
     while (*line && *line != ' ' && length < sizeof(name) - 1) {
         name[length++] = *line++;
     }

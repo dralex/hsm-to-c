@@ -261,6 +261,34 @@
         "hal_compass_reset": {"description": "forget the calibration"},
         "hal_motion_chip": {"returns": "const char *", "description": "the sensor found"}
       }
+    },
+    "radio": {
+      "importFiles": ["cyb_radio.h"],
+      "buildFiles": ["cyb_radio.h", "cyb_radio.c"],
+      "initializationFunction": "cyb_radio_init",
+      "loopActions": ["cyb_radio_update"],
+      "signals": {"RADIO_RECEIVED": {"description": "a packet of the group is received"}},
+      "methods": {
+        "hal_radio_group": {"parameters": [{"name": "group", "type": "int"}], "description": "the group, 0..255"},
+        "hal_radio_power": {"parameters": [{"name": "level", "type": "int"}], "description": "0..7: -30 to +4 dBm"},
+        "hal_radio_off": {"description": "stop the receiver"},
+        "hal_radio_send_number": {"parameters": [{"name": "value", "type": "long"}], "description": "send a number"},
+        "hal_radio_send_string": {
+          "parameters": [{"name": "s", "type": "const char *"}],
+          "description": "send a string, 19 bytes at most"
+        },
+        "hal_radio_send_value": {
+          "parameters": [{"name": "name", "type": "const char *"}, {"name": "value", "type": "long"}],
+          "description": "send a name (8 bytes at most) and a number"
+        },
+        "hal_radio_type": {"returns": "int", "description": "CYB_RADIO_NUMBER, CYB_RADIO_VALUE, CYB_RADIO_STRING"},
+        "hal_radio_number": {"returns": "long", "description": "the number of the packet"},
+        "hal_radio_string": {"returns": "const char *", "description": "the string of the packet"},
+        "hal_radio_name": {"returns": "const char *", "description": "the name of a value"},
+        "hal_radio_rssi": {"returns": "int", "description": "the signal strength, dBm"},
+        "hal_radio_sender": {"returns": "long", "description": "the serial of the sender, 0 when not sent"},
+        "hal_radio_time": {"returns": "long", "description": "the time of the sender, ms"}
+      }
     }
   }
 }

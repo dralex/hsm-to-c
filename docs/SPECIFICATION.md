@@ -766,7 +766,7 @@ The other types are ignored.
 | `hal_radio_power(int level)` | 0..7: -30, -20, -16, -12, -8, -4, 0, +4 dBm (6 at the start) |
 | `hal_radio_off()` | stops the receiver; any call above starts it again |
 | `hal_radio_type()` | `CYB_RADIO_NUMBER`, `CYB_RADIO_VALUE`, `CYB_RADIO_STRING` of the packet received |
-| `hal_radio_number()`, `hal_radio_string()`, `hal_radio_name()` | its number, its string, the name of a value |
+| `hal_radio_number()`, `hal_radio_string()`, `hal_radio_name()` | its number, its string (`""` for a number or a value), the name of a value |
 | `hal_radio_rssi()`, `hal_radio_sender()`, `hal_radio_time()` | its signal, dBm; the serial and the time of the sender |
 
 The receiver starts at the start when the diagram uses `RADIO_RECEIVED`, else
@@ -793,6 +793,7 @@ lacks driven by the input and shown in the output:
 | `@SEED <n>` | the seed of `hal_random()` (1 at the start) |
 | `@ACCEL <x> <y> <z>` | the acceleration of the next samples, mg (0 at the start) |
 | `@MAG <x> <y> <z>` | the magnetic field of the next samples, nT, north east down |
+| `@RADIO <group> <hex>` | a packet received (the bytes after the header of the DAL), the signal -50 dBm |
 | `# ...`, empty | ignored |
 | EOT (`0x04`) | the end of the input |
 
@@ -805,6 +806,7 @@ The `@` lines are echoed as the others; an unknown one prints `unknown input:
 | `PIN <pin> <level>` | `hal_pin_write()` |
 | `PWM <pin> <value>`, `SERVO <pin> <degrees>` | a PWM channel is set |
 | `TONE <pin> <hz> <ms>`, `TONE <pin> off` | a tone starts, ends |
+| `RADIO <group> <hex>` | a packet is sent (the bytes after the header of the DAL) |
 
 The loop ends when the machine finishes or the input ends; the program then
 leaves QEMU through semihosting with the status 0. `hsmc-build --run` runs

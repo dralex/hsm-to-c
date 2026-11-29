@@ -57,6 +57,8 @@ packages = ["hsmc"]
     "platforms/MicrobitV1/cyb_nrf51.h",
     "platforms/MicrobitV1/cyb_pins.c",
     "platforms/MicrobitV1/cyb_pins.h",
+    "platforms/MicrobitV1/cyb_radio.c",
+    "platforms/MicrobitV1/cyb_radio.h",
     "platforms/MicrobitV1/cyb_sensors.c",
     "platforms/MicrobitV1/cyb_sensors.h",
     "platforms/MicrobitV1/cyb_serial.c",

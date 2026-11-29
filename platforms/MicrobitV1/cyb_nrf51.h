@@ -387,6 +387,7 @@ typedef struct {
 #define TWI_SHORTS_BB_SUSPEND        1UL
 #define TWI_SHORTS_BB_STOP           2UL
 #define RADIO_INTEN_END              (1UL << 3)
+#define RADIO_MODE_MODE_Nrf_1Mbit    0UL
 #define TIMER_SHORTS_COMPARE3_CLEAR  (1UL << 3)
 #define GPIOTE_CONFIG_MODE_Task      3UL
 #define GPIOTE_CONFIG_PSEL_Pos       8UL
