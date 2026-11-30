@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.3 (2026-11-29)
+Document version: 0.4 (2026-11-30)
 
 The interfaces of the framework: the commands, the HAL description files, the
 templates, the generated files, the platform HAL and the diagrams it accepts.
@@ -45,9 +45,14 @@ command of the toolchain; its output is passed through.
   write is an error naming the group `dialout`; for a platform with `drive`
   (the micro:bit) `PORT` is the directory of the mounted drive, found when not
   given (see The micro:bit Drive);
-* `--run` - runs the program (Linux; the micro:bit: its emulator build in QEMU)
-  with the standard output of the command, its input from `--input FILE` or
-  else the standard input; `--realtime` is passed to the Linux program.
+* `--run` - runs the program with the standard output of the command, its
+  input from `--input FILE` or else the standard input; `--realtime` is passed
+  to the Linux program. The program is built for the platform when it runs its
+  programs (the Linux console; the micro:bit: its emulator build in QEMU), else
+  for its `runOn` platform (Arduino Uno: the console, with
+  `hal/LinuxConsole.json` of the project); a diagram without a platform runs on
+  the console. The run tools of the toolchain (`qemu-system-arm`) are checked
+  first.
 
 `hsmc-export` writes the Arduino IDE sketch of a platform with the `arduino`
 section into `FOLDER/<sketch>`, `<sketch>` being the diagram file name made a
@@ -87,36 +92,40 @@ it in when it is missing):
 
 | Action | Result | Command (`python3 -m hsmc ...`) | Also |
 |---|---|---|---|
-| `check` | diagnostics | `check DIAGRAM --json <file>` | |
-| `generate` | files | `gencode DIAGRAM <dir>/<document name>` | |
-| `build` | log, diagnostics | `build DIAGRAM --out <dir>/<document name> --diagnostics <file>` | |
+| `check` | diagnostics | `check DIAGRAM --json <file>` | `platform/` set |
+| `generate` | files | `gencode DIAGRAM <dir>/<document name>` | `platform/` set |
+| `build` | log, diagnostics | `build DIAGRAM --out <dir>/<document name> --diagnostics <file>` | `platform/` set |
 | `upload` | log, diagnostics | `build ... --upload [--port <port>]` | `platform/` set |
 | `export` | files | `export DIAGRAM <ide dir>` | `platform/ ArduinoUno` |
-| `scenario` | log | `build DIAGRAM --platform LinuxConsole --out <run dir>/program --run --input <file>` | `make`, `cc` |
-| `run` (session) | log | `session DIAGRAM --tick <tick>` | `make`, `cc` |
+| `scenario` | log | `build DIAGRAM --out <run dir>/program --run --input <file>` | `make` |
+| `run` (session) | log | `session DIAGRAM --tick <tick>` | `make` |
 
-The parameters: `main` and `platform` (`ArduinoUno`, `MicrobitV1`,
-`LinuxConsole`; empty: the defaults of the commands) of the document, `dir`
-(the program directory, `${document_dir}/build`), `toolchain` (`arduino-cli`,
-`make`; empty: the first installed) and `port` (the serial port, the micro:bit
-drive; empty: detected) of build and upload, `ide` (the folder
-of the export, `${document_dir}/arduino`), `tick` (the step of the session
-clock, 100 ms) and `scenario` (a `.in` file of the document).
+The platform is `platform/` of the diagram, set in the properties view of the
+editor; the actions that need it are greyed out without it, naming the key.
+The parameters: `main` of the document, `dir` (the program directory,
+`${document_dir}/build`), `toolchain` (`arduino-cli`, `make`; empty: the first
+installed) and `port` (the serial port, the micro:bit drive; empty: detected)
+of build and upload, `ide` (the folder of the export,
+`${document_dir}/arduino`), `tick` (the step of the session clock, 100 ms) and
+`scenario` (a `.in` file of the document).
 
 `build`, `upload` and `export` take the toolchain from the command, so they
 are not greyed out by a missing program: the log names the packages to
 install. `upload` of a platform without an upload (the Linux console) fails
 with one line naming the platform.
 
-`scenario` and `run` take any C diagram to the Linux console: the program is
-built with the console platform and `hal/LinuxConsole.json` of the project,
-whatever `platform/` the diagram names.
+`scenario` and `run` take any C diagram where its platform runs its programs
+(see `--run`): a micro:bit diagram on its emulator, an Arduino Uno one or one
+without `platform/` on the console. The tools they lack are named in the log.
 
 ### The Session
 
-`hsmc session` builds the console program into a temporary directory and runs
-it with `--session`; it speaks to the editor in JSON-RPC (the session protocol
-1 of CyberiadaPro) and to the program in lines:
+`hsmc session` builds the program of the run (see `--run`) into a temporary
+directory and starts it by the `session` command of the toolchain: the console
+program with `--session`, the micro:bit emulator by `make run SESSION=1`; a
+stop or a restart sends the `runEnd` of the platform (EOT) and closes the
+input. It speaks to the editor in JSON-RPC (the session protocol 1 of
+CyberiadaPro) and to the program in lines:
 
 | The editor | The session | The program |
 |---|---|---|
@@ -165,7 +174,9 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   included by `sm.c`;
 * `templates` - template file to output file name, the names may use
   `${sketch}`;
-* `build`, `upload`, `run` - the commands, `null` when the platform has none;
+* `build`, `upload`, `run`, `session` - the commands, `null` when the platform
+  has none; `session` starts the program in its session mode (see The
+  Session);
   they may use `${dir}` (the program directory), `${sketch}`, `${port}` and
   `${fqbn}`;
 * `toolchains` - instead of `build` and `upload`: the alternative toolchains,
@@ -182,8 +193,11 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   string literal arguments are pictures and texts); see The Diagrams;
 * `inputEvents` - `true` when the platform delivers any event of the diagram
   (a console): no warning about the events no component raises;
-* `runEnd` - the text added after the `--input` file of `--run` (the EOT of an
-  emulator); `--realtime` is refused for such a platform;
+* `runEnd` - the text added after the `--input` file of `--run` and sent at the
+  stop of a session (the EOT of an emulator); `--realtime` is refused for such
+  a platform;
+* `runOn` - the platform whose program runs the diagrams of a platform without
+  a `run` command (Arduino Uno: `LinuxConsole`);
 * `components` - the components of the platform HAL, as below.
 
 ### The Toolchains
@@ -215,6 +229,9 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
 * `probe` - `argv` whose output contains `output`, `anyFile` one of which
   exists;
 * `install` - the hint printed when the toolchain is missing;
+* `runRequires`, `runInstall` - the programs `--run` and the session need
+  beyond the build (`qemu-system-arm`) and the hint printed when one is
+  missing;
 * `templates` - written into every program besides the platform templates, so
   the program builds with any toolchain; left out of the export.
 
@@ -287,6 +304,7 @@ the RAM used are printed; a program whose data leaves no room for the stack
 | `make TRACE=1` | the board program with the trace on the serial port |
 | `make emulator` | `build-emu/<sketch>.hex`: the emulator build |
 | `make run` | the emulator build in `qemu-system-arm -M microbit`, the terminal as its serial port |
+| `make run SESSION=1` | the emulator build in its session mode (`build-session/`) for `hsmc session` |
 | `make upload DRIVE=<dir>` | copies `build/<sketch>.hex` to the drive, syncs |
 | `make clean` | removes `build/` and `build-emu/` |
 
@@ -812,7 +830,10 @@ The `@` lines are echoed as the others; an unknown one prints `unknown input:
 | `RADIO <group> <hex>` | a packet is sent (the bytes after the header of the DAL) |
 
 The loop ends when the machine finishes or the input ends; the program then
-leaves QEMU through semihosting with the status 0. `hsmc-build --run` runs
+leaves QEMU through semihosting with the status 0. With `SESSION=1`
+(`CYB_SESSION`) the build speaks the session lines of the console: the lines
+read are not echoed, `ENTER`, `EXIT` and `FIRE` give the element identifiers,
+and `READY <ms>` is printed once the program waits for the next line. `hsmc-build --run` runs
 `make run` with the input of `--input`; the tests feed EOT after the
 scenario.
 

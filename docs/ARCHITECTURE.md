@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.3 (2026-11-29)
+Document version: 0.4 (2026-11-30)
 
 The framework turns a Hierarchical State Machine (HSM) diagram, stored in the
 CyberiadaML-GraphML format (CGML, PNST 1044-2025), into a C program for a
@@ -59,6 +59,8 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D17 | the micro:bit display | pictures as C strings (`#` on, `.` off) and characters as images (`"♥"`): one font for the symbols, the scrolling and the animations |
 | D18 | the micro:bit modules | idle unless the diagram uses their events (`sm_signal_used`) or calls them |
 | D19 | the micro:bit test bench | the emulator build runs the console scenarios through the UART in `qemu-system-arm -M microbit` |
+| D20 | the platform of a diagram | `platform/` of `CGML_META` alone; the plugin has no platform parameter (the command line keeps `--platform`) |
+| D21 | the scenario and the session | on the platform when it runs its programs (the console, the micro:bit emulator), else on its `runOn` platform (Arduino Uno: the console with the console HAL of the project) |
 
 ## The model
 
@@ -353,13 +355,24 @@ without a true branch).
 
 The CyberiadaPro plugin runs these commands for the diagrams with
 `platformLanguage/ C` in `CGML_META`: check, generate, build, upload and the
-Arduino IDE export as one-shot actions, a scenario run and a session on the
-Linux console for any C diagram. The editor gives a one-shot action no input,
-so the interactive run is a session: `hsmc session` stands between the editor
-and the console program.
+Arduino IDE export as one-shot actions, a scenario run and a session for any C
+diagram. The platform is `platform/` of the diagram (D20): the actions that
+generate for it need it. The editor gives a one-shot action no input, so the
+interactive run is a session: `hsmc session` stands between the editor and the
+program.
+
+A scenario and a session run where the platform runs its programs (D21):
 
 ```
- CyberiadaPro            hsmc/session.py                       console program --session
+ platform/ of the diagram     the program of the run           started as
+ LinuxConsole, none           the console program              <program> --session
+ MicrobitV1                   the emulator build (QEMU)        make run SESSION=1
+ ArduinoUno (runOn)           the console program, the         <program> --session
+                              hal/LinuxConsole.json of the project
+```
+
+```
+ CyberiadaPro            hsmc/session.py                       the program, session mode
  +-----------+ JSON-RPC  +---------------------------+  lines  +------------------------+
  | event line| --------> | event: queued             |         |                        |
  | Step, Run | --------> | step, run: an event, a    | ------> | NAME: dispatch         |
@@ -374,6 +387,9 @@ and the console program.
 
 The trace hooks of the generated code carry the element identifiers, so the
 marks need no name lookup; the human trace of the console stays as it was.
+The micro:bit emulator build speaks the same lines in its session mode and
+adds the display and the pins as log lines; its devices driven by `@` lines
+stay a matter of the scenario files.
 
 ## The code layout
 
