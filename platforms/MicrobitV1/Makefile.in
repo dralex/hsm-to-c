@@ -48,6 +48,13 @@ ifeq ($$(TRACE),1)
 MODE += -DCYB_TRACE_SERIAL
 endif
 EMULATOR_MODE = -DCYB_EMULATOR -DCYB_TRACE_SERIAL -DCYB_VIRTUAL_CLOCK
+# SESSION=1: the session mode of hsmc session
+ifeq ($$(SESSION),1)
+EMULATOR_BUILD = build-session
+EMULATOR_MODE += -DCYB_SESSION
+else
+EMULATOR_BUILD = build-emu
+endif
 
 OBJECTS = $$(addprefix $$(BUILD)/,$$(C_SOURCES:.c=.o) $$(CPP_SOURCES:.cpp=.o))
 ifeq ($$(strip $$(CPP_SOURCES)),)
@@ -87,10 +94,10 @@ $$(BUILD)/%.o: %.cpp $$(BUILD)/mode
 	$$(CXX) $$(CPPFLAGS) $$(CXXFLAGS) -c -o $$@ $$<
 
 emulator:
-	@$$(MAKE) --no-print-directory BUILD=build-emu MODE='$$(EMULATOR_MODE)' TRACE=
+	@$$(MAKE) --no-print-directory BUILD=$$(EMULATOR_BUILD) MODE='$$(EMULATOR_MODE)' TRACE= SESSION=
 
 run: emulator
-	@$$(QEMU) $$(QEMU_FLAGS) -device loader,file=build-emu/$$(PROGRAM).hex
+	@$$(QEMU) $$(QEMU_FLAGS) -device loader,file=$$(EMULATOR_BUILD)/$$(PROGRAM).hex
 
 upload: $$(HEX)
 	@test -n "$$(DRIVE)" || { echo "make upload DRIVE=<the directory of the MICROBIT drive>"; exit 2; }
@@ -98,6 +105,6 @@ upload: $$(HEX)
 	sync
 
 clean:
-	rm -rf build build-emu
+	rm -rf build build-emu build-session
 
 -include $$(OBJECTS:.o=.d)

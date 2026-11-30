@@ -65,9 +65,12 @@ level with a compass.
 The CyberiadaPro plugin offers the same actions for the diagrams with
 `platformLanguage/ C`: check, generate, build, upload (Arduino Uno, micro:bit)
 and export (Arduino Uno) - the findings and the compiler errors are marked on
-the elements - and
-runs any C diagram on the Linux console: a scenario file, or a session step
-by step with the active states and the fired transitions marked on the canvas.
+the elements - and runs any C diagram where its platform runs its programs (a
+micro:bit diagram on its emulator, an Arduino Uno one or one without a
+platform on the Linux console): a scenario file, or a session step by step
+with the active states and the fired transitions marked on the canvas. The
+platform is `platform/` of the diagram, set in the properties view of the
+editor.
 `python3 -m hsmc plugin [DIR]` copies it into the user plugin folder of the
 editor (or into DIR), bound to the Python that runs the command; restart the
 editor afterwards.

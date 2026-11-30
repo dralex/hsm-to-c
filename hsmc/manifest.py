@@ -34,16 +34,16 @@ FUNCTION_FIELD = 'initializationFunction'
 IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'name',
                   'description', 'initializationParameters')
 PLATFORM_FIELDS = ('id', 'language', 'description', 'files', 'templates', 'build', 'upload',
-                   'run', 'toolchains', 'arduino', 'drive', 'display', 'inputEvents',
-                   'runEnd', 'components')
+                   'run', 'session', 'toolchains', 'arduino', 'drive', 'display', 'inputEvents',
+                   'runEnd', 'runOn', 'components')
 TOOLCHAIN_FIELDS = ('id', 'requires', 'env', 'probe', 'install', 'templates', 'build', 'upload',
-                    'run')
+                    'run', 'session', 'runRequires', 'runInstall')
 PROBE_FIELDS = ('argv', 'output', 'anyFile')
 ARDUINO_FIELDS = ('board', 'fqbn', 'usb')
 DRIVE_FIELDS = ('label', 'marker', 'file', 'usb')
 DISPLAY_FIELDS = ('glyphs', 'pictures', 'texts')
 PROJECT_FIELDS = ('platform', 'components')
-COMMAND_FIELDS = ('build', 'upload', 'run')
+COMMAND_FIELDS = ('build', 'upload', 'run', 'session')
 PLATFORM_FILE = 'platform.json'
 USB_ID = re.compile(r'^[0-9a-f]{4}:[0-9a-f]{4}$')
 
@@ -157,6 +157,9 @@ class Toolchain:
             if key in self.probe:
                 _strings(self.probe[key], "{}, probe, {}".format(where, key))
         self.install = data.get('install', '')
+        # the programs of a run beyond the build, the hint when one is missing
+        self.run_requires = _strings(data.get('runRequires', []), where + ', runRequires')
+        self.run_install = data.get('runInstall', '')
         self.templates = _templates(data, directory, where)
         self.commands = _commands(data, where)
 
@@ -243,6 +246,10 @@ class Platform:
         self.run_end = data.get('runEnd')
         if self.run_end is not None and not isinstance(self.run_end, str):
             raise ManifestError("{}, runEnd: a string expected".format(path))
+        # the platform whose program runs the diagrams when this one runs none
+        self.run_on = data.get('runOn')
+        if self.run_on is not None and not isinstance(self.run_on, str):
+            raise ManifestError("{}, runOn: a platform expected".format(path))
         self.files = [os.path.join(directory, f)
                       for f in _strings(data.get('files', []), path + ', files')]
         self.templates = _templates(data, directory, path)

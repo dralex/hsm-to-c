@@ -22,12 +22,17 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import time
 
 import testenv
+from hsmc import platform as places  # pylint: disable=wrong-import-order
 
 GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
+MICROBIT = os.path.join(testenv.TEST_DIR, 'microbit')
+HEART = 'DISPLAY .#.#./#####/#####/.###./..#..'
 BOX = os.path.join(os.path.dirname(testenv.REPOSITORY), 'hsm-box', 'diagrams', 'hsm-box.graphml')
 TIMEOUT = 120
 
@@ -190,10 +195,33 @@ def test_run():
     return None
 
 
+def test_microbit():
+    """A micro:bit diagram on the emulator: the marks of the console, the
+    display in the log; the restart ends QEMU by EOT at once."""
+    toolchain = places.load_platform('MicrobitV1', []).toolchains[0]
+    missing = places.probe(toolchain) or \
+        ('' if shutil.which('qemu-system-arm') else 'qemu-system-arm is not found')
+    if missing:
+        print('skip micro:bit: {}'.format(missing))
+        return None
+    started = time.monotonic()
+    code, replies = session(os.path.join(MICROBIT, 'display.graphml'), [
+        event('NEXT'), step('event'), {'method': 'control', 'params': {'command': 'restart'}}])
+    elapsed = time.monotonic() - started
+    states = kinds(replies, 'state')
+    logs = [l['text'] for l in kinds(replies, 'log')]
+    got = ([s['active'] for s in states], [s['fired'] for s in states])
+    expected = ([['n1'], ['n2'], ['n1']], [['e0'], ['e1'], ['e0']])
+    if code != 0 or got != expected or logs.count(HEART) != 2:
+        return 'exit {} in {:.1f} s\n{}'.format(code, elapsed, '\n'.join(map(str, replies)))
+    return None
+
+
 def main():
     failed = 0
     for name, case in [('basic', test_basic), ('queue', test_queue), ('timer', test_timer), ('hsm-box', test_box),
-                       ('run', test_run), ('refused', test_refused),
+                       ('micro:bit', test_microbit), ('run', test_run),
+                       ('refused', test_refused),
                        ('build failed', test_build_failed)]:
         problem = case()
         if problem:

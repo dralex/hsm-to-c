@@ -29,12 +29,14 @@ import sys
 import tempfile
 
 import testenv
+from hsmc import platform as places  # pylint: disable=wrong-import-order
 from hsmc import plugin  # pylint: disable=wrong-import-order
 
 PLUGIN = 'hsm-to-c'
 REPOSITORY = testenv.REPOSITORY
 SOURCES = os.path.dirname(REPOSITORY)
 GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
+MICROBIT_DIAGRAM = os.path.join(testenv.TEST_DIR, 'microbit', 'buttons')
 BOX = os.path.join(SOURCES, 'hsm-box', 'diagrams', 'hsm-box.graphml')
 DESCRIPTOR = os.path.join(REPOSITORY, 'editor-plugin', 'plugin.json')
 FAKE_ARDUINO = '''#!{python}
@@ -169,6 +171,12 @@ def expand(argv, values):
     return result
 
 
+def microbit_ready():
+    """The ARM compiler and QEMU of the micro:bit are installed."""
+    toolchain = places.load_platform('MicrobitV1', []).toolchains[0]
+    return places.probe(toolchain) is None and shutil.which('qemu-system-arm') is not None
+
+
 def commands():
     """Every action's argv expanded and run by the real commands."""
     data = descriptor()
@@ -185,12 +193,16 @@ def commands():
         basic = os.path.join(GRAPHS, 'basic.graphml')
         other_port = port_file(directory, 'ttyUSB3')
         cases = [('check', basic, {}, 0), ('generate', basic, {}, 0), ('build', basic, {}, 0),
-                 ('build', basic, {'param:platform': 'LinuxConsole', 'param:main': 'basic'}, 0),
+                 ('build', basic, {'param:main': 'basic'}, 0),
                  ('scenario', basic, {'param:scenario': os.path.join(GRAPHS, 'basic.in')}, 0),
                  ('upload', uno_copy(directory), {}, 0),
                  ('upload', uno_copy(directory), {'param:port': other_port,
                                                   'param:toolchain': 'arduino-cli'}, 0),
                  ('export', uno_copy(directory), {}, 0), ('export', basic, {}, 1)]
+        if microbit_ready():
+            # the scenario of a micro:bit diagram runs on its emulator
+            cases.append(('scenario', MICROBIT_DIAGRAM + '.graphml',
+                          {'param:scenario': MICROBIT_DIAGRAM + '.in'}, 0))
         for number, (ident, diagram, extra, code) in enumerate(cases):
             run_dir = os.path.join(directory, 'run{}'.format(number))
             os.makedirs(run_dir)
@@ -198,7 +210,7 @@ def commands():
                       'document_dir': os.path.dirname(diagram), 'rundir': run_dir,
                       'outdir': os.path.join(run_dir, 'out'),
                       'diagnostics': os.path.join(run_dir, 'diagnostics.json'),
-                      'param:tick': '100', 'param:main': '', 'param:platform': '',
+                      'param:tick': '100', 'param:main': '',
                       'param:port': '', 'param:scenario': '', 'param:toolchain': '',
                       'param:ide': ''}
             values.update(extra)

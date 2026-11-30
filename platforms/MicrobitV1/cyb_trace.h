@@ -30,9 +30,11 @@
 extern "C" {
 #endif
 
-/* The lines of the Linux console (cyb_serial.c) */
+/* The lines of the Linux console (cyb_serial.c): the names, or the identifiers
+   and the transitions taken in the session mode (CYB_SESSION) */
 void cyb_trace_enter(const char *id, const char *name);
 void cyb_trace_exit(const char *id, const char *name);
+void cyb_trace_fire(const char *id);
 void cyb_trace_event(const char *name);
 
 #ifdef __cplusplus
@@ -41,7 +43,11 @@ void cyb_trace_event(const char *name);
 
 #define CYB_TRACE_ENTER(id, name) cyb_trace_enter((id), (name))
 #define CYB_TRACE_EXIT(id, name)  cyb_trace_exit((id), (name))
+#ifdef CYB_SESSION
+#define CYB_TRACE_FIRE(id)        cyb_trace_fire(id)
+#else
 #define CYB_TRACE_FIRE(id)        ((void)0)
+#endif
 #define CYB_TRACE_EVENT(name)     cyb_trace_event(name)
 
 #else

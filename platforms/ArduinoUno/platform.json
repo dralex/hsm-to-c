@@ -25,6 +25,7 @@
      "upload": ["make", "-s", "--no-print-directory", "-C", "${dir}", "upload", "PORT=${port}"]}
   ],
   "run": null,
+  "runOn": "LinuxConsole",
   "components": {
     "timer": {
       "importFiles": ["cyb_timer.h"],

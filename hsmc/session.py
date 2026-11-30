@@ -36,7 +36,6 @@ from hsmc import platform as places
 from hsmc.gencode import Generator, GeneratorError, sketch_name
 from hsmc.manifest import ManifestError
 
-PLATFORM = 'LinuxConsole'
 DEFAULT_TICK_MS = 100
 SPEEDS = [1, 10, 0]
 # a step of the event unit and a run as fast as possible give up after these ticks
@@ -54,13 +53,13 @@ ERROR_UNKNOWN_METHOD = -32601
 
 
 class Program:
-    """The console program in its session mode: a line in, the trace up to
-    READY out."""
+    """The program in its session mode: a line in, the trace up to READY out;
+    the end text (the EOT of an emulator) sent before the input closes."""
 
-    def __init__(self, path):
-        self.process = subprocess.Popen([path, '--session'], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, text=True, bufsize=1,
-                                        errors='replace')
+    def __init__(self, argv, end=None):
+        self.process = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        text=True, bufsize=1, errors='replace')
+        self.end = end
         self.time_ms = 0
         self.ended = False
 
@@ -90,6 +89,9 @@ class Program:
 
     def stop(self):
         try:
+            if self.end and not self.ended:
+                self.process.stdin.write(self.end)
+                self.process.stdin.flush()
             self.process.stdin.close()
             self.process.wait(timeout=STOP_TIMEOUT_S)
         except (OSError, subprocess.TimeoutExpired):
@@ -106,7 +108,8 @@ class Session:
         self.tick = args.tick
         self.channel = Channel()
         self.generator = None
-        self.binary = None
+        self.argv = None               # the session command of the program
+        self.end = None
         self.workdir = None
         self.program = None
         self.broken = None             # the reason the program cannot run
@@ -170,8 +173,8 @@ class Session:
     def initialize(self, ident):
         args = self.args
         try:
-            self.generator = Generator(args.diagram, main=args.main, platform=PLATFORM,
-                                       project=args.project)
+            self.generator = Generator(args.diagram, main=args.main,
+                                       platform=cli.run_platform(args, []), project=args.project)
         except (GeneratorError, ManifestError) as e:
             self.channel.reply_error(ident, ERROR_INTERNAL, str(e))
             self.done = True
@@ -208,7 +211,12 @@ class Session:
                 for line in output.splitlines():
                     self.channel.log(line, 'error')
                 self.broken = 'the build failed'
-            self.binary = places.command(toolchain, 'run', values)[0]
+            self.argv = places.command(toolchain, 'session', values)
+            if self.argv is None:
+                raise ManifestError('the platform {} has no session'.format(
+                    generator.platform.id))
+            places.check_run_tools(toolchain)
+            self.end = generator.platform.run_end
         except OSError as e:
             findings.append(found.error_finding(e, found.RULE_TOOLCHAIN))
             self.broken = 'cannot run {}: {}'.format(e.filename or 'the build', e.strerror)
@@ -225,7 +233,7 @@ class Session:
         self.raw_active = []
         self.fired = []
         self.status = PAUSED
-        self.program = Program(self.binary)
+        self.program = Program(self.argv, self.end)
         self.absorb(self.program.read())
 
     # ------------------------------------------------------------------------
@@ -375,7 +383,8 @@ class Session:
 
 def run(argv=None):
     parser = cli.make_parser('python3 -m hsmc session',
-                             'Serve the editor session of a diagram run on the Linux console')
+                             'Serve the editor session of a diagram run on the console or '
+                             'the emulator of its platform')
     parser.add_argument('--tick', type=int, default=DEFAULT_TICK_MS, metavar='MS',
                         help='the step of the clock, ms ({} by default)'.format(DEFAULT_TICK_MS))
     args = parser.parse_args(argv)

@@ -51,6 +51,9 @@ static volatile int ring_paused;
 static char line[LINE_SIZE];
 static size_t line_length;
 static int running = 1;
+#ifdef CYB_SESSION
+static int ready_due = 1;      /* READY not printed since the last line */
+#endif
 
 static const char *const errors[] = {"", "too deep", "no true branch"};
 
@@ -167,9 +170,11 @@ static void handle(char *text)
         return;
     }
 #ifdef CYB_EMULATOR
+#ifndef CYB_SESSION
     write_text("> ");
     write_text(text);
     write_text("\n");
+#endif
     if (*text == '+') {
         char *rest;
         unsigned long ms = strtoul(text + 1, &rest, 10);
@@ -203,6 +208,15 @@ static void handle(char *text)
 
 void cyb_serial_update(void)
 {
+#ifdef CYB_SESSION
+    /* before the next line, as the console: the step of the last one is done */
+    if (ready_due) {
+        ready_due = 0;
+        write_text("READY ");
+        hal_print_int((long)hal_time());
+        write_text("\n");
+    }
+#endif
     while (ring_used() > 0) {
         unsigned char c = ring[ring_tail % RING_SIZE];
         ring_tail = (ring_tail + 1) % RING_SIZE;
@@ -228,6 +242,9 @@ void cyb_serial_update(void)
         }
 #endif
         handle(line);
+#ifdef CYB_SESSION
+        ready_due = 1;
+#endif
         return;          /* a line a pass, as the console */
     }
 }
@@ -270,19 +287,30 @@ void hal_println(const char *s)
 }
 
 #ifdef CYB_TRACE_SERIAL
+#ifdef CYB_SESSION
+#define TRACE_NAME(id, name) ((void)(name), (id))
+#else
+#define TRACE_NAME(id, name) ((void)(id), (name))
+#endif
+
 void cyb_trace_enter(const char *id, const char *name)
 {
-    (void)id;
     write_text("ENTER ");
-    write_text(name);
+    write_text(TRACE_NAME(id, name));
     write_text("\n");
 }
 
 void cyb_trace_exit(const char *id, const char *name)
 {
-    (void)id;
     write_text("EXIT ");
-    write_text(name);
+    write_text(TRACE_NAME(id, name));
+    write_text("\n");
+}
+
+void cyb_trace_fire(const char *id)
+{
+    write_text("FIRE ");
+    write_text(id);
     write_text("\n");
 }
 

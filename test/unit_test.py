@@ -117,10 +117,10 @@ def test_platform(work):
 
 def test_drive(work):
     """The drive of the micro:bit, the wrong drive sections."""
-    drive = places.load_platform('MicrobitV1', []).drive
-    if drive != {'label': 'MICROBIT', 'marker': 'DETAILS.TXT', 'file': '${sketch}.hex',
+    board = places.load_platform('MicrobitV1', []).drive
+    if board != {'label': 'MICROBIT', 'marker': 'DETAILS.TXT', 'file': '${sketch}.hex',
                  'usb': ['0d28:0204']}:
-        return 'the drive: {}'.format(drive)
+        return 'the drive: {}'.format(board)
     for section, words in [('{"file": "x.hex"}', 'label and file'),
                            ('{"label": "B", "file": "x.hex", "usb": ["0D28"]}',
                             'not a USB vid:pid'),
@@ -191,6 +191,28 @@ def test_drive_upload(work):
     if not warning or 'not back' not in warning:
         return 'the warning: {}'.format(warning)
     return None
+
+
+def test_run_platform(work):
+    """The platform of a run: itself, its runOn, the console for none."""
+    expected = {'LinuxConsole': 'LinuxConsole', 'MicrobitV1': 'MicrobitV1',
+                'ArduinoUno': 'LinuxConsole', '': 'LinuxConsole'}
+    got = {ident: places.run_platform(ident, []) for ident in expected}
+    if got != expected:
+        return 'the run platforms: {}'.format(got)
+    directory = os.path.join(work, 'mute', 'Mute')
+    write(os.path.join(directory, 'platform.json'), '{"id": "Mute", "build": ["make"]}')
+    saved = os.environ.get(places.PLATFORMS_ENV)
+    os.environ[places.PLATFORMS_ENV] = os.path.dirname(directory)
+    try:
+        problem = raises(lambda: places.run_platform('Mute', []), ManifestError,
+                         'the platform Mute runs no programs')
+    finally:
+        if saved is None:
+            del os.environ[places.PLATFORMS_ENV]
+        else:
+            os.environ[places.PLATFORMS_ENV] = saved
+    return problem
 
 
 def test_glyphs():
@@ -362,6 +384,7 @@ def main():
                            ('platform', lambda: test_platform(work)),
                            ('drive', lambda: test_drive(work)),
                            ('drive upload', lambda: test_drive_upload(work)),
+                           ('run platform', lambda: test_run_platform(work)),
                            ('glyphs', test_glyphs),
                            ('font', lambda: test_font(work)),
                            ('display literals', lambda: test_display_literals(work)),

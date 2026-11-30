@@ -26,9 +26,12 @@
       "env": {"NEWLIB_DIR": "/usr/lib/arm-none-eabi/newlib"},
       "probe": {"anyFile": ["${NEWLIB_DIR}/nano.specs"]},
       "install": "sudo apt install make gcc-arm-none-eabi libnewlib-arm-none-eabi",
+      "runRequires": ["qemu-system-arm"],
+      "runInstall": "sudo apt install qemu-system-arm",
       "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
       "upload": ["make", "-s", "--no-print-directory", "-C", "${dir}", "upload", "DRIVE=${port}"],
-      "run": ["make", "-s", "--no-print-directory", "-C", "${dir}", "run"]
+      "run": ["make", "-s", "--no-print-directory", "-C", "${dir}", "run"],
+      "session": ["make", "-s", "--no-print-directory", "-C", "${dir}", "run", "SESSION=1"]
     }
   ],
   "components": {

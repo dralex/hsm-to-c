@@ -3,7 +3,7 @@
   "id": "hsm-to-c",
   "name": "HSM to C",
   "version": "0.1.0",
-  "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the Linux console: a scenario, or step by step with the states marked. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
+  "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the console or the emulator of its platform: a scenario, or step by step with the states marked. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
   "interpreter": "python3",
   "env": {
     "PYTHONUTF8": "1"
@@ -16,20 +16,6 @@
       "scope": "document",
       "default": "",
       "description": "The state machine of the program; empty: the first one"
-    },
-    {
-      "id": "platform",
-      "type": "enum",
-      "label": "Platform",
-      "scope": "document",
-      "default": "",
-      "choices": [
-        "",
-        "ArduinoUno",
-        "MicrobitV1",
-        "LinuxConsole"
-      ],
-      "description": "Empty: platform/ of the diagram"
     },
     {
       "id": "dir",
@@ -77,7 +63,7 @@
       "scope": "persistent",
       "default": 100,
       "min": 1,
-      "description": "The step of the clock on the console"
+      "description": "The step of the clock of the session"
     },
     {
       "id": "scenario",
@@ -87,7 +73,7 @@
       "default": "",
       "required": true,
       "filter": "Scenarios (*.in)",
-      "description": "The input of the console program: an event name a line, +N to advance the clock by N ms"
+      "description": "The input of the program: an event name a line, +N to advance the clock by N ms, @ lines for the devices of the emulator"
     }
   ],
   "actions": [
@@ -102,7 +88,8 @@
       "when": [
         "sm",
         "!fa",
-        "meta:platformLanguage=C"
+        "meta:platformLanguage=C",
+        "meta:platform"
       ],
       "exit_ok": [
         0,
@@ -124,19 +111,12 @@
             "--main",
             "${param:main}"
           ]
-        },
-        {
-          "if": "platform",
-          "argv": [
-            "--platform",
-            "${param:platform}"
-          ]
         }
       ],
       "parameters": [
-        "main",
-        "platform"
-      ]
+        "main"
+      ],
+      "reason": "Set platform/ in CGML_META of the diagram"
     },
     {
       "id": "generate",
@@ -151,7 +131,8 @@
       "when": [
         "sm",
         "!fa",
-        "meta:platformLanguage=C"
+        "meta:platformLanguage=C",
+        "meta:platform"
       ],
       "outdir": "dir",
       "description": "Write the C program of the diagram into the directory",
@@ -167,20 +148,13 @@
             "--main",
             "${param:main}"
           ]
-        },
-        {
-          "if": "platform",
-          "argv": [
-            "--platform",
-            "${param:platform}"
-          ]
         }
       ],
       "parameters": [
         "main",
-        "platform",
         "dir"
-      ]
+      ],
+      "reason": "Set platform/ in CGML_META of the diagram"
     },
     {
       "id": "build",
@@ -193,7 +167,8 @@
       "when": [
         "sm",
         "!fa",
-        "meta:platformLanguage=C"
+        "meta:platformLanguage=C",
+        "meta:platform"
       ],
       "timeout": 0,
       "exit_ok": [
@@ -221,13 +196,6 @@
           ]
         },
         {
-          "if": "platform",
-          "argv": [
-            "--platform",
-            "${param:platform}"
-          ]
-        },
-        {
           "if": "toolchain",
           "argv": [
             "--toolchain",
@@ -237,10 +205,10 @@
       ],
       "parameters": [
         "main",
-        "platform",
         "dir",
         "toolchain"
-      ]
+      ],
+      "reason": "Set platform/ in CGML_META of the diagram"
     },
     {
       "id": "upload",
@@ -344,7 +312,7 @@
     },
     {
       "id": "scenario",
-      "label": "Run a scenario on the console...",
+      "label": "Run a scenario...",
       "result": "log",
       "save": true,
       "meta": {
@@ -357,8 +325,7 @@
       ],
       "requires": {
         "programs": [
-          "make",
-          "cc"
+          "make"
         ]
       },
       "timeout": 0,
@@ -367,14 +334,12 @@
         1
       ],
       "icon": "icons/scenario.svg",
-      "description": "Build the program for the Linux console with the console HAL of the project and feed it the scenario",
+      "description": "Build the program where the platform runs its programs (the console, the micro:bit emulator) and feed it the scenario",
       "argv": [
         "-m",
         "hsmc",
         "build",
         "${document}",
-        "--platform",
-        "LinuxConsole",
         "--out",
         "${rundir}/program",
         "--run",
@@ -399,7 +364,7 @@
     "actions": [
       {
         "id": "run",
-        "label": "Run on the console...",
+        "label": "Run step by step...",
         "icon": "icons/run.svg",
         "toolbar": true,
         "save": true,
@@ -413,11 +378,10 @@
         ],
         "requires": {
           "programs": [
-            "make",
-            "cc"
+            "make"
           ]
         },
-        "description": "Run the diagram on the Linux console step by step; the editor marks the active states and the fired transitions",
+        "description": "Run the diagram step by step on the console or the emulator of its platform; the editor marks the active states and the fired transitions",
         "argv": [
           "-m",
           "hsmc",

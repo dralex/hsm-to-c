@@ -29,7 +29,7 @@ from hsmc import arduino
 from hsmc import drive
 from hsmc import findings as found
 from hsmc import platform as places
-from hsmc.gencode import Generator, GeneratorError, sketch_name
+from hsmc.gencode import Generator, GeneratorError, read_meta, sketch_name
 from hsmc.manifest import ManifestError
 
 DEFAULT_OUT = 'build'
@@ -62,6 +62,11 @@ def _warnings(prog, generator):
 
 def _generator(args):
     return Generator(args.diagram, main=args.main, platform=args.platform, project=args.project)
+
+
+def run_platform(args, warnings):
+    """The platform of the program that runs the diagram (--run, the session)."""
+    return places.run_platform(args.platform or read_meta(args.diagram)[0], warnings)
 
 
 def gencode(argv=None):
@@ -112,6 +117,8 @@ def build(argv=None):
 
 def _build(prog, args, findings):
     try:
+        if args.run:
+            args.platform = run_platform(args, [])
         generator = _generator(args)
         outdir = args.out or os.path.join(
             DEFAULT_OUT, generator.platform.id,
@@ -131,6 +138,8 @@ def _build(prog, args, findings):
         for key, wanted in (('upload', args.upload), ('run', args.run)):
             if wanted and toolchain.commands.get(key) is None:
                 raise ManifestError('the platform {} has no {} command'.format(platform.id, key))
+        if args.run:
+            places.check_run_tools(toolchain)
         port = args.port
         if args.upload and platform.drive is not None:
             port = drive.find(platform.drive, port)

@@ -18,6 +18,9 @@ Added:
   display, the pins and the packets printed; `hsmc-build --run` (`runEnd`);
 - `hsmc.microbit`: the font table of the program from `glyphs.txt`, the check
   of the picture and text literals of the display calls (`display`);
+- the scenario and the session of a micro:bit diagram on its emulator (the
+  session mode `make run SESSION=1`), of an Arduino Uno one on the console;
+  the platform fields `session`, `runOn`, `runRequires`, `runInstall`;
 - Arduino Uno on every Ubuntu from 20.04: the toolchain `make` (the generated
   Makefile, gcc-avr, avr-libc, avrdude, the packaged Arduino core 1.0.5 or
   1.8) beside `arduino-cli`, taken when arduino-cli is not installed;
@@ -31,8 +34,10 @@ Added:
   Toolchain.
 
 Changed:
-- the plugin action Upload for any diagram with `platform/`, the platform
-  `MicrobitV1` among the choices;
+- the plugin takes the platform from `platform/` of the diagram only: the
+  parameter Platform is gone, check, generate, build and upload need
+  `platform/`; `hsmc-build --run` and `hsmc session` build for the platform
+  that runs the diagram;
 - the platform format: `toolchains`, `arduino`, the placeholders `${fqbn}`,
   `${library_dirs}`, `${library_sources}`;
 - a sketch name starts with a letter, a digit or `_`, 63 characters at most;

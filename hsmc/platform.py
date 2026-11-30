@@ -30,6 +30,8 @@ import sys
 from hsmc.manifest import ManifestError, Platform, PLATFORM_FILE
 
 PLATFORMS_ENV = 'HSMC_PLATFORMS_DIR'
+# the platform that runs the diagrams of no platform
+CONSOLE = 'LinuxConsole'
 DISPATCHER_ENV = 'HSMC_DISPATCHER_DIR'
 TOOLCHAIN_ENV = 'HSMC_TOOLCHAIN'
 DISPATCHER_FILES = ('hsm.h', 'hsm.c')
@@ -76,6 +78,27 @@ def load_platform(ident, warnings):
             return platform
     raise ManifestError("unknown platform '{}', the known ones: {}".format(
         ident, ', '.join(platforms()) or 'none'))
+
+
+def run_platform(ident, warnings):
+    """The platform whose program runs a diagram of the platform: itself when
+    it runs its programs, else its runOn; the console for no platform."""
+    if not ident:
+        return CONSOLE
+    platform = load_platform(ident, warnings)
+    if any(t.commands.get('run') for t in platform.toolchains):
+        return ident
+    if platform.run_on:
+        return platform.run_on
+    raise ManifestError("the platform {} runs no programs".format(ident))
+
+
+def check_run_tools(toolchain):
+    """The programs a run needs beyond the build are installed."""
+    for program in toolchain.run_requires:
+        if shutil.which(program) is None:
+            hint = '; install: ' + toolchain.run_install if toolchain.run_install else ''
+            raise ToolError('{} is not found{}'.format(program, hint))
 
 
 def dispatcher_dir():
