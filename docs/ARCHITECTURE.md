@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.4 (2026-11-30)
+Document version: 0.5 (2026-12-01)
 
 The framework turns a Hierarchical State Machine (HSM) diagram, stored in the
 CyberiadaML-GraphML format (CGML, PNST 1044-2025), into a C program for a
@@ -59,8 +59,9 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D17 | the micro:bit display | pictures as C strings (`#` on, `.` off) and characters as images (`"♥"`): one font for the symbols, the scrolling and the animations |
 | D18 | the micro:bit modules | idle unless the diagram uses their events (`sm_signal_used`) or calls them |
 | D19 | the micro:bit test bench | the emulator build runs the console scenarios through the UART in `qemu-system-arm -M microbit` |
-| D20 | the platform of a diagram | `platform/` of `CGML_META` alone; the plugin has no platform parameter (the command line keeps `--platform`) |
+| D20 | the platform of a diagram | `platform/` of `CGML_META` alone; the plugin actions on a diagram have no platform parameter (the command line keeps `--platform`), New project writes the one chosen |
 | D21 | the scenario and the session | on the platform when it runs its programs (the console, the micro:bit emulator), else on its `runOn` platform (Arduino Uno: the console with the console HAL of the project) |
+| D22 | the new project | a folder `<name>` with `<name>.graphml` and `.gitignore`, a git repository when git is found; the diagram written by the CyberiadaML module hsmd reads with; the editor opens it by the `open` result (plugin API 0.17) |
 
 ## The model
 
@@ -350,6 +351,7 @@ without a true branch).
 | `hsmc-build` | generates and builds, the compiler errors by element; `--toolchain`, `--upload [--port PORT]` (Arduino: the port detected; micro:bit: the drive found), `--run` (Linux; micro:bit: the emulator) |
 | `hsmc-export` | writes the Arduino IDE sketch with the libraries copied |
 | `hsmc-check` | generates and compiles the machine with the host compiler, reports by diagram element (text or JSON) |
+| `hsmc-new` | makes a project: the folder, the diagram of the platform, the git repository |
 
 ## The editor plugin
 
@@ -385,6 +387,22 @@ A scenario and a session run where the platform runs its programs (D21):
                           builds the program once                +------------------------+
 ```
 
+New project makes a project and the editor opens its diagram with the path
+(D22), so Save writes into the project:
+
+```
+ CyberiadaPro                    hsmc new                              the disk
+ New project...                  +-------------------------------+
+ +--------------------------+    | the name, the platform, the   |
+ | Folder   [~/work    ][..]|    |   folder checked              |
+ | Name     [blink         ]| -> | the diagram (CyberiadaML)     | --> blink/blink.graphml
+ | Platform [ArduinoUno   v]|    | .gitignore                    | --> blink/.gitignore
+ +--------------------------+    | git init, when git is found   | --> blink/.git/
+              ^                  | the diagram path -> ${open}   |
+              | result "open"    +---------------|---------------+
+              +--------- the editor opens the listed diagram in a tab
+```
+
 The trace hooks of the generated code carry the element identifiers, so the
 marks need no name lookup; the human trace of the console stays as it was.
 The micro:bit emulator build speaks the same lines in its session mode and
@@ -395,7 +413,7 @@ stay a matter of the scenario files.
 
 ```
 hsmc/             cli.py, gencode.py, manifest.py, platform.py, arduino.py, drive.py,
-                  microbit.py, check.py, findings.py, plugin.py, session.py
+                  microbit.py, check.py, findings.py, plugin.py, session.py, project.py
 platforms/        ArduinoUno/, MicrobitV1/, LinuxConsole/: platform.json, templates, HAL sources
 editor-plugin/    plugin.json, i18n, icons
 test/             graphs/<name>.graphml + .in (scenario) + .txt (trace); microbit/ the same

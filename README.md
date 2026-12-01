@@ -37,6 +37,7 @@ The documentation is located in the `docs` directory and contains:
     hsmc-build microbit.graphml --upload             # micro:bit: copied to its drive MICROBIT
     hsmc-build microbit.graphml --run --input s.in   # micro:bit: on the emulator (QEMU)
     hsmc-check diagram.graphml                       # compile the action code
+    hsmc-new --platform ArduinoUno ~/work blink      # a new project: ~/work/blink/blink.graphml
     python3 -m hsmc plugin                           # install the CyberiadaPro plugin
 
 The platform is `platform/` of `CGML_META` in the diagram or `--platform`.
@@ -70,7 +71,10 @@ micro:bit diagram on its emulator, an Arduino Uno one or one without a
 platform on the Linux console): a scenario file, or a session step by step
 with the active states and the fired transitions marked on the canvas. The
 platform is `platform/` of the diagram, set in the properties view of the
-editor.
+editor. New project... makes a folder with a diagram for the chosen platform
+(an initial pseudostate, a state, an empty Global Initialization comment) and
+a git repository, and opens the diagram (CyberiadaPro with the plugin API
+0.17).
 `python3 -m hsmc plugin [DIR]` copies it into the user plugin folder of the
 editor (or into DIR), bound to the Python that runs the command; restart the
 editor afterwards.

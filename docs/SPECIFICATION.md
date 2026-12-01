@@ -1,9 +1,9 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.4 (2026-11-30)
+Document version: 0.5 (2026-12-01)
 
-The interfaces of the framework: the commands, the HAL description files, the
-templates, the generated files, the platform HAL and the diagrams it accepts.
+The interfaces of the framework: the commands, the new project, the HAL
+description files, the templates, the generated files, the platform HAL and the diagrams it accepts.
 The reasons are in `ARCHITECTURE.md`; the comments of a diagram are in
 `COMMENTS.md`.
 
@@ -14,8 +14,9 @@ The reasons are in `ARCHITECTURE.md`; the comments of a diagram are in
                  [--upload [--port PORT] | --run [--realtime] [--input FILE]]
     hsmc-export  [options] DIAGRAM FOLDER
     hsmc-check   [options] DIAGRAM [--json FILE]
+    hsmc-new     [--platform ID] [--open FILE] FOLDER NAME
 
-The options of all four:
+The options of the four commands on a diagram:
 
 * `--main NAME` - the state machine of the document, by name or identifier;
   the first one by default, the others are ignored with a notice;
@@ -64,8 +65,12 @@ findings are printed, and with `--json` written as the diagnostics file of the
 editor: a list of `{"severity", "rule", "message", "element"}`, `element`
 being the identifier of the diagram element when it is known.
 
+`hsmc-new` makes the project `FOLDER/NAME` for the platform `--platform`
+(`ArduinoUno` by default; see The New Project) and prints the path of its
+diagram; `--open FILE` also writes the path to FILE in UTF-8, for the editor.
+
 The exit status is 0 on success, 1 when the diagram is refused or the build,
-the upload, the export or the check fails, 2 on a wrong command line, 3 when no
+the upload, the export or the check fails, or the project cannot be made, 2 on a wrong command line, 3 when no
 toolchain of the platform is installed or its tool (`make`, `cc`,
 `arduino-cli`, `avr-gcc`, `avrdude`, `arm-none-eabi-gcc`, `qemu-system-arm`)
 cannot be run; the message names what to install.
@@ -78,8 +83,8 @@ cannot be run; the message names what to install.
 | `NEWLIB_DIR` | the newlib of the ARM compiler, `/usr/lib/arm-none-eabi/newlib` by default |
 | `HSMC_PLATFORMS_DIR`, `HSMC_DISPATCHER_DIR` | the platform files, the dispatcher sources |
 
-`python3 -m hsmc gencode|build|export|check ...` runs the same commands without their
-wrappers; `python3 -m hsmc plugin [DIR]` installs the CyberiadaPro plugin into
+`python3 -m hsmc gencode|build|export|check|new ...` runs the same commands without
+their wrappers; `python3 -m hsmc plugin [DIR]` installs the CyberiadaPro plugin into
 the user plugin folder of the editor (or into DIR), its commands bound to the
 Python that runs it; `python3 -m hsmc session [options] DIAGRAM [--tick MS]`
 serves the editor's session (below) on the standard input and output.
@@ -88,7 +93,7 @@ serves the editor's session (below) on the standard input and output.
 
 `editor-plugin/plugin.json` (plugin API 1, session protocol 1), the actions for
 the diagrams with a state machine and `platformLanguage/ C` (the editor fills
-it in when it is missing):
+it in when it is missing), and New project for any diagram tab:
 
 | Action | Result | Command (`python3 -m hsmc ...`) | Also |
 |---|---|---|---|
@@ -99,6 +104,7 @@ it in when it is missing):
 | `export` | files | `export DIAGRAM <ide dir>` | `platform/ ArduinoUno` |
 | `scenario` | log | `build DIAGRAM --out <run dir>/program --run --input <file>` | `make` |
 | `run` (session) | log | `session DIAGRAM --tick <tick>` | `make` |
+| `new` | open | `new <folder> <name> --platform <platform> --open <file>` | editor 0.17 |
 
 The platform is `platform/` of the diagram, set in the properties view of the
 editor; the actions that need it are greyed out without it, naming the key.
@@ -106,8 +112,15 @@ The parameters: `main` of the document, `dir` (the program directory,
 `${document_dir}/build`), `toolchain` (`arduino-cli`, `make`; empty: the first
 installed) and `port` (the serial port, the micro:bit drive; empty: detected)
 of build and upload, `ide` (the folder of the export,
-`${document_dir}/arduino`), `tick` (the step of the session clock, 100 ms) and
-`scenario` (a `.in` file of the document).
+`${document_dir}/arduino`), `tick` (the step of the session clock, 100 ms),
+`scenario` (a `.in` file of the document), and of New project `folder` (kept),
+`name` and `platform` (the platforms of the framework, kept; `ArduinoUno` at
+first).
+
+`new` (New project...) opens the diagram of the new project in the editor,
+which an editor before the plugin API 0.17 cannot: there the action is greyed
+out. A name that is taken or not a folder name fails the run with one line,
+nothing written and nothing opened.
 
 `build`, `upload` and `export` take the toolchain from the command, so they
 are not greyed out by a missing program: the log names the packages to
@@ -145,6 +158,35 @@ or `dropped`), and the other lines as `log` (`ERROR` lines at the level
 input) is `state finished`; a failed build is `state finished` with the
 compiler findings in `diagnostics`; a refused diagram is the error -32603 on
 `initialize`.
+
+## The New Project
+
+```
+FOLDER/NAME/
+  NAME.graphml     the diagram
+  .gitignore       build/, arduino/: the program and the export of the plugin
+  .git/            when git is found
+```
+
+* `NAME` is a folder name: not empty, not `.` or `..`, none of `/ \ : * ? " < > |`
+  and no control characters; the program name is made of it as of any diagram
+  file name (see `${sketch}`).
+* `FOLDER` is created when missing; `FOLDER/NAME` may exist only as an empty
+  folder.
+* `PLATFORM` is one of the platforms found (see The Platform).
+* `git init` runs when `git` is found; without it, or when it fails, a notice
+  is printed and the project stays without a repository. Nothing is committed.
+
+The diagram, CyberiadaML-GraphML 1.0 with its geometry, written by the
+CyberiadaML module hsmd reads with:
+
+| Element | Content |
+|---|---|
+| the state machine | named `NAME` |
+| `CGML_META` | `standardVersion/ 1.0`, `platform/ PLATFORM`, `platformLanguage/ C` |
+| the formal comment `Global Initialization` | empty (see `COMMENTS.md`) |
+| the initial pseudostate | its transition, without an action, to the state |
+| the state `State` | empty |
 
 ## The Platform
 
