@@ -25,6 +25,7 @@ hsmc-gencode = "hsmc.cli:gencode"
 hsmc-build = "hsmc.cli:build"
 hsmc-export = "hsmc.cli:export"
 hsmc-check = "hsmc.cli:check"
+hsmc-new = "hsmc.cli:new"
 
 [tool.setuptools]
 packages = ["hsmc"]

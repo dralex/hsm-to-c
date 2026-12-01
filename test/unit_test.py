@@ -20,6 +20,8 @@
 #
 #  -----------------------------------------------------------------------------
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -27,11 +29,14 @@ import sys
 import tempfile
 
 import testenv
+import hsmd.reader  # pylint: disable=wrong-import-order
+from hsmd import conventions  # pylint: disable=wrong-import-order
 from hsmc import arduino  # pylint: disable=wrong-import-order
 from hsmc import drive  # pylint: disable=wrong-import-order
 from hsmc import gencode  # pylint: disable=wrong-import-order
 from hsmc import microbit  # pylint: disable=wrong-import-order
 from hsmc import platform as places  # pylint: disable=wrong-import-order
+from hsmc import project as projects  # pylint: disable=wrong-import-order
 from hsmc.findings import generator_findings  # pylint: disable=wrong-import-order
 from hsmc.gencode import Generator, GeneratorError, fill  # pylint: disable=wrong-import-order
 from hsmc.manifest import ManifestError, Platform, load_project  # pylint: disable=wrong-import-order
@@ -375,6 +380,73 @@ def test_libraries(work):
     return None
 
 
+def new_project(argv, path=None):
+    """The exit code and the output of hsmc-new, PATH replaced when given."""
+    out, err = io.StringIO(), io.StringIO()
+    saved = os.environ.get('PATH', '')
+    os.environ['PATH'] = saved if path is None else path
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = projects.run(argv)
+    finally:
+        os.environ['PATH'] = saved
+    return code, out.getvalue() + err.getvalue()
+
+
+def test_new_project(work):
+    folder = os.path.join(work, 'projects')
+    for ident in places.platforms():
+        name = 'p' + ident
+        diagram, notice = projects.create(folder, name, ident)
+        if diagram != os.path.join(folder, name, name + '.graphml'):
+            return 'the diagram {}'.format(diagram)
+        machines = hsmd.reader.load(diagram)
+        initial = machines[0].root.initial
+        if len(machines) != 1 or machines[0].name != name or \
+           [r.target.name for r in initial.reactions] != ['State']:
+            return 'the machine of {}'.format(ident)
+        if gencode.read_meta(diagram) != (ident, 'C'):
+            return 'the meta of {}: {}'.format(ident, gencode.read_meta(diagram))
+        sections = conventions.sections(machines)
+        if sections.get(conventions.SECTION_INIT) != []:
+            return 'the Global Initialization of {}: {}'.format(ident, sections)
+        generator = Generator(diagram)
+        generator.machine_code()
+        if generator.warnings:
+            return 'the warnings of {}: {}'.format(ident, generator.warnings)
+        with open(os.path.join(folder, name, '.gitignore'), encoding='utf-8') as f:
+            if f.read() != 'build/\narduino/\n':
+                return 'the .gitignore'
+        git = shutil.which('git') is not None
+        if os.path.isdir(os.path.join(folder, name, '.git')) != git or ('initialized' in notice) != git:
+            return 'the repository of {}: {}'.format(ident, notice)
+    # no git: a notice, the project made
+    opened = os.path.join(work, 'open.txt')
+    code, text = new_project(['--platform', 'LinuxConsole', '--open', opened, folder, 'nogit'],
+                             path=os.path.join(work, 'nowhere'))
+    with open(opened, encoding='utf-8') as f:
+        listed = f.read()
+    if code != 0 or 'git is not found' not in text or \
+       os.path.exists(os.path.join(folder, 'nogit', '.git')) or \
+       listed != os.path.join(folder, 'nogit', 'nogit.graphml') + '\n':
+        return 'without git: exit {}, {}, {!r}'.format(code, text, listed)
+    # the refusals write nothing
+    os.makedirs(os.path.join(folder, 'empty'))
+    write(os.path.join(folder, 'taken', 'file'), 'x')
+    for argv, words in [([folder, 'a/b'], 'holds one of'), ([folder, '..'], 'not a folder name'),
+                        ([folder, ' '], 'is empty'), ([folder, 'taken'], 'not an empty folder'),
+                        (['--platform', 'Nope', folder, 'np'], "unknown platform 'Nope'")]:
+        before = sorted(os.listdir(folder))
+        code, text = new_project(argv)
+        if code != 1 or words not in text or sorted(os.listdir(folder)) != before:
+            return '{}: exit {}, {}'.format(argv, code, text)
+    # an empty folder is taken
+    code, text = new_project(['--platform', 'LinuxConsole', folder, 'empty'])
+    if code != 0 or not os.path.isfile(os.path.join(folder, 'empty', 'empty.graphml')):
+        return 'the empty folder: exit {}, {}'.format(code, text)
+    return None
+
+
 def main():
     work = tempfile.mkdtemp(prefix='hsmc-unit-')
     failed = 0
@@ -390,7 +462,8 @@ def main():
                            ('display literals', lambda: test_display_literals(work)),
                            ('notices', lambda: test_notices(work)),
                            ('never taken', lambda: test_never_taken(work)), ('names', test_names),
-                           ('libraries', lambda: test_libraries(work))]:
+                           ('libraries', lambda: test_libraries(work)),
+                           ('new project', lambda: test_new_project(work))]:
             problem = case()
             if problem:
                 print('FAIL {}: {}'.format(name, problem))

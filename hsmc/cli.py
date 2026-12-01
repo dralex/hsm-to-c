@@ -1,7 +1,7 @@
 # -----------------------------------------------------------------------------
 #  HSM-to-C conversion tool
 #
-#  The commands: hsmc-gencode, hsmc-build, hsmc-export, hsmc-check
+#  The commands: hsmc-gencode, hsmc-build, hsmc-export, hsmc-check, hsmc-new
 #
 #  Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
 #
@@ -234,8 +234,13 @@ def session(argv=None):
     return served.run(argv)
 
 
+def new(argv=None):
+    from hsmc import project  # pylint: disable=import-outside-toplevel
+    return project.run(argv)
+
+
 COMMANDS = {'gencode': gencode, 'build': build, 'export': export, 'check': check,
-            'plugin': plugin, 'session': session}
+            'new': new, 'plugin': plugin, 'session': session}
 
 
 def main(argv=None):

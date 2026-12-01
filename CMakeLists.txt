@@ -46,7 +46,7 @@ install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/platforms/
 
 # the commands, as the wheel's entry points make them
 foreach(command_function "hsmc-gencode;gencode" "hsmc-build;build" "hsmc-export;export"
-                         "hsmc-check;check")
+                         "hsmc-check;check" "hsmc-new;new")
   list(GET command_function 0 command)
   list(GET command_function 1 function)
   file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/${command}

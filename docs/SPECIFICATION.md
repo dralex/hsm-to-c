@@ -184,7 +184,7 @@ CyberiadaML module hsmd reads with:
 |---|---|
 | the state machine | named `NAME` |
 | `CGML_META` | `standardVersion/ 1.0`, `platform/ PLATFORM`, `platformLanguage/ C` |
-| the formal comment `Global Initialization` | empty (see `COMMENTS.md`) |
+| the formal comment `Global Initialization` | empty: a space, as CyberiadaML reads no comment without a text (see `COMMENTS.md`) |
 | the initial pseudostate | its transition, without an action, to the state |
 | the state `State` | empty |
 
