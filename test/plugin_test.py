@@ -187,6 +187,10 @@ def commands():
         if unknown or (action.get('outdir') and action['outdir'] not in params):
             print('FAIL descriptor {}: {}'.format(action['id'], unknown or action['outdir']))
             return 1
+    choices = [p for p in data['parameters'] if p['id'] == 'platform'][0]['choices']
+    if choices != places.platforms():
+        print('FAIL descriptor platform: {} for {}'.format(choices, places.platforms()))
+        return 1
     failed = 0
     with tempfile.TemporaryDirectory() as directory:
         env, log = fake_arduino(directory)
@@ -228,6 +232,23 @@ def commands():
         if uploads != [env['FAKE_PORT'], other_port]:
             print('FAIL command upload ports: {}'.format(uploads))
             failed += 1
+        # new project: the path of the diagram in ${open}
+        folder = os.path.join(directory, 'projects')
+        opened = os.path.join(directory, 'open.txt')
+        argv = [sys.executable] + expand(by_id['new']['argv'], {
+            'param:folder': folder, 'param:name': 'blink', 'param:platform': 'LinuxConsole',
+            'open': opened})
+        result = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                                check=False)
+        diagram = os.path.join(folder, 'blink', 'blink.graphml')
+        listed = ''
+        if os.path.isfile(opened):
+            with open(opened, encoding='utf-8') as f:
+                listed = f.read()
+        if result.returncode != 0 or listed != diagram + '\n' or not os.path.isfile(diagram):
+            print('FAIL command new: exit {}, {!r}\n{}'.format(
+                result.returncode, listed, result.stdout + result.stderr))
+            failed += 1
         # the session: the model and the shutdown
         argv = [sys.executable] + expand(by_id['run']['argv'], {
             'document': basic, 'param:tick': '100', 'param:main': ''})
@@ -259,12 +280,17 @@ def starts(path):
 
 
 def editor():
-    """The editor binary that starts: CYBERIADA_PRO, PATH, or the sibling build."""
+    """The editor binary that starts and takes the plugin: CYBERIADA_PRO, PATH, or the
+    sibling build; an editor before the result open (v1.0-pre4) rejects the plugin."""
     candidates = [os.environ.get('CYBERIADA_PRO'), shutil.which('CyberiadaPro'),
                   os.path.join(SOURCES, 'CyberiadaHSM-Editor', 'build', 'CyberiadaPro')]
-    for path in candidates:
+    for path in sorted(set(candidates) - {None}, key=candidates.index):
         if path and os.path.isfile(path) and os.access(path, os.X_OK) and starts(path):
-            return path
+            code, out = batch(path, '--plugin-path', '.', '--list-plugins')
+            if code == 0 and 'rejected' not in out:
+                return path
+            print('editor {} skipped: {}'.format(path, ' '.join(
+                line.strip() for line in out.splitlines() if 'rejected' in line)))
     return None
 
 
@@ -348,6 +374,19 @@ def actions(binary):
                         and not os.path.exists(os.path.join(ide, 'uno', 'Makefile')), code, out)
         code, out = batch(binary, good, '--run-plugin', PLUGIN + ':export', *run)
         failed += check('export refused', code == 6 and 'platform/ ArduinoUno' in out, code, out)
+        # no document: the diagram of the new project opens in the untitled tab
+        folder = os.path.join(directory, 'projects')
+        code, out = batch(binary, '--run-plugin', PLUGIN + ':new', '--plugin-param',
+                          'folder=' + folder, '--plugin-param', 'name=blink', '--plugin-param',
+                          'platform=LinuxConsole', '--plugin-path', '.', '--dump', '--dump-tabs')
+        failed += check('new project', code == 0 and '0 blink.graphml hsm active' in out
+                        and 'open:\n  0 blink.graphml' in out and "platform: 'LinuxConsole'" in out
+                        and "name: 'Global Initialization'" in out and "name: 'State'" in out,
+                        code, out)
+        code, out = batch(binary, '--run-plugin', PLUGIN + ':new', '--plugin-param',
+                          'folder=' + folder, '--plugin-param', 'name=blink', *run)
+        failed += check('new project taken', code == 6 and 'not an empty folder' in out
+                        and 'open:' not in out, code, out)
         failed += session(binary, good, SESSION_BASIC, directory, 'session basic')
         if os.path.isfile(BOX):
             box = os.path.join(directory, 'box')

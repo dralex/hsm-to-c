@@ -44,10 +44,10 @@ GITIGNORE = 'build/\narduino/\n'
 FORBIDDEN = '/\\:*?"<>|'
 
 # the drawing, as CGML 1.0 writes it: the top left corners within the machine
-MACHINE = (420, 340)
-COMMENT = (20, 20, 240, 80)
-INITIAL = (120, 150)
-STATE = (20, 190, 200, 110)
+MACHINE = (420, 360)
+COMMENT = (20, 44, 240, 80)
+INITIAL = (120, 174)
+STATE = (20, 214, 200, 110)
 
 
 class ProjectError(Exception):

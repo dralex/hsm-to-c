@@ -1,6 +1,6 @@
 {
   "HSM to C": "C на ПРИМС",
-  "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the console or the emulator of its platform: a scenario, or step by step with the states marked. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.": "Проверяет код C в диаграмме ПРИМС, генерирует по ней программу на C для платформы (Arduino Uno, BBC micro:bit v1, консоль Linux), собирает её, загружает в контроллер, экспортирует как скетч Arduino IDE и запускает любую диаграмму на C в консоли или на эмуляторе её платформы: по сценарию или по шагам с отметкой состояний. Для работы нужны модули hsm-to-c, hsmd и CyberiadaML в установке Python, с которой работает плагин.",
+  "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the console or the emulator of its platform: a scenario, or step by step with the states marked. Makes new projects: a folder with a diagram for the platform and a git repository. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.": "Проверяет код C в диаграмме ПРИМС, генерирует по ней программу на C для платформы (Arduino Uno, BBC micro:bit v1, консоль Linux), собирает её, загружает в контроллер, экспортирует как скетч Arduino IDE и запускает любую диаграмму на C в консоли или на эмуляторе её платформы: по сценарию или по шагам с отметкой состояний. Создаёт новые проекты: папку с диаграммой для платформы и репозиторием git. Для работы нужны модули hsm-to-c, hsmd и CyberiadaML в установке Python, с которой работает плагин.",
   "State machine": "Машина состояний",
   "The state machine of the program; empty: the first one": "Машина состояний программы; пусто — первая",
   "Program directory": "Каталог программы",
@@ -30,5 +30,13 @@
   "Build the program where the platform runs its programs (the console, the micro:bit emulator) and feed it the scenario": "Собрать программу там, где платформа выполняет программы (консоль, эмулятор micro:bit), и подать ей сценарий",
   "Run step by step...": "Выполнить по шагам...",
   "Run the diagram step by step on the console or the emulator of its platform; the editor marks the active states and the fired transitions": "Выполнить диаграмму по шагам в консоли или на эмуляторе её платформы; редактор отмечает активные состояния и сработавшие переходы",
-  "Set platform/ in CGML_META of the diagram": "Укажите platform/ в CGML_META диаграммы"
+  "Set platform/ in CGML_META of the diagram": "Укажите platform/ в CGML_META диаграммы",
+  "New project...": "Новый проект...",
+  "Make a folder with a diagram for the platform and a git repository, and open the diagram": "Создать папку с диаграммой для платформы и репозиторием git и открыть диаграмму",
+  "Folder": "Папка",
+  "The folder the project folder is made in": "Папка, в которой создаётся папка проекта",
+  "Project name": "Имя проекта",
+  "The name of the project folder and of its diagram": "Имя папки проекта и её диаграммы",
+  "Platform": "Платформа",
+  "The platform of the diagram, platform/ of CGML_META": "Платформа диаграммы, platform/ в CGML_META"
 }

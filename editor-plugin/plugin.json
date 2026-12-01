@@ -3,7 +3,7 @@
   "id": "hsm-to-c",
   "name": "HSM to C",
   "version": "0.1.0",
-  "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the console or the emulator of its platform: a scenario, or step by step with the states marked. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
+  "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the console or the emulator of its platform: a scenario, or step by step with the states marked. Makes new projects: a folder with a diagram for the platform and a git repository. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
   "interpreter": "python3",
   "env": {
     "PYTHONUTF8": "1"
@@ -74,9 +74,64 @@
       "required": true,
       "filter": "Scenarios (*.in)",
       "description": "The input of the program: an event name a line, +N to advance the clock by N ms, @ lines for the devices of the emulator"
+    },
+    {
+      "id": "folder",
+      "type": "dir",
+      "label": "Folder",
+      "scope": "persistent",
+      "default": "",
+      "required": true,
+      "description": "The folder the project folder is made in"
+    },
+    {
+      "id": "name",
+      "type": "string",
+      "label": "Project name",
+      "scope": "run",
+      "default": "",
+      "required": true,
+      "description": "The name of the project folder and of its diagram"
+    },
+    {
+      "id": "platform",
+      "type": "enum",
+      "label": "Platform",
+      "scope": "persistent",
+      "default": "ArduinoUno",
+      "choices": [
+        "ArduinoUno",
+        "LinuxConsole",
+        "MicrobitV1"
+      ],
+      "description": "The platform of the diagram, platform/ of CGML_META"
     }
   ],
   "actions": [
+    {
+      "id": "new",
+      "label": "New project...",
+      "result": "open",
+      "toolbar": true,
+      "icon": "icons/new.svg",
+      "description": "Make a folder with a diagram for the platform and a git repository, and open the diagram",
+      "argv": [
+        "-m",
+        "hsmc",
+        "new",
+        "${param:folder}",
+        "${param:name}",
+        "--platform",
+        "${param:platform}",
+        "--open",
+        "${open}"
+      ],
+      "parameters": [
+        "folder",
+        "name",
+        "platform"
+      ]
+    },
     {
       "id": "check",
       "label": "Check the code",

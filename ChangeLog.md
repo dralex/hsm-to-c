@@ -31,7 +31,13 @@ Added:
   a clone board, the check of the port access (the group `dialout`);
 - `hsmc-export`: the Arduino IDE sketch, the installed libraries copied into
   its `src/`; the plugin action Export for the Arduino IDE, the parameter
-  Toolchain.
+  Toolchain;
+- `hsmc-new` and the plugin action New project...: a folder with the diagram
+  of a platform (an initial pseudostate, a state, an empty Global
+  Initialization comment), `.gitignore` and a git repository, the diagram
+  opened in the editor by the result `open` (CyberiadaPro plugin API 0.17; an
+  editor before v1.0-pre5 rejects the plugin); the platform is a parameter of
+  this action only.
 
 Changed:
 - the plugin takes the platform from `platform/` of the diagram only: the

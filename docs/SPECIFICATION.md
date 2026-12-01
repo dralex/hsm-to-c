@@ -119,7 +119,8 @@ first).
 
 `new` (New project...) opens the diagram of the new project in the editor,
 which an editor before the plugin API 0.17 cannot: there the action is greyed
-out. A name that is taken or not a folder name fails the run with one line,
+out, and an editor before v1.0-pre5 rejects the whole plugin for the unknown
+result. A name that is taken or not a folder name fails the run with one line,
 nothing written and nothing opened.
 
 `build`, `upload` and `export` take the toolchain from the command, so they
