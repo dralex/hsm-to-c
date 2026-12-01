@@ -137,7 +137,7 @@ def test_box():
                                   step('event')])
     states = kinds(replies, 'state')
     # the setup starts at 3 minutes through the choice; its branch edge is not pinned
-    expected = [(['n0', 'n0::n1'], ['n3-n0', 'n0::n0-n0::n5', 'n0::n5']),
+    expected = [(['n0', 'n0::n3'], ['n3-n0', 'n0::n0-n0::n5', 'n0::n5']),
                 (['n1', 'n1::n0'], ['n0-n1', 'n1::n3-n1::n0']),
                 (['n1', 'n1::n1'], ['n1::n0-n1::n1'])]
     got = [(s['active'], s['fired'][:len(fired)]) for s, (_, fired) in

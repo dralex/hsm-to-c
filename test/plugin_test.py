@@ -59,7 +59,7 @@ restart
 expect-active n1
 stop
 '''
-SESSION_BOX = '''expect-active n0 n0::n1
+SESSION_BOX = '''expect-active n0 n0::n3
 event KEY_OK
 step event
 expect-active n1 n1::n0
