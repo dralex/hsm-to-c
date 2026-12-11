@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.5 (2026-12-01)
+Document version: 0.6 (2026-12-11)
 
 The interfaces of the framework: the commands, the new project, the HAL
 description files, the templates, the generated files, the platform HAL and the diagrams it accepts.
@@ -535,11 +535,27 @@ The input lines:
 |---|---|
 | `NAME` | dispatch the event, echoed as `> NAME` |
 | `+N` | advance the virtual clock by N ms, echoed as `> +N` |
+| `@A 1`, `@A 0`, `@B 1`, `@B 0` | press, release the button |
+| `@PIN <pin> <level>` | the level `hal_pin_read()` gives (0 at the start) |
+| `@ANALOG <pin> <value>` | the value `hal_pin_analog_read()` gives (0 at the start) |
 | `# ...`, empty | ignored |
 
-An unknown name prints `unknown event: NAME` and is skipped. With `--session`
-the lines are not echoed and `READY <ms>` (the clock) is printed before every
-read, so the reader knows the step is over.
+An unknown name prints `unknown event: NAME` and is skipped, an unknown or
+malformed `@` line `unknown input: <line>`. With `--session` the lines are not
+echoed and `READY <ms>` (the clock) is printed before every read, so the reader
+knows the step is over.
+
+The console has the serial, pins and buttons modules of Arduino Uno (see The
+Arduino Uno HAL), so the scenarios of an Uno diagram run on it. The serial
+output is the standard output; the pins are 0-31 for both boards, any of them
+analog, without the pin map of a board; the buttons take the levels of the `@`
+lines on the virtual clock, so a level counts after `+20`. The outputs:
+
+| Line | When |
+|---|---|
+| `PIN <pin> <level>` | `hal_pin_write()` |
+| `PWM <pin> <value>` | `hal_pin_analog_write()` |
+| `REF DEFAULT`, `REF INTERNAL` | `hal_analog_reference()` |
 
 ### Trace Header
 
@@ -558,6 +574,54 @@ Linux console defines `CYB_TRACE_EVENT(name)` for its timer too and prints:
 | | `FIRE <id>` | a transition is taken |
 | `EVENT <name>` | `EVENT <name>` | a time event the machine uses is dispatched |
 | `ERROR <text>` | `ERROR <text>` | the dispatcher reported a broken contract: `too deep`, `no true branch` |
+
+## The Arduino Uno HAL
+
+The serial port, the pins and the buttons of the board, with the functions and
+the events of the micro:bit modules: a diagram using only them builds for both
+boards.
+
+### Serial Module
+
+`cyb_serial.h`. The USB serial port of the board (`Serial` of the Arduino core,
+D0 and D1) at 115200 baud, 8N1.
+
+| Function | Does |
+|---|---|
+| `hal_print(const char *s)` | prints the text |
+| `hal_print_int(long v)` | prints the number in decimal |
+| `hal_println(const char *s)` | prints the text and a line end |
+
+The input lines are those of the micro:bit: `NAME` dispatches the event, `#`
+and empty lines are ignored, 63 characters (the rest cut), an unknown name
+prints `unknown event: NAME`. The output waits while the transmit buffer of the
+core (64 bytes) is full.
+
+### Pins Module
+
+`cyb_pins.h`. The pins are the numbers of the Arduino core: D0-D13 are 0-13,
+A0-A5 are 14-19; the analog functions take A0-A5 as 0-5 too.
+
+| Function | Does |
+|---|---|
+| `hal_pin_write(int pin, int value)` | an output, 0 or 1 |
+| `hal_pin_read(int pin)` | an input, 0 or 1 |
+| `hal_pin_pull(int pin, int pull)` | `CYB_PULL_UP` or `CYB_PULL_NONE` for the input; `CYB_PULL_DOWN` is none: the chip has no pull-down |
+| `hal_pin_analog_read(int pin)` | 0..1023 of the reference on A0-A5; -1 on the others |
+| `hal_pin_analog_write(int pin, int value)` | PWM 0..1023 on 3, 5, 6, 9, 10, 11; -1 on the others |
+| `hal_analog_reference(int ref)` | the reference of the analog inputs: `CYB_REF_DEFAULT` (the supply, 5 V), `CYB_REF_INTERNAL` (1.1 V) |
+
+A pin outside 0-19 is ignored and read as 0. The reference is switched by the
+next `hal_pin_analog_read()`; the readings of the following milliseconds are
+off while the capacitor of AREF charges.
+
+### Buttons Module
+
+`cyb_buttons.h`. A on D2, B on D3 (`CYB_BUTTON_A_PIN`, `CYB_BUTTON_B_PIN`), to
+GND, with the internal pull-up. The events, their timing and
+`hal_button_pressed(int button)` are those of the micro:bit (see its Buttons
+Module). The module is idle and leaves the pins alone unless the diagram uses
+a button event.
 
 ## The micro:bit HAL
 

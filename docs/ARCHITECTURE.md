@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.5 (2026-12-01)
+Document version: 0.6 (2026-12-11)
 
 The framework turns a Hierarchical State Machine (HSM) diagram, stored in the
 CyberiadaML-GraphML format (CGML, PNST 1044-2025), into a C program for a
@@ -62,6 +62,7 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D20 | the platform of a diagram | `platform/` of `CGML_META` alone; the plugin actions on a diagram have no platform parameter (the command line keeps `--platform`), New project writes the one chosen |
 | D21 | the scenario and the session | on the platform when it runs its programs (the console, the micro:bit emulator), else on its `runOn` platform (Arduino Uno: the console with the console HAL of the project) |
 | D22 | the new project | a folder `<name>` with `<name>.graphml` and `.gitignore`, a git repository when git is found; the diagram written by the CyberiadaML module hsmd reads with; the editor opens it by the `open` result (plugin API 0.17) |
+| D23 | the Arduino Uno modules | the serial port, the pins and the buttons (D2, D3) with the functions and the events of the micro:bit; the buttons idle unless the diagram uses their events; the console has the same modules, driven by the `@` lines of the micro:bit emulator |
 
 ## The model
 
@@ -76,7 +77,8 @@ the specification) and reads the meta information the reader does not keep
 
 The HAL is the C code the diagram calls and the code that raises the events.
 It comes in two parts described by the same JSON format: the platform HAL,
-shipped with the framework (the timer, the console of the Linux platform), and
+shipped with the framework (the timer; the serial port, the pins and the
+buttons of the boards; the console of the Linux platform), and
 the project HAL (the buttons, the display of a particular device).
 
 ```
@@ -192,7 +194,10 @@ decides whether a loop exists:
 
 The Linux console platform is the test HAL: its console module reads the
 events from the standard input (an event name, `+N` to advance the virtual
-clock by N ms), and its trace header prints the states entered and left. The
+clock by N ms, `@` lines for the pins and the buttons), and its trace header
+prints the states entered and left. It has the serial, pins and buttons
+modules of Arduino Uno, so an Uno diagram using them runs its scenarios
+unchanged. The
 project gives its own stubs of the device HAL for this platform; they print
 their calls. A scenario file fed to the program gives a reproducible trace.
 
