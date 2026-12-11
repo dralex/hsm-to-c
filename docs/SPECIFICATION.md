@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.6 (2026-12-11)
+Document version: 0.7 (2026-12-11)
 
 The interfaces of the framework: the commands, the new project, the HAL
 description files, the templates, the generated files, the platform HAL and the diagrams it accepts.
@@ -813,7 +813,8 @@ All the characters are of the Unicode BMP, so every editor font shows them.
 | `hal_pin_write(int pin, int value)` | an output, 0 or 1 |
 | `hal_pin_read(int pin)` | an input, 0 or 1 |
 | `hal_pin_pull(int pin, int pull)` | `CYB_PULL_NONE`, `CYB_PULL_UP`, `CYB_PULL_DOWN` for the input |
-| `hal_pin_analog_read(int pin)` | 0..1023 of the supply on P0-P4, P10; -1 on the others |
+| `hal_pin_analog_read(int pin)` | 0..1023 of the reference on P0-P4, P10; -1 on the others |
+| `hal_analog_reference(int ref)` | the reference of the analog inputs: `CYB_REF_DEFAULT` (the supply), `CYB_REF_INTERNAL` (1.2 V) |
 | `hal_pin_analog_write(int pin, int value)` | PWM 0..1023 of a 20 ms period; 3 pins at most, -1 for a fourth |
 | `hal_pin_servo(int pin, int degrees)` | a servo pulse of 0.5-2.5 ms for 0-180 degrees; -1 as above |
 | `hal_pin_tone(int pin, unsigned long hz, unsigned long ms)` | a square wave; `TONE_DONE` after `ms` (0: until stopped) |
@@ -821,6 +822,11 @@ All the characters are of the Unicode BMP, so every editor font shows them.
 
 The tone and the PWM share TIMER1: the PWM outputs pause while a tone plays.
 A pin of the display columns works after `hal_display_off()`.
+
+The reference applies from the next `hal_pin_analog_read()`, at once (no
+capacitor to charge): `CYB_REF_DEFAULT` compares a third of the input with a
+third of the supply, 0..VDD; `CYB_REF_INTERNAL` compares the input, unscaled,
+with the 1.2 V band gap, 0..1.2 V. The names are those of Arduino Uno.
 
 | Event | When |
 |---|---|
@@ -946,6 +952,7 @@ The `@` lines are echoed as the others; an unknown one prints `unknown input:
 | `DISPLAY <row>/<row>/<row>/<row>/<row>` | the image changes; `#` on, `.` off |
 | `PIN <pin> <level>` | `hal_pin_write()` |
 | `PWM <pin> <value>`, `SERVO <pin> <degrees>` | a PWM channel is set |
+| `REF DEFAULT`, `REF INTERNAL` | `hal_analog_reference()` |
 | `TONE <pin> <hz> <ms>`, `TONE <pin> off` | a tone starts, ends |
 | `RADIO <group> <hex>` | a packet is sent (the bytes after the header of the DAL) |
 
