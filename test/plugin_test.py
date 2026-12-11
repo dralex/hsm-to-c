@@ -279,19 +279,38 @@ def starts(path):
     return result.returncode == 0
 
 
+def newer_actions(out):
+    """The actions of the plugin the listing greys as needing a newer editor."""
+    found, ours = set(), False
+    for line in out.splitlines():
+        if not line.startswith(' '):
+            ours = line.startswith(PLUGIN + ' ')
+        elif ours and line.strip().startswith('unavailable:') and 'newer editor' in line:
+            found.add(line.split(':')[1].strip())
+    return found
+
+
 def editor():
-    """The editor binary that starts and takes the plugin: CYBERIADA_PRO, PATH, or the
-    sibling build; an editor before the result open (v1.0-pre4) rejects the plugin."""
+    """(the editor binary, the actions it greys as needing a newer one): CYBERIADA_PRO,
+    PATH, or the sibling build that starts and takes the plugin, one with every action
+    first. An editor before v1.0-pre5 rejects the plugin, one before the result open
+    (EDIT-PLUG-65) greys the action new."""
     candidates = [os.environ.get('CYBERIADA_PRO'), shutil.which('CyberiadaPro'),
                   os.path.join(SOURCES, 'CyberiadaHSM-Editor', 'build', 'CyberiadaPro')]
+    fallback = (None, set())
     for path in sorted(set(candidates) - {None}, key=candidates.index):
         if path and os.path.isfile(path) and os.access(path, os.X_OK) and starts(path):
             code, out = batch(path, '--plugin-path', '.', '--list-plugins')
-            if code == 0 and 'rejected' not in out:
-                return path
-            print('editor {} skipped: {}'.format(path, ' '.join(
-                line.strip() for line in out.splitlines() if 'rejected' in line)))
-    return None
+            if code != 0 or 'rejected' in out:
+                print('editor {} skipped: {}'.format(path, ' '.join(
+                    line.strip() for line in out.splitlines() if 'rejected' in line)))
+                continue
+            newer = newer_actions(out)
+            if not newer:
+                return path, newer
+            if fallback[0] is None:
+                fallback = (path, newer)
+    return fallback
 
 
 def batch(binary, *args, env=None):
@@ -374,7 +393,23 @@ def actions(binary):
                         and not os.path.exists(os.path.join(ide, 'uno', 'Makefile')), code, out)
         code, out = batch(binary, good, '--run-plugin', PLUGIN + ':export', *run)
         failed += check('export refused', code == 6 and 'platform/ ArduinoUno' in out, code, out)
-        # no document: the diagram of the new project opens in the untitled tab
+        failed += session(binary, good, SESSION_BASIC, directory, 'session basic')
+        if os.path.isfile(BOX):
+            box = os.path.join(directory, 'box')
+            shutil.copytree(os.path.dirname(os.path.dirname(BOX)), box,
+                            ignore=shutil.ignore_patterns('.git', 'build'))
+            failed += session(binary, os.path.join(box, 'diagrams', 'hsm-box.graphml'),
+                              SESSION_BOX, directory, 'session hsm-box')
+    return failed
+
+
+def new_project(binary, newer):
+    """No document: the diagram of the new project opens in the untitled tab."""
+    if 'new' in newer:
+        print('skip new project: {} has no result open (EDIT-PLUG-65)'.format(binary))
+        return 0
+    failed = 0
+    with tempfile.TemporaryDirectory() as directory:
         folder = os.path.join(directory, 'projects')
         code, out = batch(binary, '--run-plugin', PLUGIN + ':new', '--plugin-param',
                           'folder=' + folder, '--plugin-param', 'name=blink', '--plugin-param',
@@ -384,16 +419,10 @@ def actions(binary):
                         and "name: 'Global Initialization'" in out and "name: 'State'" in out,
                         code, out)
         code, out = batch(binary, '--run-plugin', PLUGIN + ':new', '--plugin-param',
-                          'folder=' + folder, '--plugin-param', 'name=blink', *run)
+                          'folder=' + folder, '--plugin-param', 'name=blink', '--plugin-path', '.',
+                          '--dump-plugin')
         failed += check('new project taken', code == 6 and 'not an empty folder' in out
                         and 'open:' not in out, code, out)
-        failed += session(binary, good, SESSION_BASIC, directory, 'session basic')
-        if os.path.isfile(BOX):
-            box = os.path.join(directory, 'box')
-            shutil.copytree(os.path.dirname(os.path.dirname(BOX)), box,
-                            ignore=shutil.ignore_patterns('.git', 'build'))
-            failed += session(binary, os.path.join(box, 'diagrams', 'hsm-box.graphml'),
-                              SESSION_BOX, directory, 'session hsm-box')
     return failed
 
 
@@ -408,7 +437,7 @@ def session(binary, diagram, script, directory, name):
 
 def main():
     failed = installer() + translation() + commands()
-    binary = editor()
+    binary, newer = editor()
     if binary is None:
         print('skipped the editor part: no CyberiadaPro binary')
         return 1 if failed else 0
@@ -416,6 +445,7 @@ def main():
     code, out = batch(binary, '--plugin-path', '.', '--list-plugins')
     failed += check('list', code == 0 and PLUGIN in out and 'enabled' in out, code, out)
     failed += actions(binary)
+    failed += new_project(binary, newer)
     return 1 if failed else 0
 
 
