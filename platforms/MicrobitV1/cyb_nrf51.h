@@ -395,7 +395,9 @@ typedef struct {
 #define GPIOTE_CONFIG_OUTINIT_High   (1UL << 20)
 #define ADC_ENABLE_Enabled           1UL
 #define ADC_CONFIG_RES_10bit         2UL
+#define ADC_CONFIG_INPSEL_AnalogInputNoPrescaling       (0UL << 2)
 #define ADC_CONFIG_INPSEL_AnalogInputOneThirdPrescaling (2UL << 2)
+#define ADC_CONFIG_REFSEL_VBG                           (0UL << 5)
 #define ADC_CONFIG_REFSEL_SupplyOneThirdPrescaling      (3UL << 5)
 #define ADC_CONFIG_PSEL_Pos          8UL
 #define RNG_CONFIG_DERCEN_Enabled    1UL

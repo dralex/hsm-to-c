@@ -443,6 +443,7 @@ are compiled for Arduino Uno by each toolchain installed, the hsm-box sketch
 is exported and compiled without its library installed, and the plugin is
 tested in CyberiadaPro when it is available. With the ARM compiler the
 diagrams are built for the micro:bit, and with QEMU their scenarios run on the
-emulator build against the console traces; the diagrams of `test/microbit`
+emulator build against the console traces (but `pins`: the console pins 0-31
+are not the board's); the diagrams of `test/microbit`
 drive the micro:bit modules through the emulator input against their own
 traces.

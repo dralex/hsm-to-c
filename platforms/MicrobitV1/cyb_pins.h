@@ -32,6 +32,9 @@ extern "C" {
 #define CYB_PULL_UP 1
 #define CYB_PULL_DOWN 2
 
+#define CYB_REF_DEFAULT 0
+#define CYB_REF_INTERNAL 1
+
 /* The period of the PWM and the servos, us */
 #ifndef CYB_PWM_PERIOD_US
 #define CYB_PWM_PERIOD_US 20000UL
@@ -45,8 +48,10 @@ void cyb_pins_update(void);
 void hal_pin_write(int pin, int value);
 int hal_pin_read(int pin);
 void hal_pin_pull(int pin, int pull);
-/* 0..1023 of the supply on P0-P4, P10; -1 on the others */
+/* 0..1023 of the reference on P0-P4, P10; -1 on the others */
 int hal_pin_analog_read(int pin);
+/* CYB_REF_DEFAULT: the supply; CYB_REF_INTERNAL: 1.2 V; set by the next read */
+void hal_analog_reference(int ref);
 /* PWM 0..1023; 3 pins at most: -1 for a fourth */
 int hal_pin_analog_write(int pin, int value);
 /* A servo pulse of 0.5-2.5 ms for 0-180 degrees; -1 as above */

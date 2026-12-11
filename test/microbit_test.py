@@ -24,7 +24,8 @@
 """Every diagram of test/graphs the generator accepts and every diagram of
 test/microbit and examples/microbit is built for the BBC micro:bit v1 with the warnings as errors;
 with qemu-system-arm its emulator build is fed <name>.in and EOT, and the
-output must be <name>.txt beside it (the console trace for test/graphs).
+output must be <name>.txt beside it (the console trace for test/graphs; the
+console pins of pins.graphml are not the board's: built only).
 Then hsmc-build runs a scenario on the emulator (--run --input) and uploads to
 a drive whose board a thread plays: the program taken, then refused. Without
 the ARM compiler the test is skipped (77). Arguments: the names to test."""
@@ -46,6 +47,8 @@ from hsmc.gencode import Generator, GeneratorError  # pylint: disable=wrong-impo
 GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
 MICROBIT = os.path.join(testenv.TEST_DIR, 'microbit')
 EXAMPLES = os.path.join(testenv.REPOSITORY, 'examples', 'microbit')
+# the console scenarios of the pins 0-31, all analog: no trace of the board
+CONSOLE_ONLY = {os.path.join(GRAPHS, 'pins.graphml')}
 PLATFORM = 'MicrobitV1'
 CFLAGS = 'CFLAGS=-std=c11 -Wall -Wextra -Werror -Os -g'
 END_OF_INPUT = '\x04'
@@ -85,7 +88,9 @@ def test(diagram, workdir, emulator):
     size = SIZE.search(result.stdout)
     note = '{} bytes'.format(size.group(1)) if size else 'built'
     expected = read(base + '.txt')
-    if not emulator or expected.startswith(REFUSED):
+    if diagram in CONSOLE_ONLY:
+        note += ', the console pins'
+    if not emulator or expected.startswith(REFUSED) or diagram in CONSOLE_ONLY:
         return None, note
     result = make(outdir, 'emulator')
     if result.returncode != 0:

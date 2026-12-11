@@ -55,6 +55,7 @@ static const int8_t ain[PINS] = {4, 3, 2, 5, 6, NO_AIN, NO_AIN, NO_AIN, NO_AIN, 
 
 static Use use[PINS];
 static uint8_t pulls[PINS];
+static int reference = CYB_REF_DEFAULT;
 
 /* The PWM channels: the pin and the time it is high in a period */
 static struct {
@@ -278,8 +279,12 @@ int hal_pin_analog_read(int pin)
     return analog[pin];
 #else
     int value = -1;
-    NRF_ADC->CONFIG = ADC_CONFIG_RES_10bit | ADC_CONFIG_INPSEL_AnalogInputOneThirdPrescaling |
-                      ADC_CONFIG_REFSEL_SupplyOneThirdPrescaling |
+    /* a third of the input to a third of the supply, or the input to the band gap */
+    uint32_t scale = reference == CYB_REF_INTERNAL ?
+                     ADC_CONFIG_INPSEL_AnalogInputNoPrescaling | ADC_CONFIG_REFSEL_VBG :
+                     ADC_CONFIG_INPSEL_AnalogInputOneThirdPrescaling |
+                     ADC_CONFIG_REFSEL_SupplyOneThirdPrescaling;
+    NRF_ADC->CONFIG = ADC_CONFIG_RES_10bit | scale |
                       (1UL << (ADC_CONFIG_PSEL_Pos + (uint32_t)ain[pin]));
     NRF_ADC->ENABLE = ADC_ENABLE_Enabled;
     NRF_ADC->EVENTS_END = 0;
@@ -289,6 +294,15 @@ int hal_pin_analog_read(int pin)
     }
     NRF_ADC->ENABLE = 0;
     return value;
+#endif
+}
+
+void hal_analog_reference(int ref)
+{
+    reference = ref == CYB_REF_INTERNAL ? CYB_REF_INTERNAL : CYB_REF_DEFAULT;
+#ifdef CYB_EMULATOR
+    hal_print("REF ");
+    hal_println(reference == CYB_REF_INTERNAL ? "INTERNAL" : "DEFAULT");
 #endif
 }
 

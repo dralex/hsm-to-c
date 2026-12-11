@@ -5,7 +5,9 @@ PIN 8 1
 > @ANALOG 10 1023
 > READ
 read 1
+REF INTERNAL
 analog 512 1023
+REF DEFAULT
 other -1
 > @TOUCH 0 1
 > +20

@@ -37,7 +37,9 @@ hal_pin_pull(12, CYB_PULL_UP);
 
 READ/
 printf("read %d\n", hal_pin_read(12));
+hal_analog_reference(CYB_REF_INTERNAL);
 printf("analog %d %d\n", hal_pin_analog_read(1), hal_pin_analog_read(10));
+hal_analog_reference(CYB_REF_DEFAULT);
 printf("other %d\n", hal_pin_analog_read(8));
 
 PIN0_DOWN/

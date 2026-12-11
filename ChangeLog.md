@@ -46,7 +46,8 @@ Added:
   (digital, analog with the 1.1 V reference, PWM) and the buttons A (D2) and
   B (D3), with the functions and the events of the micro:bit, optional; the
   same modules on the Linux console, driven by the lines `@A`, `@B`, `@PIN`,
-  `@ANALOG`, their outputs printed.
+  `@ANALOG`, their outputs printed;
+- the micro:bit: `hal_analog_reference()`, the supply or the 1.2 V band gap.
 
 Changed:
 - the plugin takes the platform from `platform/` of the diagram only: the

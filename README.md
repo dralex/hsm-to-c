@@ -93,7 +93,7 @@ too when its LCD_I2C is installed. The `arduino` test is skipped only when no
 toolchain is installed; `ctest -V -R arduino` tells what each one misses. The
 `microbit` test builds the same diagrams and those of `test/microbit` for the
 micro:bit; with QEMU it runs their scenarios on the emulator against the
-traces, then uploads to a drive played by a thread. It is skipped without
+traces (but the console pins of `pins`), then uploads to a drive played by a thread. It is skipped without
 the ARM compiler.
 
 ## Requirements
