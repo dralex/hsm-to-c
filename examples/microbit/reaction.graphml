@@ -5,13 +5,32 @@
   <key id="dName" for="graph" attr.name="name" attr.type="string"/>
   <key id="dName" for="node" attr.name="name" attr.type="string"/>
   <key id="dStateMachine" for="graph" attr.name="stateMachine" attr.type="string"/>
+  <key id="dRegion" for="graph" attr.name="region" attr.type="string"/>
+  <key id="dSubmachineState" for="node" attr.name="submachineState" attr.type="string"/>
+  <key id="dGeometry" for="graph" attr.name="geometry"/>
+  <key id="dGeometry" for="node" attr.name="geometry"/>
+  <key id="dGeometry" for="edge" attr.name="geometry"/>
+  <key id="dSourcePoint" for="edge" attr.name="sourcePoint"/>
+  <key id="dTargetPoint" for="edge" attr.name="targetPoint"/>
+  <key id="dLabelGeometry" for="edge" attr.name="labelGeometry"/>
   <key id="dNote" for="node" attr.name="note" attr.type="string"/>
   <key id="dVertex" for="node" attr.name="vertex" attr.type="string"/>
   <key id="dData" for="node" attr.name="data" attr.type="string"/>
   <key id="dData" for="edge" attr.name="data" attr.type="string"/>
+  <key id="dPivot" for="edge" attr.name="pivot" attr.type="string"/>
+  <key id="dChunk" for="edge" attr.name="chunk" attr.type="string"/>
+  <key id="dCollapsed" for="node" attr.name="collapsed" attr.type="string"/>
+  <key id="dMarkup" for="node" attr.name="markup" attr.type="string"/>
+  <key id="dColor" for="node" attr.name="color" attr.type="string"/>
+  <key id="dColor" for="edge" attr.name="color" attr.type="string"/>
+  <key id="dFormalName" for="graph" attr.name="formalName" attr.type="string"/>
+  <key id="dFormalName" for="node" attr.name="formalName" attr.type="string"/>
   <graph id="G0" edgedefault="directed">
     <data key="dStateMachine"/>
     <data key="dName">reaction</data>
+    <data key="dGeometry">
+      <rect x="-820.000000" y="-410.000000" width="1640.000000" height="820.000000"/>
+    </data>
     <node id="nMeta">
       <data key="dNote">formal</data>
       <data key="dName">CGML_META</data>
@@ -26,29 +45,47 @@ platformLanguage/ C</data>
       <data key="dName">Global Initialization</data>
       <data key="dData">static unsigned long start;
 static unsigned long best;</data>
+      <data key="dGeometry">
+        <rect x="100.000000" y="40.000000" width="310.000000" height="100.000000"/>
+      </data>
     </node>
     <node id="n0">
       <data key="dVertex">initial</data>
+      <data key="dGeometry">
+        <point x="50.000000" y="240.000000"/>
+      </data>
     </node>
     <node id="n1">
       <data key="dName">Ready</data>
       <data key="dData">entry/
-hal_display_symbol("▶");
+hal_display_symbol(&quot;▶&quot;);
 
 BUTTON_B/
-hal_display_number((long)best);</data>
+hal_display_number((long)best);
+</data>
+      <data key="dGeometry">
+        <rect x="100.000000" y="180.000000" width="460.000000" height="100.000000"/>
+      </data>
     </node>
     <node id="n2">
       <data key="dName">Wait</data>
       <data key="dData">entry/
 hal_display_clear();
-hal_timer_start((unsigned long)hal_random(1000, 3000));</data>
+hal_timer_start((unsigned long)hal_random(1000, 3000));
+</data>
+      <data key="dGeometry">
+        <rect x="720.000000" y="180.000000" width="580.000000" height="120.000000"/>
+      </data>
     </node>
     <node id="n3">
       <data key="dName">Go</data>
       <data key="dData">entry/
-hal_display_symbol("♥");
-start = hal_time();</data>
+hal_display_symbol(&quot;♥&quot;);
+start = hal_time();
+</data>
+      <data key="dGeometry">
+        <rect x="1100.000000" y="420.000000" width="280.000000" height="120.000000"/>
+      </data>
     </node>
     <node id="n4">
       <data key="dName">Result</data>
@@ -56,33 +93,108 @@ start = hal_time();</data>
 hal_display_number((long)(hal_time() - start));
 if (best == 0 || hal_time() - start &lt; best) {
     best = hal_time() - start;
-}</data>
+}
+</data>
+      <data key="dGeometry">
+        <rect x="1100.000000" y="640.000000" width="510.000000" height="150.000000"/>
+      </data>
     </node>
     <node id="n5">
       <data key="dName">Early</data>
       <data key="dData">entry/
 hal_timer_stop();
-hal_display_symbol("✗");
-hal_pin_tone(0, 220, 400);</data>
+hal_display_symbol(&quot;✗&quot;);
+hal_pin_tone(0, 220, 400);
+</data>
+      <data key="dGeometry">
+        <rect x="720.000000" y="420.000000" width="300.000000" height="130.000000"/>
+      </data>
     </node>
-    <edge id="e0" source="n0" target="n1"/>
+    <edge id="e0" source="n0" target="n1">
+      <data key="dSourcePoint">
+        <point x="0.000000" y="0.000000"/>
+      </data>
+      <data key="dTargetPoint">
+        <point x="0.000000" y="60.000000"/>
+      </data>
+    </edge>
     <edge id="e1" source="n1" target="n2">
       <data key="dData">BUTTON_A/</data>
+      <data key="dSourcePoint">
+        <point x="460.000000" y="60.000000"/>
+      </data>
+      <data key="dTargetPoint">
+        <point x="0.000000" y="60.000000"/>
+      </data>
+      <data key="dLabelGeometry">
+        <point x="540.000000" y="46.500000"/>
+      </data>
     </edge>
     <edge id="e2" source="n2" target="n3">
       <data key="dData">TIMER_ELAPSED/</data>
+      <data key="dSourcePoint">
+        <point x="480.000000" y="120.000000"/>
+      </data>
+      <data key="dTargetPoint">
+        <point x="100.000000" y="0.000000"/>
+      </data>
+      <data key="dLabelGeometry">
+        <point x="552.400000" y="180.000000"/>
+      </data>
     </edge>
     <edge id="e3" source="n2" target="n5">
       <data key="dData">BUTTON_A_DOWN/</data>
+      <data key="dSourcePoint">
+        <point x="80.000000" y="120.000000"/>
+      </data>
+      <data key="dTargetPoint">
+        <point x="80.000000" y="0.000000"/>
+      </data>
+      <data key="dLabelGeometry">
+        <point x="152.400000" y="180.000000"/>
+      </data>
     </edge>
     <edge id="e4" source="n3" target="n4">
       <data key="dData">BUTTON_A_DOWN/</data>
+      <data key="dSourcePoint">
+        <point x="140.000000" y="120.000000"/>
+      </data>
+      <data key="dTargetPoint">
+        <point x="140.000000" y="0.000000"/>
+      </data>
+      <data key="dLabelGeometry">
+        <point x="212.400000" y="170.000000"/>
+      </data>
     </edge>
     <edge id="e5" source="n4" target="n1">
       <data key="dData">DISPLAY_DONE/</data>
+      <data key="dGeometry">
+        <point x="-850.000000" y="75.000000"/>
+      </data>
+      <data key="dSourcePoint">
+        <point x="0.000000" y="75.000000"/>
+      </data>
+      <data key="dTargetPoint">
+        <point x="150.000000" y="100.000000"/>
+      </data>
+      <data key="dLabelGeometry">
+        <point x="-425.000000" y="61.500000"/>
+      </data>
     </edge>
     <edge id="e6" source="n5" target="n1">
       <data key="dData">TONE_DONE/</data>
+      <data key="dGeometry">
+        <point x="-300.000000" y="65.000000"/>
+      </data>
+      <data key="dSourcePoint">
+        <point x="0.000000" y="65.000000"/>
+      </data>
+      <data key="dTargetPoint">
+        <point x="320.000000" y="100.000000"/>
+      </data>
+      <data key="dLabelGeometry">
+        <point x="-150.000000" y="51.500000"/>
+      </data>
     </edge>
   </graph>
 </graphml>

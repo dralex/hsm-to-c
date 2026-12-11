@@ -5,13 +5,32 @@
   <key id="dName" for="graph" attr.name="name" attr.type="string"/>
   <key id="dName" for="node" attr.name="name" attr.type="string"/>
   <key id="dStateMachine" for="graph" attr.name="stateMachine" attr.type="string"/>
+  <key id="dRegion" for="graph" attr.name="region" attr.type="string"/>
+  <key id="dSubmachineState" for="node" attr.name="submachineState" attr.type="string"/>
+  <key id="dGeometry" for="graph" attr.name="geometry"/>
+  <key id="dGeometry" for="node" attr.name="geometry"/>
+  <key id="dGeometry" for="edge" attr.name="geometry"/>
+  <key id="dSourcePoint" for="edge" attr.name="sourcePoint"/>
+  <key id="dTargetPoint" for="edge" attr.name="targetPoint"/>
+  <key id="dLabelGeometry" for="edge" attr.name="labelGeometry"/>
   <key id="dNote" for="node" attr.name="note" attr.type="string"/>
   <key id="dVertex" for="node" attr.name="vertex" attr.type="string"/>
   <key id="dData" for="node" attr.name="data" attr.type="string"/>
   <key id="dData" for="edge" attr.name="data" attr.type="string"/>
+  <key id="dPivot" for="edge" attr.name="pivot" attr.type="string"/>
+  <key id="dChunk" for="edge" attr.name="chunk" attr.type="string"/>
+  <key id="dCollapsed" for="node" attr.name="collapsed" attr.type="string"/>
+  <key id="dMarkup" for="node" attr.name="markup" attr.type="string"/>
+  <key id="dColor" for="node" attr.name="color" attr.type="string"/>
+  <key id="dColor" for="edge" attr.name="color" attr.type="string"/>
+  <key id="dFormalName" for="graph" attr.name="formalName" attr.type="string"/>
+  <key id="dFormalName" for="node" attr.name="formalName" attr.type="string"/>
   <graph id="G0" edgedefault="directed">
     <data key="dStateMachine"/>
     <data key="dName">radio</data>
+    <data key="dGeometry">
+      <rect x="-420.000000" y="-215.000000" width="840.000000" height="430.000000"/>
+    </data>
     <node id="nMeta">
       <data key="dNote">formal</data>
       <data key="dName">CGML_META</data>
@@ -23,21 +42,24 @@ platformLanguage/ C</data>
     </node>
     <node id="n0">
       <data key="dVertex">initial</data>
+      <data key="dGeometry">
+        <point x="50.000000" y="220.000000"/>
+      </data>
     </node>
     <node id="n1">
       <data key="dName">Listen</data>
       <data key="dData">entry/
 hal_radio_group(1);
-hal_display_symbol("☺");
+hal_display_symbol(&quot;☺&quot;);
 
 BUTTON_A/
-hal_radio_send_string("♥");
+hal_radio_send_string(&quot;♥&quot;);
 
 BUTTON_B/
 hal_radio_send_number(hal_random(1, 6));
 
 GESTURE_SHAKE/
-hal_radio_send_value("shake", hal_accel_strength());
+hal_radio_send_value(&quot;shake&quot;, hal_accel_strength());
 
 RADIO_RECEIVED/
 if (hal_radio_type() == CYB_RADIO_STRING) {
@@ -45,9 +67,20 @@ if (hal_radio_type() == CYB_RADIO_STRING) {
 } else if (hal_radio_type() == CYB_RADIO_NUMBER) {
     hal_display_number(hal_radio_number());
 } else {
-    hal_display_symbol("!");
-}</data>
+    hal_display_symbol(&quot;!&quot;);
+}
+</data>
+      <data key="dGeometry">
+        <rect x="100.000000" y="40.000000" width="710.000000" height="360.000000"/>
+      </data>
     </node>
-    <edge id="e0" source="n0" target="n1"/>
+    <edge id="e0" source="n0" target="n1">
+      <data key="dSourcePoint">
+        <point x="0.000000" y="0.000000"/>
+      </data>
+      <data key="dTargetPoint">
+        <point x="0.000000" y="180.000000"/>
+      </data>
+    </edge>
   </graph>
 </graphml>
