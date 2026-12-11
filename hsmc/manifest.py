@@ -29,6 +29,7 @@ C_IDENTIFIER = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # the fields of a component (the lapki-compiler Component subset)
 LIST_FIELDS = ('importFiles', 'buildFiles', 'loopActions', 'libraries')
 DICT_FIELDS = ('signals', 'methods')
+FLAG_FIELDS = ('optional', 'inputEvents')
 FUNCTION_FIELD = 'initializationFunction'
 # the lapki-compiler fields this tool does not use
 IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'name',
@@ -81,7 +82,8 @@ class Component:
         if not isinstance(data, dict):
             raise ManifestError("{}: an object expected".format(where))
         for key in data:
-            if key not in LIST_FIELDS + DICT_FIELDS + IGNORED_FIELDS + (FUNCTION_FIELD,):
+            if key not in (LIST_FIELDS + DICT_FIELDS + FLAG_FIELDS + IGNORED_FIELDS +
+                           (FUNCTION_FIELD,)):
                 warnings.append("{}: unknown field '{}'".format(where, key))
         values = {}
         for key in LIST_FIELDS:
@@ -98,6 +100,13 @@ class Component:
         self.signals = list(values['signals'])
         self.methods = values['methods']
         self.init = data.get(FUNCTION_FIELD)
+        for key in FLAG_FIELDS:
+            if not isinstance(data.get(key, False), bool):
+                raise ManifestError("{}, {}: true or false expected".format(where, key))
+        # in a program only when it is used
+        self.optional = data.get('optional', False)
+        # delivers any event of the diagram by its name
+        self.input_events = data.get('inputEvents', False)
         functions = self.loop + ([self.init] if self.init is not None else [])
         for function in functions:
             if not isinstance(function, str) or not C_IDENTIFIER.match(function):

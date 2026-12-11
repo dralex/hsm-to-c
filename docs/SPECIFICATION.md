@@ -410,7 +410,17 @@ The fields of a component, all optional:
   editors, not checked by the generator;
 * `libraries` - the Arduino libraries the sources need, by their names;
   `hsmc-build` checks them with `arduino-cli lib list` for the toolchain
-  `arduino-cli` and finds them on disk for `make` and the export.
+  `arduino-cli` and finds them on disk for `make` and the export;
+* `inputEvents` - `true` when the component delivers any event of the diagram
+  by its name (a serial port): while it is in the program, no warning about the
+  events no component raises;
+* `optional` - `true` when the component is in the program only if the program
+  uses it: the diagram names one of its methods or signals (the events, the
+  actions, the guards, the `Global Initialization` and `Loop` comments), or the
+  files of the `Init Scripts` comment or of the components that are not
+  optional name one of its methods; a component with `inputEvents` is used by
+  an event of the diagram no component raises. A component left out adds no
+  file, call, header or signal; its library is not needed.
 
 The lapki-compiler fields `constructorParameters`, `variables`, `singletone`,
 `img`, `name`, `description` are accepted and ignored; other fields give a

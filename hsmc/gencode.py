@@ -50,6 +50,7 @@ HANDLER_KINDS = (STATE, COMPOSITE, FINAL)
 SCRIPT_KINDS = ('.h', '.c', '.cpp')
 SOURCE_KINDS = ('.c', '.cpp')
 SKETCH_CHARS = re.compile(r'[^A-Za-z0-9_.-]')
+IDENTIFIER = re.compile(r'[A-Za-z_][A-Za-z0-9_]*')
 SKETCH_LENGTH = 63
 PLACEHOLDER_LINE = re.compile(r'^(\s*)\$\{(\w+)\}\s*$')
 SECTION_TITLES = {conventions.SECTION_INIT: 'Global Initialization',
@@ -193,8 +194,8 @@ class Generator:
             self.dispatcher = places.dispatcher_dir()
         except ManifestError as e:
             raise GeneratorError(str(e)) from e
-        self.components = self.platform.components + components
         self.sections = conventions.sections(machines)
+        self.components = self.__used(self.platform.components + components)
         if conventions.SECTION_ARGUMENTS in self.sections:
             self.warnings.append("the Arguments comment is ignored by this generator")
         if any(machine.components for machine in machines):
@@ -225,6 +226,35 @@ class Generator:
         if others:
             self.warnings.append("one machine a program: {} ignored".format(', '.join(others)))
         return chosen
+
+    def __used(self, components):
+        """The components of the program: an optional one only when it is used."""
+        if not any(c.optional for c in components):
+            return components
+        texts = []
+        triggers = set()
+        for vertex in self.machine.vertices.values():
+            texts += [block.text for block in vertex.entry + vertex.exit]
+            for reaction in vertex.reactions:
+                texts += [reaction.guard or '', reaction.behavior or '']
+                if reaction.trigger:
+                    triggers.add(reaction.trigger)
+        for key in (conventions.SECTION_INIT, conventions.SECTION_LOOP):
+            texts += self.sections.get(key, [])
+        directory = os.path.dirname(os.path.abspath(self.diagram))
+        sources = [os.path.join(directory, name)
+                   for line in self.sections.get(conventions.SECTION_SCRIPTS, [])
+                   for name in line.split()]
+        sources += [path for c in components if not c.optional for path in c.files]
+        for path in sources:
+            if os.path.splitext(path)[1] in SCRIPT_KINDS and os.path.isfile(path):
+                with open(path, encoding='utf-8', errors='replace') as source:
+                    texts.append(source.read())
+        names = set(IDENTIFIER.findall('\n'.join(texts))) | triggers
+        unraised = triggers - {s for c in components for s in c.signals}
+        return [c for c in components
+                if not c.optional or names & (set(c.methods) | set(c.signals))
+                or (c.input_events and unraised)]
 
     def __check(self):
         machine = self.machine
@@ -337,7 +367,8 @@ class Generator:
             for reaction in vertex.reactions:
                 if reaction.trigger and reaction.trigger not in names:
                     names.append(reaction.trigger)
-                    if not self.platform.input_events:
+                    if not (self.platform.input_events
+                            or any(c.input_events for c in self.components)):
                         self.warnings.append(Remark("{}: no component raises the event".format(
                             transition_text(reaction)), self.__element(reaction)))
         return names

@@ -37,7 +37,11 @@ Added:
   Initialization comment), `.gitignore` and a git repository, the diagram
   opened in the editor by the result `open` (CyberiadaPro plugin API 0.17; an
   editor before v1.0-pre5 rejects the plugin); the platform is a parameter of
-  this action only.
+  this action only;
+- the component fields `optional` (in a program only when its diagram, its
+  Init Scripts or a component that is not optional names its functions or
+  events) and `inputEvents` (delivers any event by its name: no warning about
+  the events no component raises).
 
 Changed:
 - the plugin takes the platform from `platform/` of the diagram only: the

@@ -380,6 +380,37 @@ def test_libraries(work):
     return None
 
 
+def test_optional(work):
+    """An optional component only when the diagram or a source of a component that
+    is not optional names it; a component with inputEvents."""
+    project = os.path.join(work, 'optional')
+    hal = os.path.join(project, 'hal')
+    write(os.path.join(hal, 'log.c'), 'void log_on(void) {}\n')
+    write(os.path.join(hal, 'user.c'), 'void user(void) { log_on(); }\n')
+    log = {'optional': True, 'buildFiles': ['log.c'], 'methods': {'log_on': {}}}
+    keys = {'optional': True, 'signals': {'KEY': {}}}
+    write(os.path.join(hal, PLATFORM + '.json'), json.dumps({'components': {
+        'log': log, 'keys': keys}}))
+    got = [c.name for c in Generator(BASIC, project=project).components]
+    if got != ['timer', 'console']:
+        return 'unused optional components: {}'.format(got)
+    write(os.path.join(hal, PLATFORM + '.json'), json.dumps({'components': {
+        'log': log, 'keys': keys, 'user': {'buildFiles': ['user.c']}}}))
+    generator = Generator(BASIC, project=project)
+    got = [c.name for c in generator.components]
+    if got != ['timer', 'console', 'log', 'user'] or 'KEY' in generator.signals:
+        return 'a method named by a source: {} {}'.format(got, generator.signals)
+    write(os.path.join(hal, 'ArduinoUno.json'), json.dumps({'components': {
+        'port': {'optional': True, 'inputEvents': True}}}))
+    generator = Generator(BASIC, platform='ArduinoUno', project=project)
+    if 'port' not in [c.name for c in generator.components] or \
+       any('no component raises' in w for w in generator.warnings):
+        return 'the events no component raises: {}'.format(generator.warnings)
+    path = os.path.join(hal, 'bad.json')
+    write(path, json.dumps({'components': {'k': {'optional': 'yes'}}}))
+    return raises(lambda: load_project(path, PLATFORM, []), ManifestError, 'true or false')
+
+
 def new_project(argv, path=None):
     """The exit code and the output of hsmc-new, PATH replaced when given."""
     out, err = io.StringIO(), io.StringIO()
@@ -463,6 +494,7 @@ def main():
                            ('notices', lambda: test_notices(work)),
                            ('never taken', lambda: test_never_taken(work)), ('names', test_names),
                            ('libraries', lambda: test_libraries(work)),
+                           ('optional', lambda: test_optional(work)),
                            ('new project', lambda: test_new_project(work))]:
             problem = case()
             if problem:

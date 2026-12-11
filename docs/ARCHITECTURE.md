@@ -99,7 +99,9 @@ the project HAL (the buttons, the display of a particular device).
 A component lists the headers the machine includes, the files copied into the
 program, the initialization function, the functions called in every pass of
 the loop, the events it raises and, for the documentation and the editors, the
-functions the diagram may call. The platform components come first, then the
+functions the diagram may call. An `optional` component is left out of a
+program whose diagram names none of its functions and events; a component with
+`inputEvents` delivers any event by its name. The platform components come first, then the
 project components, each file in its own order.
 
 ## The events
