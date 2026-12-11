@@ -58,6 +58,7 @@
       }
     },
     "serial": {
+      "inputEvents": true,
       "importFiles": ["cyb_serial.h"],
       "buildFiles": ["cyb_serial.h", "cyb_serial.c"],
       "initializationFunction": "cyb_serial_init",

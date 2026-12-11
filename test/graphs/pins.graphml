@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<graphml xmlns="http://graphml.graphdrawing.org/xmlns">
+  <data key="gFormat">Cyberiada-GraphML-1.0</data>
+  <key id="gFormat" for="graphml" attr.name="format" attr.type="string"/>
+  <key id="dName" for="graph" attr.name="name" attr.type="string"/>
+  <key id="dName" for="node" attr.name="name" attr.type="string"/>
+  <key id="dStateMachine" for="graph" attr.name="stateMachine" attr.type="string"/>
+  <key id="dRegion" for="graph" attr.name="region" attr.type="string"/>
+  <key id="dSubmachineState" for="node" attr.name="submachineState" attr.type="string"/>
+  <key id="dGeometry" for="graph" attr.name="geometry"/>
+  <key id="dGeometry" for="node" attr.name="geometry"/>
+  <key id="dGeometry" for="edge" attr.name="geometry"/>
+  <key id="dSourcePoint" for="edge" attr.name="sourcePoint"/>
+  <key id="dTargetPoint" for="edge" attr.name="targetPoint"/>
+  <key id="dLabelGeometry" for="edge" attr.name="labelGeometry"/>
+  <key id="dNote" for="node" attr.name="note" attr.type="string"/>
+  <key id="dVertex" for="node" attr.name="vertex" attr.type="string"/>
+  <key id="dData" for="node" attr.name="data" attr.type="string"/>
+  <key id="dData" for="edge" attr.name="data" attr.type="string"/>
+  <key id="dPivot" for="edge" attr.name="pivot" attr.type="string"/>
+  <key id="dChunk" for="edge" attr.name="chunk" attr.type="string"/>
+  <key id="dCollapsed" for="node" attr.name="collapsed" attr.type="string"/>
+  <key id="dMarkup" for="node" attr.name="markup" attr.type="string"/>
+  <key id="dColor" for="node" attr.name="color" attr.type="string"/>
+  <key id="dColor" for="edge" attr.name="color" attr.type="string"/>
+  <key id="dFormalName" for="graph" attr.name="formalName" attr.type="string"/>
+  <key id="dFormalName" for="node" attr.name="formalName" attr.type="string"/>
+  <graph id="G0" edgedefault="directed">
+    <data key="dStateMachine"/>
+    <data key="dName">pins</data>
+    <data key="dGeometry">
+      <rect x="-265.000000" y="-380.000000" width="530.000000" height="760.000000"/>
+    </data>
+    <node id="nMeta">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_META</data>
+      <data key="dData">standardVersion/ 1.0
+
+platformLanguage/ C
+
+transitionOrder/ actionFirst
+
+eventPropagation/ block</data>
+    </node>
+    <node id="n0">
+      <data key="dNote">formal</data>
+      <data key="dName">Global Initialization</data>
+      <data key="dData">static void report(void)
+{
+    hal_print(&quot;analog &quot;);
+    hal_print_int(hal_pin_analog_read(0));
+    hal_print(&quot; &quot;);
+    hal_print_int(hal_pin_analog_read(31));
+    hal_print(&quot; &quot;);
+    hal_print_int(hal_pin_analog_read(32));
+    hal_print(&quot;, level &quot;);
+    hal_print_int(hal_pin_read(7));
+    hal_println(&quot;&quot;);
+}</data>
+      <data key="dGeometry">
+        <rect x="20.000000" y="20.000000" width="440.000000" height="280.000000"/>
+      </data>
+    </node>
+    <node id="n1">
+      <data key="dVertex">initial</data>
+      <data key="dGeometry">
+        <point x="40.000000" y="350.000000"/>
+      </data>
+    </node>
+    <node id="n2">
+      <data key="dName">Run</data>
+      <data key="dData">entry/
+hal_print(&quot;text &quot;);
+hal_print_int(-42);
+hal_println(&quot; end&quot;);
+hal_pin_write(13, 1);
+hal_pin_write(13, 5);
+hal_pin_write(32, 1);
+hal_print_int(hal_pin_analog_write(3, 512));
+hal_print_int(hal_pin_analog_write(32, 512));
+hal_println(&quot;&quot;);
+hal_analog_reference(CYB_REF_INTERNAL);
+hal_analog_reference(CYB_REF_DEFAULT);
+hal_pin_pull(7, CYB_PULL_UP);
+
+READ/
+report();
+</data>
+      <data key="dGeometry">
+        <rect x="20.000000" y="390.000000" width="490.000000" height="350.000000"/>
+      </data>
+    </node>
+    <edge id="n1-n2" source="n1" target="n2">
+    </edge>
+  </graph>
+</graphml>

@@ -589,7 +589,9 @@ Linux console defines `CYB_TRACE_EVENT(name)` for its timer too and prints:
 
 The serial port, the pins and the buttons of the board, with the functions and
 the events of the micro:bit modules: a diagram using only them builds for both
-boards.
+boards. The three components are `optional`: a program has the RAM and the
+flash of those its diagram uses (the serial port alone takes about 500 bytes of
+the 2 KB of RAM).
 
 ### Serial Module
 
@@ -604,7 +606,8 @@ D0 and D1) at 115200 baud, 8N1.
 
 The input lines are those of the micro:bit: `NAME` dispatches the event, `#`
 and empty lines are ignored, 63 characters (the rest cut), an unknown name
-prints `unknown event: NAME`. The output waits while the transmit buffer of the
+prints `unknown event: NAME`. The component has `inputEvents`, so a diagram
+waiting for an event no component raises has the serial port too. The output waits while the transmit buffer of the
 core (64 bytes) is full.
 
 ### Pins Module

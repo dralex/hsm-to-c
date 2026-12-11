@@ -28,7 +28,9 @@
 #include <string.h>
 #include <sys/select.h>
 
+#include "cyb_buttons.h"
 #include "cyb_console.h"
+#include "cyb_pins.h"
 #include "cyb_timer.h"
 #include "cyb_trace.h"
 #include "sm.h"
@@ -65,6 +67,8 @@ void cyb_console_args(int argc, char **argv)
         } else if (strcmp(argv[i], "--help") == 0) {
             printf("usage: %s [--realtime] [--session]\n"
                    "The input: an event name a line, +N to advance the clock by N ms, "
+                   "@A 1, @A 0, @B 1, @B 0 to press and release the buttons, "
+                   "@PIN <pin> <level>, @ANALOG <pin> <value> for the inputs, "
                    "# comment.\n", argv[0]);
             exit(0);
         } else {
@@ -79,6 +83,24 @@ void cyb_console_init(void)
     setvbuf(stdout, NULL, _IOLBF, 0);
     CybHsm_on_error = &on_error;
     cyb_timer_realtime(realtime);
+}
+
+/* The @ line without @: 0 when unknown or malformed */
+static int simulate(const char *text)
+{
+    int pin, value, used = 0;
+    if (sscanf(text, "ANALOG %d %d%n", &pin, &value, &used) == 2 && text[used] == '\0') {
+        return cyb_pins_simulate_analog(pin, value);
+    }
+    if (sscanf(text, "PIN %d %d%n", &pin, &value, &used) == 2 && text[used] == '\0') {
+        return cyb_pins_simulate_level(pin, value);
+    }
+    if ((text[0] == 'A' || text[0] == 'B') && text[1] == ' ' &&
+        sscanf(text + 1, "%d%n", &value, &used) == 1 && text[1 + used] == '\0') {
+        cyb_buttons_simulate(text[0] == 'A' ? CYB_BUTTON_A : CYB_BUTTON_B, value);
+        return 1;
+    }
+    return 0;
 }
 
 static void handle(char *line)
@@ -105,6 +127,12 @@ static void handle(char *line)
             printf("time steps need the virtual clock\n");
         } else {
             cyb_timer_advance(ms);
+        }
+        return;
+    }
+    if (*line == '@') {
+        if (!simulate(line + 1)) {
+            printf("unknown input: %s\n", line);
         }
         return;
     }

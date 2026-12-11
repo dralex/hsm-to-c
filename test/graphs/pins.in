@@ -1,0 +1,13 @@
+# the inputs at the start: 0
+READ
+@ANALOG 0 512
+@ANALOG 31 1023
+@PIN 7 1
+READ
+# refused: a pin or a value out of range, a malformed line
+@ANALOG 32 1
+@ANALOG 0 1024
+@PIN 7
+@C 1
+@A 1 x
+READ

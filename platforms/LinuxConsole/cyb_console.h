@@ -30,7 +30,8 @@ extern "C" {
 /* --realtime: the wall clock and a non-blocking input */
 void cyb_console_args(int argc, char **argv);
 void cyb_console_init(void);
-/* One line of the input: an event name, +N (ms of the virtual clock), # comment */
+/* One line of the input: an event name, +N (ms of the virtual clock), @ input of
+   the pins and the buttons, # comment */
 void cyb_console_update(void);
 /* 0 after the end of the input */
 int cyb_console_running(void);

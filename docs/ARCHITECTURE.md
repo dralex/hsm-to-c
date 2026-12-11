@@ -62,7 +62,7 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D20 | the platform of a diagram | `platform/` of `CGML_META` alone; the plugin actions on a diagram have no platform parameter (the command line keeps `--platform`), New project writes the one chosen |
 | D21 | the scenario and the session | on the platform when it runs its programs (the console, the micro:bit emulator), else on its `runOn` platform (Arduino Uno: the console with the console HAL of the project) |
 | D22 | the new project | a folder `<name>` with `<name>.graphml` and `.gitignore`, a git repository when git is found; the diagram written by the CyberiadaML module hsmd reads with; the editor opens it by the `open` result (plugin API 0.17) |
-| D23 | the Arduino Uno modules | the serial port, the pins and the buttons (D2, D3) with the functions and the events of the micro:bit; the buttons idle unless the diagram uses their events; the console has the same modules, driven by the `@` lines of the micro:bit emulator |
+| D23 | the Arduino Uno modules | the serial port, the pins and the buttons (D2, D3) with the functions and the events of the micro:bit; `optional` components: in a program only when its diagram uses them (2 KB of RAM); the console has the same modules, driven by the `@` lines of the micro:bit emulator |
 
 ## The model
 

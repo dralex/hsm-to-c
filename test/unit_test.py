@@ -391,14 +391,15 @@ def test_optional(work):
     keys = {'optional': True, 'signals': {'KEY': {}}}
     write(os.path.join(hal, PLATFORM + '.json'), json.dumps({'components': {
         'log': log, 'keys': keys}}))
+    own = [c.name for c in places.load_platform(PLATFORM, []).components]
     got = [c.name for c in Generator(BASIC, project=project).components]
-    if got != ['timer', 'console']:
+    if got != own:
         return 'unused optional components: {}'.format(got)
     write(os.path.join(hal, PLATFORM + '.json'), json.dumps({'components': {
         'log': log, 'keys': keys, 'user': {'buildFiles': ['user.c']}}}))
     generator = Generator(BASIC, project=project)
     got = [c.name for c in generator.components]
-    if got != ['timer', 'console', 'log', 'user'] or 'KEY' in generator.signals:
+    if got != own + ['log', 'user'] or 'KEY' in generator.signals:
         return 'a method named by a source: {} {}'.format(got, generator.signals)
     write(os.path.join(hal, 'ArduinoUno.json'), json.dumps({'components': {
         'port': {'optional': True, 'inputEvents': True}}}))
@@ -409,6 +410,23 @@ def test_optional(work):
     path = os.path.join(hal, 'bad.json')
     write(path, json.dumps({'components': {'k': {'optional': 'yes'}}}))
     return raises(lambda: load_project(path, PLATFORM, []), ManifestError, 'true or false')
+
+
+def test_uno_modules():
+    """The optional Uno modules in a program only when its diagram uses them."""
+    def generate(diagram):
+        return Generator(os.path.join(GRAPHS, diagram), platform='ArduinoUno')
+    cases = [('timer.graphml', ['timer']), ('buttons.graphml', ['timer', 'buttons']),
+             ('pins.graphml', ['timer', 'serial', 'pins']), ('basic.graphml', ['timer', 'serial'])]
+    for diagram, expected in cases:
+        got = [c.name for c in generate(diagram).components]
+        if got != expected:
+            return '{}: {}'.format(diagram, got)
+    if 'BUTTON_A' in generate('timer.graphml').signals:
+        return 'a signal of a module left out'
+    if any('no component raises' in w for w in generate('basic.graphml').warnings):
+        return 'a warning about the events of the serial port'
+    return None
 
 
 def new_project(argv, path=None):
@@ -495,6 +513,7 @@ def main():
                            ('never taken', lambda: test_never_taken(work)), ('names', test_names),
                            ('libraries', lambda: test_libraries(work)),
                            ('optional', lambda: test_optional(work)),
+                           ('uno modules', test_uno_modules),
                            ('new project', lambda: test_new_project(work))]:
             problem = case()
             if problem:

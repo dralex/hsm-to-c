@@ -1,0 +1,27 @@
+ENTER Run
+text -42 end
+PIN 13 1
+PIN 13 1
+PWM 3 512
+0-1
+REF INTERNAL
+REF DEFAULT
+> READ
+analog 0 0 -1, level 0
+> @ANALOG 0 512
+> @ANALOG 31 1023
+> @PIN 7 1
+> READ
+analog 512 1023 -1, level 1
+> @ANALOG 32 1
+unknown input: @ANALOG 32 1
+> @ANALOG 0 1024
+unknown input: @ANALOG 0 1024
+> @PIN 7
+unknown input: @PIN 7
+> @C 1
+unknown input: @C 1
+> @A 1 x
+unknown input: @A 1 x
+> READ
+analog 512 1023 -1, level 1

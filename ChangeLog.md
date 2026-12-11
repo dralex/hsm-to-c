@@ -41,7 +41,12 @@ Added:
 - the component fields `optional` (in a program only when its diagram, its
   Init Scripts or a component that is not optional names its functions or
   events) and `inputEvents` (delivers any event by its name: no warning about
-  the events no component raises).
+  the events no component raises);
+- Arduino Uno: the serial port (115200 baud, the events by name), the pins
+  (digital, analog with the 1.1 V reference, PWM) and the buttons A (D2) and
+  B (D3), with the functions and the events of the micro:bit, optional; the
+  same modules on the Linux console, driven by the lines `@A`, `@B`, `@PIN`,
+  `@ANALOG`, their outputs printed.
 
 Changed:
 - the plugin takes the platform from `platform/` of the diagram only: the
@@ -50,6 +55,8 @@ Changed:
   that runs the diagram;
 - the platform format: `toolchains`, `arduino`, the placeholders `${fqbn}`,
   `${library_dirs}`, `${library_sources}`;
+- the serial port of the micro:bit delivers any event by its name: no warning
+  about the events no component raises;
 - the Debian package describes the micro:bit platform and suggests its tools:
   `gcc-arm-none-eabi`, `libnewlib-arm-none-eabi`, `qemu-system-arm`, `udisks2`;
 - a sketch name starts with a letter, a digit or `_`, 63 characters at most;

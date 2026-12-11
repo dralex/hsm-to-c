@@ -36,6 +36,12 @@ packages = ["hsmc"]
 "share/hsm-to-c/platforms" = ["platforms/LICENSE"]
 "share/hsm-to-c/platforms/ArduinoUno" = [
     "platforms/ArduinoUno/Makefile.in",
+    "platforms/ArduinoUno/cyb_buttons.c",
+    "platforms/ArduinoUno/cyb_buttons.h",
+    "platforms/ArduinoUno/cyb_pins.c",
+    "platforms/ArduinoUno/cyb_pins.h",
+    "platforms/ArduinoUno/cyb_serial.cpp",
+    "platforms/ArduinoUno/cyb_serial.h",
     "platforms/ArduinoUno/cyb_timer.c",
     "platforms/ArduinoUno/cyb_timer.h",
     "platforms/ArduinoUno/cyb_trace.h",
@@ -76,8 +82,14 @@ packages = ["hsmc"]
 ]
 "share/hsm-to-c/platforms/LinuxConsole" = [
     "platforms/LinuxConsole/Makefile.in",
+    "platforms/LinuxConsole/cyb_buttons.c",
+    "platforms/LinuxConsole/cyb_buttons.h",
     "platforms/LinuxConsole/cyb_console.c",
     "platforms/LinuxConsole/cyb_console.h",
+    "platforms/LinuxConsole/cyb_pins.c",
+    "platforms/LinuxConsole/cyb_pins.h",
+    "platforms/LinuxConsole/cyb_serial.c",
+    "platforms/LinuxConsole/cyb_serial.h",
     "platforms/LinuxConsole/cyb_timer.c",
     "platforms/LinuxConsole/cyb_timer.h",
     "platforms/LinuxConsole/cyb_trace.h",
