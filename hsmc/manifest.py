@@ -72,6 +72,13 @@ def _strings(value, where):
     return list(value)
 
 
+def _flag(data, key, where):
+    value = data.get(key, False)
+    if not isinstance(value, bool):
+        raise ManifestError("{}, {}: true or false expected".format(where, key))
+    return value
+
+
 class Component:
     """A module of the HAL: its files, its calls, its events."""
 
@@ -100,13 +107,10 @@ class Component:
         self.signals = list(values['signals'])
         self.methods = values['methods']
         self.init = data.get(FUNCTION_FIELD)
-        for key in FLAG_FIELDS:
-            if not isinstance(data.get(key, False), bool):
-                raise ManifestError("{}, {}: true or false expected".format(where, key))
         # in a program only when it is used
-        self.optional = data.get('optional', False)
+        self.optional = _flag(data, 'optional', where)
         # delivers any event of the diagram by its name
-        self.input_events = data.get('inputEvents', False)
+        self.input_events = _flag(data, 'inputEvents', where)
         functions = self.loop + ([self.init] if self.init is not None else [])
         for function in functions:
             if not isinstance(function, str) or not C_IDENTIFIER.match(function):
