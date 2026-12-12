@@ -24,6 +24,8 @@
 #ifndef CYB_PINS_H
 #define CYB_PINS_H
 
+#include "cyb_config.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif

@@ -15,6 +15,10 @@
       "buildFiles": ["cyb_timer.h", "cyb_timer.c"],
       "initializationFunction": "cyb_timer_init",
       "loopActions": ["cyb_timer_update"],
+      "parameters": {
+        "tickMs": {"macro": "CYB_TICK_MS", "type": "unsigned long", "default": 100,
+                   "description": "the period of TIME_TICK, ms"}
+      },
       "signals": {
         "TIME_TICK": {"description": "every CYB_TICK_MS (100) ms"},
         "TIME_TICK_1S": {"description": "every second"},
@@ -85,6 +89,12 @@
       "buildFiles": ["cyb_buttons.h", "cyb_buttons.c"],
       "initializationFunction": "cyb_buttons_init",
       "loopActions": ["cyb_buttons_update"],
+      "parameters": {
+        "longMs": {"macro": "CYB_BUTTON_LONG_MS", "type": "unsigned long", "default": 1500,
+                   "description": "a press held this long raises ..._LONG, ms"},
+        "stableMs": {"macro": "CYB_BUTTON_STABLE_MS", "type": "unsigned long", "default": 20,
+                     "description": "a level counts when it has held this long, ms"}
+      },
       "signals": {
         "BUTTON_A_DOWN": {"description": "the button A is pressed"},
         "BUTTON_A_UP": {"description": "the button A is released"},

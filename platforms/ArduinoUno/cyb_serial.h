@@ -23,6 +23,8 @@
 #ifndef CYB_SERIAL_H
 #define CYB_SERIAL_H
 
+#include "cyb_config.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif

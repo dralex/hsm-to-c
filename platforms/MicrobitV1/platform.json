@@ -40,6 +40,10 @@
       "buildFiles": ["cyb_timer.h", "cyb_timer.c"],
       "initializationFunction": "cyb_timer_init",
       "loopActions": ["cyb_timer_update"],
+      "parameters": {
+        "tickMs": {"macro": "CYB_TICK_MS", "type": "unsigned long", "default": 100,
+                   "description": "the period of TIME_TICK, ms"}
+      },
       "signals": {
         "TIME_TICK": {"description": "every CYB_TICK_MS (100) ms"},
         "TIME_TICK_1S": {"description": "every second"},
@@ -80,6 +84,12 @@
       "buildFiles": ["cyb_buttons.h", "cyb_buttons.c"],
       "initializationFunction": "cyb_buttons_init",
       "loopActions": ["cyb_buttons_update"],
+      "parameters": {
+        "longMs": {"macro": "CYB_BUTTON_LONG_MS", "type": "unsigned long", "default": 1500,
+                   "description": "a press held this long raises ..._LONG, ms"},
+        "stableMs": {"macro": "CYB_BUTTON_STABLE_MS", "type": "unsigned long", "default": 20,
+                     "description": "a level counts when it has held this long, ms"}
+      },
       "signals": {
         "BUTTON_A_DOWN": {"description": "the button A is pressed"},
         "BUTTON_A_UP": {"description": "the button A is released"},
@@ -104,6 +114,12 @@
       "buildFiles": ["cyb_display.h", "cyb_display.c", "cyb_font.h", "cyb_font.c"],
       "initializationFunction": "cyb_display_init",
       "loopActions": ["cyb_display_update"],
+      "parameters": {
+        "scrollMs": {"macro": "CYB_SCROLL_MS", "type": "unsigned long", "default": 120,
+                     "description": "the default step of a scroll, ms"},
+        "scrollSize": {"macro": "CYB_SCROLL_SIZE", "type": "unsigned", "default": 64,
+                       "description": "the bytes of a scrolled text with its end"}
+      },
       "signals": {"DISPLAY_DONE": {"description": "a scroll or an animation ended by itself"}},
       "methods": {
         "hal_display_show": {
@@ -174,6 +190,10 @@
       "buildFiles": ["cyb_pins.h", "cyb_pins.c"],
       "initializationFunction": "cyb_pins_init",
       "loopActions": ["cyb_pins_update"],
+      "parameters": {
+        "pwmPeriodUs": {"macro": "CYB_PWM_PERIOD_US", "type": "unsigned long", "default": 20000,
+                        "description": "the period of the PWM and the servos, us"}
+      },
       "signals": {
         "PIN0_DOWN": {"description": "the pad P0 is touched together with GND"},
         "PIN0_UP": {"description": "the pad P0 is released"},
@@ -245,6 +265,12 @@
       "buildFiles": ["cyb_motion.h", "cyb_motion.c"],
       "initializationFunction": "cyb_motion_init",
       "loopActions": ["cyb_motion_update"],
+      "parameters": {
+        "periodMs": {"macro": "CYB_MOTION_PERIOD_MS", "type": "unsigned long", "default": 20,
+                     "description": "the period of the samples, ms"},
+        "compassSpanNt": {"macro": "CYB_COMPASS_SPAN_NT", "type": "long", "default": 30000,
+                          "description": "the span of every axis of the magnetometer before the heading, nT"}
+      },
       "signals": {
         "GESTURE_SHAKE": {"description": "the board is shaken"},
         "GESTURE_FREEFALL": {"description": "the board falls"},
@@ -276,6 +302,10 @@
       "buildFiles": ["cyb_radio.h", "cyb_radio.c"],
       "initializationFunction": "cyb_radio_init",
       "loopActions": ["cyb_radio_update"],
+      "parameters": {
+        "queue": {"macro": "CYB_RADIO_QUEUE", "type": "unsigned", "default": 4,
+                  "description": "the packets waiting for the loop"}
+      },
       "signals": {"RADIO_RECEIVED": {"description": "a packet of the group is received"}},
       "methods": {
         "hal_radio_group": {"parameters": [{"name": "group", "type": "int"}], "description": "the group, 0..255"},

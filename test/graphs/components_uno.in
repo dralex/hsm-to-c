@@ -1,0 +1,12 @@
+# a click of A: released before the long press of 500 ms
+@A 1
++20
++300
+@A 0
++20
+# a long press of A: 500 ms
+@A 1
++20
++600
+@A 0
++20

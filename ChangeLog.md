@@ -47,7 +47,13 @@ Added:
   B (D3), with the functions and the events of the micro:bit, optional; the
   same modules on the Linux console, driven by the lines `@A`, `@B`, `@PIN`,
   `@ANALOG`, their outputs printed;
-- the micro:bit: `hal_analog_reference()`, the supply or the 1.2 V band gap.
+- the micro:bit: `hal_analog_reference()`, the supply or the 1.2 V band gap;
+- the parameters of a component (`parameters`: the macro, the type or the
+  values, the default), set by `CGML_COMPONENT <type>` of the diagram and
+  written into the generated `cyb_config.h`; the knobs of the platform HAL
+  declared: the tick, the button pins (Arduino Uno), the long press, the
+  debounce, the serial speed (Arduino Uno), the scroll, the PWM period, the
+  motion sampling, the compass span, the radio queue (micro:bit).
 
 Changed:
 - the plugin has the same actions on every platform, their texts naming none;
@@ -56,6 +62,9 @@ Changed:
   diagram, the current one first (CyberiadaPro with the plugin API 0.18);
 - `hsmc-build --upload` of the Linux console builds the program and names it
   instead of failing;
+- a `CGML_COMPONENT` comment sets the parameters of a module instead of being
+  ignored: its identifier is the type, an unknown type, parameter or value
+  refuses the diagram;
 - the plugin takes the platform from `platform/` of the diagram only: the
   parameter Platform is gone, check, generate, build and upload need
   `platform/`; `hsmc-build --run` and `hsmc session` build for the platform

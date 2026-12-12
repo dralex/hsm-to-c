@@ -24,6 +24,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -43,6 +44,7 @@ from hsmc.manifest import ManifestError, Platform, load_project  # pylint: disab
 
 GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
 BASIC = os.path.join(GRAPHS, 'basic.graphml')
+BUTTONS = os.path.join(GRAPHS, 'buttons.graphml')
 PLATFORM = 'LinuxConsole'
 
 
@@ -50,6 +52,21 @@ def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8') as out:
         out.write(text)
+
+
+def read(path):
+    """The text of a file."""
+    with open(path, encoding='utf-8') as source:
+        return source.read()
+
+
+def with_components(text, *components):
+    """The diagram text with CGML_COMPONENT comments (id, body), the element c<id>."""
+    nodes = ''.join('    <node id="c{0}">\n      <data key="dNote">formal</data>\n'
+                    '      <data key="dName">CGML_COMPONENT {0}</data>\n'
+                    '      <data key="dData">{1}</data>\n    </node>\n'.format(ident, body)
+                    for ident, body in components)
+    return text.replace('  </graph>\n</graphml>', nodes + '  </graph>\n</graphml>')
 
 
 def raises(function, error, words):
@@ -285,11 +302,11 @@ def test_display_literals(work):
 def test_notices(work):
     with open(BASIC, encoding='utf-8') as source:
         text = source.read()
-    # an unreachable state, a second unguarded transition, a component declaration
+    # an unreachable state, a second unguarded transition, a component with priority
     extra = ('    <node id="n9">\n      <data key="dName">Lost</data>\n    </node>\n'
              '    <node id="nC">\n      <data key="dNote">formal</data>\n'
-             '      <data key="dName">CGML_COMPONENT timer1</data>\n'
-             '      <data key="dData">type/ Timer</data>\n    </node>\n'
+             '      <data key="dName">CGML_COMPONENT timer</data>\n'
+             '      <data key="dData">type/ timer\n\npriority/ 10</data>\n    </node>\n'
              '    <edge id="eX" source="n2" target="n2">\n'
              '      <data key="dData">STOP/</data>\n    </edge>\n')
     noisy = os.path.join(work, 'noisy.graphml')
@@ -297,14 +314,14 @@ def test_notices(work):
     generator = Generator(noisy)
     code = generator.machine_code()
     joined = '\n'.join(generator.warnings)
-    for words in ("'Lost': unreachable", 'never taken', 'CGML_COMPONENT'):
+    for words in ("'Lost': unreachable", 'never taken', 'priority and shared are ignored'):
         if words not in joined:
             return 'no warning "{}" in:\n{}'.format(words, joined)
     if 'state_Lost' in code or code.count('case STOP_SIG:') != 1:
         return 'the code of the unreachable state or of the second transition'
     elements = {getattr(w, 'element', None) for w in generator.warnings}
-    if not {'n9', 'e4', 'eX'} <= elements:
-        return 'the warnings do not name n9, e4, eX: {}'.format(elements)
+    if not {'n9', 'e4', 'eX', 'nC'} <= elements:
+        return 'the warnings do not name n9, e4, eX, nC: {}'.format(elements)
     return None
 
 
@@ -429,6 +446,128 @@ def test_uno_modules():
     return None
 
 
+def test_parameters(work):
+    """The parameters of a component: the fields, the C text of a value."""
+    path = os.path.join(work, 'parameters', 'hal', PLATFORM + '.json')
+
+    def load(parameters, warnings=None):
+        write(path, json.dumps({'components': {'k': {'parameters': parameters}}}))
+        return load_project(path, PLATFORM, [] if warnings is None else warnings)[0].parameters
+
+    warnings = []
+    parameters = load({'n': {'macro': 'N', 'type': 'unsigned long', 'default': 7, 'colour': 1},
+                       'l': {'macro': 'L', 'type': 'long'}, 'i': {'macro': 'I', 'type': 'int'},
+                       'c': {'macro': 'C', 'type': [1, 'two'], 'default': 'two'}}, warnings)
+    texts = [parameters['n'].c_text(v) for v in ('7', ' 0x1F ', '7UL', 'F_CPU', '"V 1"',
+                                                  'F_CPU / 1000')]
+    texts += [parameters['l'].c_text('-3'), parameters['i'].c_text('5')]
+    expected = ['7UL', '0x1FUL', '7UL', 'F_CPU', '"V 1"', '(F_CPU / 1000)', '-3L', '5']
+    if texts != expected or parameters['c'].choices != ['1', 'two'] or \
+       parameters['n'].default != '7' or len(warnings) != 1 or 'colour' not in warnings[0]:
+        return '{} {} {}'.format(texts, parameters['c'].choices, warnings)
+    for data, words in [({'macro': 'two words'}, 'not a C identifier'),
+                        ({'macro': 'M', 'type': 5}, 'a C type or a list'),
+                        ({'macro': 'M', 'type': [1, 2], 'default': 3}, 'not one of the values'),
+                        ({'macro': 'M', 'default': True}, 'a number or C text'),
+                        ({'macro': 'M', 'optional': 'no'}, 'true or false')]:
+        problem = raises(lambda d=data: load({'p': d}), ManifestError, words)
+        if problem:
+            return '{}: {}'.format(data, problem)
+    return None
+
+
+def test_parameter_defaults():
+    """Every #ifndef default of a platform header is a parameter of its
+    component with the same text; the header includes cyb_config.h."""
+    knob = re.compile(r'^#ifndef (CYB_\w+)\n#define \1 (\S+)$', re.M)
+    for ident in places.platforms():
+        for component in places.load_platform(ident, []).components:
+            headers = ''.join(read(f) for f in component.files if f.endswith('.h'))
+            knobs = dict(knob.findall(headers))
+            declared = {p.macro: p.c_text(p.default) for p in component.parameters.values()}
+            if knobs != declared:
+                return '{} {}: the headers {}, the parameters {}'.format(ident, component.name,
+                                                                        knobs, declared)
+            if knobs and '#include "cyb_config.h"' not in headers:
+                return '{} {}: no cyb_config.h'.format(ident, component.name)
+    return None
+
+
+def test_components(work):
+    """CGML_COMPONENT sets the parameters of a module: cyb_config.h, the
+    target, the refusals naming the comment."""
+    text = read(BUTTONS)
+    uno = text.replace('platformLanguage/ C', 'platform/ ArduinoUno\n\nplatformLanguage/ C')
+
+    def generate(name, diagram, components, **options):
+        path = os.path.join(work, name + '.graphml')
+        write(path, with_components(diagram, *components))
+        options.setdefault('platform', PLATFORM)
+        return Generator(path, **options)
+
+    # the value of the diagram, the defaults, a declared module the diagram does not use
+    generator = generate('set', text, [('buttons', 'type/ buttons\n\nlongMs/ 500'),
+                                       ('serial', 'type/ serial')])
+    config = generator.config_header()
+    if '#define CYB_BUTTON_LONG_MS 500UL' not in config or \
+       '#define CYB_BUTTON_STABLE_MS 20UL' not in config or \
+       '/* buttons: CGML_COMPONENT buttons */' not in config or \
+       'serial' not in [c.name for c in generator.components]:
+        return 'the console: {}\n{}'.format([c.name for c in generator.components], config)
+    # an Uno diagram: its parameters on the board, those the console has on the console
+    components = [('buttons', 'type/ buttons\n\npinA/ 4\n\nlongMs/ 500'),
+                  ('serial', 'type/ serial\n\nbaud/ 9600')]
+    board = generate('uno', uno, components, platform='ArduinoUno').config_header()
+    console = generate('uno', uno, components).config_header()
+    if any(line not in board for line in ('#define CYB_BUTTON_A_PIN 4 ', '#define CYB_BUTTON_B_PIN 3 ',
+                                          '#define CYB_SERIAL_BAUD 9600UL',
+                                          '#define CYB_BUTTON_LONG_MS 500UL')):
+        return 'the board:\n' + board
+    if 'CYB_BUTTON_A_PIN' in console or 'CYB_SERIAL_BAUD' in console or \
+       '#define CYB_BUTTON_LONG_MS 500UL' not in console:
+        return 'the console of the board:\n' + console
+    cases = [('retarget', uno, components, {'platform': 'MicrobitV1'},
+              "has no parameter 'pinA' on MicrobitV1"),
+             ('ident', text, [('keys', 'type/ buttons')], {}, 'the identifier is the type'),
+             ('type', text, [('lcd', 'type/ lcd')], {}, 'is not a component of LinuxConsole'),
+             ('name', text, [('buttons', 'type/ buttons\n\npinC/ 4')], {},
+              "has no parameter 'pinC' on LinuxConsole"),
+             ('choice', uno, [('buttons', 'type/ buttons\n\npinA/ 25')], {'platform': 'ArduinoUno'},
+              "pinA is '25', not one of 0, 1"),
+             ('lines', text, [('buttons', 'type/ buttons\n\nlongMs/ 500\n600')], {},
+              'longMs takes one line')]
+    for name, diagram, declared, options, words in cases:
+        try:
+            generate(name, diagram, declared, **options)
+        except GeneratorError as e:
+            if words not in str(e) or e.element != 'c' + declared[0][0]:
+                return '{}: {} (element {})'.format(name, e, e.element)
+            continue
+        return '{}: not refused'.format(name)
+    # a project component: a required parameter, an expression, an optional one left out
+    project = os.path.join(work, 'lcd')
+    hal = os.path.join(project, 'hal')
+    write(os.path.join(hal, 'lcd.h'), '')
+    lcd = {'optional': True, 'buildFiles': ['lcd.h'], 'parameters': {
+        'address': {'macro': 'LCD_ADDRESS', 'type': 'int'},
+        'rows': {'macro': 'LCD_ROWS', 'type': 'unsigned', 'default': 2},
+        'speed': {'macro': 'LCD_SPEED', 'optional': True}}}
+    write(os.path.join(hal, PLATFORM + '.json'), json.dumps({'components': {'lcd': lcd}}))
+    config = generate('lcd', text, [('lcd', 'type/ lcd\n\naddress/ 0x20 + 7')],
+                      project=project).config_header()
+    if '#define LCD_ADDRESS (0x20 + 7)' not in config or '#define LCD_ROWS 2U' not in config \
+       or 'LCD_SPEED' in config:
+        return 'the project component:\n' + config
+    problem = raises(lambda: generate('lcd', text, [('lcd', 'type/ lcd')], project=project),
+                     GeneratorError, "the component 'lcd' needs the parameter 'address'")
+    if problem:
+        return 'a required parameter: ' + problem
+    lcd['parameters']['rows']['macro'] = 'CYB_TICK_MS'
+    write(os.path.join(hal, PLATFORM + '.json'), json.dumps({'components': {'lcd': lcd}}))
+    return raises(lambda: generate('lcd', text, [('lcd', 'type/ lcd\n\naddress/ 1')],
+                                   project=project), GeneratorError, 'CYB_TICK_MS is defined by')
+
+
 def new_project(argv, path=None):
     """The exit code and the output of hsmc-new, PATH replaced when given."""
     out, err = io.StringIO(), io.StringIO()
@@ -514,6 +653,9 @@ def main():
                            ('libraries', lambda: test_libraries(work)),
                            ('optional', lambda: test_optional(work)),
                            ('uno modules', test_uno_modules),
+                           ('parameters', lambda: test_parameters(work)),
+                           ('parameter defaults', test_parameter_defaults),
+                           ('components', lambda: test_components(work)),
                            ('new project', lambda: test_new_project(work))]:
             problem = case()
             if problem:

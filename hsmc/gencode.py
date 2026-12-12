@@ -41,6 +41,7 @@ MAX_DEPTH = 8                   # CYB_MAX_DEPTH of the dispatcher: the path hold
 HEADER = 'sm.h'
 MACHINE = 'sm.c'
 TRACE_HEADER = 'cyb_trace.h'
+CONFIG_HEADER = 'cyb_config.h'
 TOP = '&CybHsm_top'
 ROOT_INITIAL = 'initial_machine'
 TERMINATED = 'sm_terminated'
@@ -116,16 +117,46 @@ def comment(text):
     return '/* ' + text.replace('*/', '* /') + ' */'
 
 
-def read_meta(diagram):
-    """platform and platformLanguage of CGML_META, empty when absent."""
+def open_document(diagram):
+    """The CyberiadaML document, for what hsmd does not keep."""
     backend = hsmd.reader.CyberiadaML
     document = backend.LocalDocument()
     try:
         document.open(diagram, backend.formatDetect, backend.geometryFormatNone)
     except Exception as e:  # pylint: disable=broad-except
         raise GeneratorError(str(e)) from e
+    return document
+
+
+def meta_of(document):
+    """platform and platformLanguage of CGML_META, empty when absent."""
     meta = document.get_meta()
     return meta.get_string('platform').strip(), meta.get_string('platformLanguage').strip()
+
+
+def read_meta(diagram):
+    """platform and platformLanguage of the diagram."""
+    return meta_of(open_document(diagram))
+
+
+def component_elements(document):
+    """The elements of the component comments, which hsmd does not keep:
+    (machine, component) -> element."""
+    backend = hsmd.reader.CyberiadaML
+    prefix = hsmd.reader.COMPONENT_PREFIX
+    found = {}
+
+    def walk(machine, elements):
+        for element in elements:
+            etype = element.get_type()
+            if etype == backend.elementFormalComment and element.get_name().startswith(prefix):
+                found[(machine, element.get_name()[len(prefix):].strip())] = element.get_id()
+            elif etype in (backend.elementSimpleState, backend.elementCompositeState):
+                walk(machine, element.get_children())
+
+    for machine in document.get_state_machines():
+        walk(machine.get_id(), machine.get_children())
+    return found
 
 
 def fill(text, values):
@@ -178,8 +209,10 @@ class Generator:
         except hsmd.reader.DocumentError as e:
             raise GeneratorError(str(e)) from e
         self.machine = self.__select(machines, main)
-        ident, language = read_meta(diagram)
-        ident = platform or ident
+        document = open_document(diagram)
+        meta_platform, language = meta_of(document)
+        self.elements = component_elements(document)
+        ident = platform or meta_platform
         if not ident:
             raise GeneratorError("{}: no platform: set platform/ in CGML_META or use "
                                  "--platform".format(diagram))
@@ -189,17 +222,22 @@ class Generator:
         try:
             self.platform = places.load_platform(ident, self.warnings)
             self.project = places.project_dir(diagram, project)
-            path = places.hal_file(self.project, ident)
-            components = load_project(path, ident, self.warnings) if os.path.isfile(path) else []
+            components = self.platform.components + self.__project(ident, self.warnings)
+            # the components the diagram sets: its own platform's, on its runOn one too
+            self.target, targets = ident, components
+            own = self.__own_platform(meta_platform, ident)
+            if own is not None:
+                self.target = own.id
+                targets = own.components + self.__project(own.id, [])
             self.dispatcher = places.dispatcher_dir()
         except ManifestError as e:
             raise GeneratorError(str(e)) from e
         self.sections = conventions.sections(machines)
-        self.components = self.__used(self.platform.components + components)
+        declared = self.__declared(targets)
+        self.components = self.__used(components, declared)
+        self.config = self.__config(declared)
         if conventions.SECTION_ARGUMENTS in self.sections:
             self.warnings.append("the Arguments comment is ignored by this generator")
-        if any(machine.components for machine in machines):
-            self.warnings.append("the CGML_COMPONENT comments are ignored by this generator")
         self.__check()
         self.reachable = self.__reachable()
         self.signals = self.__signals()
@@ -227,9 +265,92 @@ class Generator:
             self.warnings.append("one machine a program: {} ignored".format(', '.join(others)))
         return chosen
 
-    def __used(self, components):
-        """The components of the program: an optional one only when it is used."""
-        if not any(c.optional for c in components):
+    def __project(self, ident, warnings):
+        """The components of the project HAL of a platform."""
+        path = places.hal_file(self.project, ident)
+        return load_project(path, ident, warnings) if os.path.isfile(path) else []
+
+    @staticmethod
+    def __own_platform(meta, ident):
+        """The platform of the diagram when the program is built for its runOn
+        platform: it owns the parameters; else None."""
+        if not meta or meta == ident:
+            return None
+        try:
+            own = places.load_platform(meta, [])
+        except ManifestError:
+            return None
+        return own if own.run_on == ident else None
+
+    def __declared(self, targets):
+        """The CGML_COMPONENT declarations of the machine, checked against the
+        components of the target: type -> declaration."""
+        known = {c.name: c for c in targets}
+        declared = {}
+        for declaration in self.machine.components:
+            element = self.elements.get((declaration.machine, declaration.id))
+            where = "{}: the component '{}'".format(self.machine.where(), declaration.id)
+            if declaration.id != declaration.type:
+                raise GeneratorError("{} has the type '{}': the identifier is the type".format(
+                    where, declaration.type), element)
+            component = known.get(declaration.type)
+            if component is None:
+                raise GeneratorError("{} is not a component of {}".format(where, self.target),
+                                     element)
+            if declaration.priority is not None or declaration.shared is not None:
+                self.warnings.append(Remark("{}: priority and shared are ignored by this "
+                                            "generator".format(where), element))
+            for name, value in declaration.parameters.items():
+                parameter = component.parameters.get(name)
+                if parameter is None:
+                    raise GeneratorError("{} has no parameter '{}' on {}".format(
+                        where, name, self.target), element)
+                value = value.strip()
+                if not value or '\n' in value:
+                    raise GeneratorError("{}: {} takes one line".format(where, name), element)
+                if parameter.choices is not None and value not in parameter.choices:
+                    raise GeneratorError("{}: {} is '{}', not one of {}".format(
+                        where, name, value, ', '.join(parameter.choices)), element)
+            declared[declaration.type] = declaration
+        return declared
+
+    def __config(self, declared):
+        """The lines of cyb_config.h: every parameter of the components of the
+        program, the value of the diagram or the default."""
+        lines = []
+        macros = {}
+        for component in self.components:
+            declaration = declared.get(component.name)
+            values = declaration.parameters if declaration is not None else {}
+            group = []
+            for parameter in component.parameters.values():
+                if parameter.macro in macros:
+                    raise GeneratorError("{}: the macro {} is defined by {} too".format(
+                        component.where, parameter.macro, macros[parameter.macro]))
+                macros[parameter.macro] = component.where
+                value = values.get(parameter.name, parameter.default)
+                if value is None:
+                    if parameter.optional:
+                        continue
+                    element = None if declaration is None else self.elements.get(
+                        (declaration.machine, declaration.id))
+                    raise GeneratorError("{}: the component '{}' needs the parameter '{}'".format(
+                        self.machine.where(), component.name, parameter.name), element)
+                group.append(('#define {} {}'.format(parameter.macro, parameter.c_text(value)),
+                              parameter.name))
+            if group:
+                title = component.name
+                if declaration is not None:
+                    title += ': CGML_COMPONENT ' + component.name
+                width = max(len(line) for line, _ in group) + 2
+                lines += [comment(title)] + [line.ljust(width) + comment(name)
+                                             for line, name in group] + ['']
+        return lines
+
+    def __used(self, components, declared):
+        """The components of the program: an optional one only when it is
+        declared or used."""
+        if not any(c.optional and c.name not in declared for c in components):
             return components
         texts = []
         triggers = set()
@@ -253,7 +374,7 @@ class Generator:
         names = set(IDENTIFIER.findall('\n'.join(texts))) | triggers
         unraised = triggers - {s for c in components for s in c.signals}
         return [c for c in components
-                if not c.optional or names & (set(c.methods) | set(c.signals))
+                if not c.optional or c.name in declared or names & (set(c.methods) | set(c.signals))
                 or (c.input_events and unraised)]
 
     def __check(self):
@@ -557,10 +678,19 @@ class Generator:
                    '#ifdef __cplusplus', '}', '#endif', '', '#endif')
         return writer.text()
 
+    def config_header(self):
+        """The text of cyb_config.h."""
+        writer = Writer(CONFIG_HEADER)
+        writer.add(self.__banner(), '', '#ifndef CYB_CONFIG_H', '#define CYB_CONFIG_H', '',
+                   *self.config)
+        writer.add('#endif')
+        return writer.text()
+
     def machine_code(self, scripts=()):
         """The text of sm.c."""
         writer = Writer(MACHINE)
-        writer.add(self.__banner(), '', '#include <string.h>', '', '#include "{}"'.format(HEADER),
+        writer.add(self.__banner(), '', '#include "{}"'.format(CONFIG_HEADER),
+                   '#include <string.h>', '', '#include "{}"'.format(HEADER),
                    '#include "{}"'.format(TRACE_HEADER))
         headers = [os.path.basename(s) for s in scripts if s.endswith('.h')]
         writer.add(*['#include "{}"'.format(f) for f in self.__imports() + headers])
@@ -647,7 +777,7 @@ class Generator:
         templates = [(source, string.Template(target).substitute(sketch=self.sketch))
                      for source, target in templates]
         sources = {}
-        for name in [HEADER, MACHINE] + [target for _, target in templates]:
+        for name in [CONFIG_HEADER, HEADER, MACHINE] + [target for _, target in templates]:
             sources[name] = None
         unique = []
         for path, name in copies:
@@ -673,7 +803,8 @@ class Generator:
         }
         os.makedirs(outdir, exist_ok=True)
         written = []
-        for name, text in [(HEADER, self.header()), (MACHINE, self.machine_code(scripts))]:
+        for name, text in [(CONFIG_HEADER, self.config_header()), (HEADER, self.header()),
+                           (MACHINE, self.machine_code(scripts))]:
             written.append(_write_text(os.path.join(outdir, name), text))
         for path, name in unique:
             target = os.path.join(outdir, name)

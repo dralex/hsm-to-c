@@ -23,6 +23,8 @@
 #ifndef CYB_RADIO_H
 #define CYB_RADIO_H
 
+#include "cyb_config.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif

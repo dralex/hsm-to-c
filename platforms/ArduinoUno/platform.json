@@ -32,6 +32,10 @@
       "buildFiles": ["cyb_timer.h", "cyb_timer.c"],
       "initializationFunction": "cyb_timer_init",
       "loopActions": ["cyb_timer_update"],
+      "parameters": {
+        "tickMs": {"macro": "CYB_TICK_MS", "type": "unsigned long", "default": 100,
+                   "description": "the period of TIME_TICK, ms"}
+      },
       "signals": {
         "TIME_TICK": {"description": "every CYB_TICK_MS (100) ms"},
         "TIME_TICK_1S": {"description": "every second"},
@@ -54,6 +58,10 @@
       "buildFiles": ["cyb_serial.h", "cyb_serial.cpp"],
       "initializationFunction": "cyb_serial_init",
       "loopActions": ["cyb_serial_update"],
+      "parameters": {
+        "baud": {"macro": "CYB_SERIAL_BAUD", "type": "unsigned long", "default": 115200,
+                 "description": "the speed of the port, baud"}
+      },
       "methods": {
         "hal_print": {
           "parameters": [{"name": "s", "type": "const char *"}],
@@ -102,6 +110,16 @@
       "buildFiles": ["cyb_buttons.h", "cyb_buttons.c"],
       "initializationFunction": "cyb_buttons_init",
       "loopActions": ["cyb_buttons_update"],
+      "parameters": {
+        "pinA": {"macro": "CYB_BUTTON_A_PIN", "type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], "default": 2,
+                 "description": "the pin of the button A"},
+        "pinB": {"macro": "CYB_BUTTON_B_PIN", "type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], "default": 3,
+                 "description": "the pin of the button B"},
+        "longMs": {"macro": "CYB_BUTTON_LONG_MS", "type": "unsigned long", "default": 1500,
+                   "description": "a press held this long raises ..._LONG, ms"},
+        "stableMs": {"macro": "CYB_BUTTON_STABLE_MS", "type": "unsigned long", "default": 20,
+                     "description": "a level counts when it has held this long, ms"}
+      },
       "signals": {
         "BUTTON_A_DOWN": {"description": "the button A is pressed"},
         "BUTTON_A_UP": {"description": "the button A is released"},

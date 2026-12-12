@@ -24,6 +24,8 @@
 #ifndef CYB_MOTION_H
 #define CYB_MOTION_H
 
+#include "cyb_config.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif

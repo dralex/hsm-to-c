@@ -31,6 +31,8 @@ LIST_FIELDS = ('importFiles', 'buildFiles', 'loopActions', 'libraries')
 DICT_FIELDS = ('signals', 'methods')
 FLAG_FIELDS = ('optional', 'inputEvents')
 FUNCTION_FIELD = 'initializationFunction'
+PARAMETERS_FIELD = 'parameters'
+PARAMETER_FIELDS = ('macro', 'type', 'default', 'optional', 'name', 'description')
 # the lapki-compiler fields this tool does not use
 IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'name',
                   'description', 'initializationParameters')
@@ -47,6 +49,13 @@ PROJECT_FIELDS = ('platform', 'components')
 COMMAND_FIELDS = ('build', 'upload', 'run', 'session')
 PLATFORM_FILE = 'platform.json'
 USB_ID = re.compile(r'^[0-9a-f]{4}:[0-9a-f]{4}$')
+# the value of a parameter: an integer literal takes the suffix of its type,
+# a single token is written as it is, other text in parentheses
+INTEGER = re.compile(r'^-?(0[xX][0-9a-fA-F]+|[0-9]+)$')
+TOKEN = re.compile(r'^(-?[0-9][0-9A-Za-z_.]*|[A-Za-z_][A-Za-z0-9_]*'
+                   r'|"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')$')
+SUFFIXES = {'unsigned': 'U', 'unsigned int': 'U', 'long': 'L', 'long int': 'L',
+            'unsigned long': 'UL', 'unsigned long int': 'UL', 'long unsigned': 'UL'}
 
 
 class ManifestError(Exception):
@@ -79,8 +88,66 @@ def _flag(data, key, where):
     return value
 
 
+def _value_text(value, where):
+    """A number or C text of the description as C text."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ManifestError("{}: a number or C text expected".format(where))
+    return value if isinstance(value, str) else str(value)
+
+
+def _parameter_type(ctype, where):
+    """The C type and the list of the values of a parameter, None when absent."""
+    if isinstance(ctype, list):
+        return None, [_value_text(v, where) for v in ctype]
+    if ctype is None:
+        return None, None
+    if not isinstance(ctype, str):
+        raise ManifestError("{}: a C type or a list of values expected".format(where))
+    return ' '.join(ctype.split()), None
+
+
+class Parameter:
+    """A compile-time parameter of a component: a macro of cyb_config.h."""
+
+    def __init__(self, name, data, where, warnings):
+        self.name = name
+        if not isinstance(data, dict):
+            raise ManifestError("{}: an object expected".format(where))
+        _unknown(data, PARAMETER_FIELDS, where, warnings)
+        self.macro = data.get('macro')
+        if not isinstance(self.macro, str) or not C_IDENTIFIER.match(self.macro):
+            raise ManifestError("{}: the macro is not a C identifier".format(where))
+        self.type, self.choices = _parameter_type(data.get('type'), where + ', type')
+        self.default = None
+        if 'default' in data:
+            self.default = _value_text(data['default'], where + ', default')
+            if self.choices is not None and self.default not in self.choices:
+                raise ManifestError("{}: the default {} is not one of the values".format(
+                    where, self.default))
+        self.optional = _flag(data, 'optional', where)
+        self.description = data.get('description', '')
+
+    def c_text(self, value):
+        """The value as the text of the macro."""
+        value = value.strip()
+        if INTEGER.match(value):
+            return value + SUFFIXES.get(self.type, '')
+        if TOKEN.match(value):
+            return value
+        return '(' + value + ')'
+
+
+def _parameters(data, where, warnings):
+    """The parameters of a component by their names."""
+    parameters = data.get(PARAMETERS_FIELD, {})
+    if not isinstance(parameters, dict):
+        raise ManifestError("{}, {}: an object expected".format(where, PARAMETERS_FIELD))
+    return {name: Parameter(name, value, "{}, parameter '{}'".format(where, name), warnings)
+            for name, value in parameters.items()}
+
+
 class Component:
-    """A module of the HAL: its files, its calls, its events."""
+    """A module of the HAL: its files, its calls, its events, its parameters."""
 
     def __init__(self, name, data, base, where, warnings):
         self.name = name
@@ -90,7 +157,7 @@ class Component:
             raise ManifestError("{}: an object expected".format(where))
         for key in data:
             if key not in (LIST_FIELDS + DICT_FIELDS + FLAG_FIELDS + IGNORED_FIELDS +
-                           (FUNCTION_FIELD,)):
+                           (FUNCTION_FIELD, PARAMETERS_FIELD)):
                 warnings.append("{}: unknown field '{}'".format(where, key))
         values = {}
         for key in LIST_FIELDS:
@@ -122,6 +189,7 @@ class Component:
         for path in self.files:
             if not os.path.isfile(path):
                 raise ManifestError("{}: no file {}".format(where, path))
+        self.parameters = _parameters(data, where, warnings)
 
 
 def _templates(data, directory, where):

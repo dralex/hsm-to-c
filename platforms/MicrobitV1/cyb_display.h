@@ -23,6 +23,8 @@
 #ifndef CYB_DISPLAY_H
 #define CYB_DISPLAY_H
 
+#include "cyb_config.h"
+
 #include <stdint.h>
 
 #ifdef __cplusplus

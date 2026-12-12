@@ -23,6 +23,8 @@
 #ifndef CYB_TIMER_H
 #define CYB_TIMER_H
 
+#include "cyb_config.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
