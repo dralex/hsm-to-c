@@ -109,6 +109,18 @@ def test_input(work):
     return None
 
 
+def test_upload_here(work):
+    """--upload of the console: the program built and named, no port asked."""
+    out = os.path.join(work, 'here')
+    result = hsmc(['build', '--platform', 'LinuxConsole', '--out', out, '--upload',
+                   os.path.join(GRAPHS, 'basic.graphml')])
+    program = os.path.join(out, 'here')     # the sketch takes the name of its directory
+    if (result.returncode != 0 or not os.access(program, os.X_OK)
+            or 'the program runs on this computer: {}'.format(program) not in result.stdout):
+        return 'exit {}\n{}{}'.format(result.returncode, result.stdout, result.stderr)
+    return None
+
+
 def _program(directory, name, text):
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, name)
@@ -309,6 +321,7 @@ def main():
     failed = 0
     try:
         for name, case in [('diagnostics', test_diagnostics), ('input', test_input),
+                           ('upload here', test_upload_here),
                            ('detect', test_detect), ('detect sysfs', test_detect_sysfs),
                            ('upload', test_upload), ('upload make', test_upload_make),
                            ('no toolchain', test_no_toolchain), ('port access', test_port_access),

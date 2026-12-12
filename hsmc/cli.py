@@ -94,7 +94,7 @@ def build(argv=None):
                         help='the toolchain of the platform; the first one installed by default')
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--upload', action='store_true',
-                        help='upload the program to the controller')
+                        help='upload the program to the controller (the Linux console: name it)')
     action.add_argument('--run', action='store_true', help='run the program')
     parser.add_argument('--realtime', action='store_true',
                         help='run on the wall clock (the Linux console)')
@@ -135,26 +135,13 @@ def _build(prog, args, findings):
         if len(platform.toolchains) > 1:
             print('{}: the toolchain {}'.format(prog, toolchain.id))
         _check_libraries(generator, toolchain)
-        for key, wanted in (('upload', args.upload), ('run', args.run)):
-            if wanted and toolchain.commands.get(key) is None:
-                raise ManifestError('the platform {} has no {} command'.format(platform.id, key))
-        if args.run:
-            places.check_run_tools(toolchain)
-        port = args.port
-        if args.upload and platform.drive is not None:
-            port = drive.find(platform.drive, port)
-            print('{}: the drive {}'.format(prog, port))
-        elif args.upload:
-            if not port:
-                port = arduino.detect_port(platform, toolchain)
-                print('{}: the port {}'.format(prog, port))
-            arduino.check_port(port)
+        upload, port = _upload_port(prog, args, platform, toolchain)
         if args.run and args.realtime and platform.run_end is not None:
             raise ManifestError('--realtime: the program of {} runs on its emulator'.format(
                 platform.id))
         values = {'dir': os.path.abspath(outdir), 'sketch': generator.sketch, 'port': port or '',
                   'fqbn': platform.arduino['fqbn'] if platform.arduino else ''}
-        keys = ['build'] + (['upload'] if args.upload else []) + (['run'] if args.run else [])
+        keys = ['build'] + (['upload'] if upload else []) + (['run'] if args.run else [])
         commands = [(key, places.command(toolchain, key, values)) for key in keys]
         for key, command in commands:
             if command is None:
@@ -177,6 +164,9 @@ def _build(prog, args, findings):
             if key == 'upload' and platform.drive is not None:
                 warning = drive.wait(port, platform.drive, generator.sketch)
                 print('{}: {}'.format(prog, warning or 'the board took the program'))
+        if args.upload and not upload:
+            print('{}: the program runs on this computer: {}'.format(
+                prog, ' '.join(places.command(toolchain, 'run', values))))
     except places.ToolError as e:
         findings.append(found.error_finding(e, found.RULE_TOOLCHAIN))
         _error(prog, e)
@@ -185,6 +175,29 @@ def _build(prog, args, findings):
         findings.append(found.error_finding(e))
         return _error(prog, e)
     return 0
+
+
+def _upload_port(prog, args, platform, toolchain):
+    """(upload, port): a program of this computer has nothing to upload, the build
+    names it (D24); the drive or the port of the board."""
+    here = (args.upload and toolchain.commands.get('upload') is None
+            and toolchain.commands.get('run') is not None)
+    upload = args.upload and not here
+    for key, wanted in (('upload', upload), ('run', args.run)):
+        if wanted and toolchain.commands.get(key) is None:
+            raise ManifestError('the platform {} has no {} command'.format(platform.id, key))
+    if args.run:
+        places.check_run_tools(toolchain)
+    port = args.port
+    if upload and platform.drive is not None:
+        port = drive.find(platform.drive, port)
+        print('{}: the drive {}'.format(prog, port))
+    elif upload:
+        if not port:
+            port = arduino.detect_port(platform, toolchain)
+            print('{}: the port {}'.format(prog, port))
+        arduino.check_port(port)
+    return upload, port
 
 
 def _check_libraries(generator, toolchain):

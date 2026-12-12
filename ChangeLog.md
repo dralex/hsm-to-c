@@ -50,6 +50,12 @@ Added:
 - the micro:bit: `hal_analog_reference()`, the supply or the 1.2 V band gap.
 
 Changed:
+- the plugin has the same actions on every platform, their texts naming none;
+  the port and the toolchain are kept per diagram (the values stored for all
+  diagrams are not read); the state machine is chosen from the machines of the
+  diagram, the current one first (CyberiadaPro with the plugin API 0.18);
+- `hsmc-build --upload` of the Linux console builds the program and names it
+  instead of failing;
 - the plugin takes the platform from `platform/` of the diagram only: the
   parameter Platform is gone, check, generate, build and upload need
   `platform/`; `hsmc-build --run` and `hsmc session` build for the platform

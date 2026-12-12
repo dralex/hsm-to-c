@@ -22,6 +22,7 @@
 
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -48,6 +49,22 @@ if sys.argv[1:3] == ['board', 'list']:
           '[{{"name": "Arduino Uno", "fqbn": "arduino:avr:uno"}}]}}]}}' % os.environ['FAKE_PORT'])
 if sys.argv[1:3] == ['core', 'list']:
     print('arduino:avr 1.8.8 1.8.8 Arduino AVR Boards')
+'''
+# the texts of the actions name no platform (D24)
+PLATFORM_NAMES = re.compile(r'Arduino Uno|ArduinoUno|micro:?bit|Microbit|Linux|console',
+                            re.IGNORECASE)
+# a second machine named as the first: the editor lists both by their ids (EDIT-PLUG-66)
+SECOND_MACHINE = '''  <graph id="G1" edgedefault="directed">
+    <data key="dStateMachine"/>
+    <data key="dName">basic</data>
+    <node id="m0">
+      <data key="dVertex">initial</data>
+    </node>
+    <node id="m1">
+      <data key="dName">Other</data>
+    </node>
+    <edge id="f0" source="m0" target="m1"/>
+  </graph>
 '''
 SESSION_BASIC = '''expect-active n1
 event GO
@@ -177,6 +194,23 @@ def microbit_ready():
     return places.probe(toolchain) is None and shutil.which('qemu-system-arm') is not None
 
 
+def neutral():
+    """The same actions on every platform (D24): no platform in their texts, the list
+    of the machines, the port and the toolchain of the diagram."""
+    data = descriptor()
+    named = ['{} {}'.format(item['id'], key) for item in all_actions(data) + data['parameters']
+             for key in ('label', 'description', 'reason')
+             if PLATFORM_NAMES.search(item.get(key, ''))]
+    params = {p['id']: p for p in data['parameters']}
+    scopes = [params[ident]['scope'] for ident in ('port', 'toolchain')]
+    if named or not params['main'].get('machine') or scopes != ['document', 'document']:
+        print('FAIL neutral: {}, machine {}, scopes {}'.format(
+            named, params['main'].get('machine'), scopes))
+        return 1
+    print('ok   neutral')
+    return 0
+
+
 def commands():
     """Every action's argv expanded and run by the real commands."""
     data = descriptor()
@@ -199,7 +233,7 @@ def commands():
         cases = [('check', basic, {}, 0), ('generate', basic, {}, 0), ('build', basic, {}, 0),
                  ('build', basic, {'param:main': 'basic'}, 0),
                  ('scenario', basic, {'param:scenario': os.path.join(GRAPHS, 'basic.in')}, 0),
-                 ('upload', uno_copy(directory), {}, 0),
+                 ('upload', uno_copy(directory), {}, 0), ('upload', basic, {}, 0),
                  ('upload', uno_copy(directory), {'param:port': other_port,
                                                   'param:toolchain': 'arduino-cli'}, 0),
                  ('export', uno_copy(directory), {}, 0), ('export', basic, {}, 1)]
@@ -384,15 +418,15 @@ def actions(binary):
         code, out = batch(binary, bare, '--run-plugin', PLUGIN + ':upload', *run, env=env)
         failed += check('upload refused', code == 6 and 'Set platform/ in' in out, code, out)
         code, out = batch(binary, good, '--run-plugin', PLUGIN + ':upload', *run, env=env)
-        failed += check('upload console', 'the platform LinuxConsole has no upload command' in out,
-                        code, out)
+        failed += check('upload console', code == 0
+                        and 'the program runs on this computer' in out, code, out)
         ide = os.path.join(directory, 'ide')
         code, out = batch(binary, uno, '--run-plugin', PLUGIN + ':export', '--plugin-param',
                           'ide=' + ide, *run)
         failed += check('export', code == 0 and os.path.isfile(os.path.join(ide, 'uno', 'uno.ino'))
                         and not os.path.exists(os.path.join(ide, 'uno', 'Makefile')), code, out)
         code, out = batch(binary, good, '--run-plugin', PLUGIN + ':export', *run)
-        failed += check('export refused', code == 6 and 'platform/ ArduinoUno' in out, code, out)
+        failed += check('export refused', code == 6 and 'Arduino IDE' in out, code, out)
         failed += session(binary, good, SESSION_BASIC, directory, 'session basic')
         if os.path.isfile(BOX):
             box = os.path.join(directory, 'box')
@@ -401,6 +435,20 @@ def actions(binary):
             failed += session(binary, os.path.join(box, 'diagrams', 'hsm-box.graphml'),
                               SESSION_BOX, directory, 'session hsm-box')
     return failed
+
+
+def machines(binary):
+    """Two machines of one name: the editor passes the first by its id, an editor
+    before the machine list none (EDIT-PLUG-66)."""
+    with tempfile.TemporaryDirectory() as directory:
+        with open(os.path.join(GRAPHS, 'basic.graphml'), encoding='utf-8') as f:
+            text = f.read()
+        shared = os.path.join(directory, 'shared.graphml')
+        with open(shared, 'w', encoding='utf-8') as f:
+            f.write(text.replace('</graphml>', SECOND_MACHINE + '</graphml>'))
+        code, out = batch(binary, shared, '--run-plugin', PLUGIN + ':check', '--plugin-path', '.',
+                          '--dump-plugin')
+    return check('check two machines', code == 0 and "'basic' ignored" in out, code, out)
 
 
 def new_project(binary, newer):
@@ -436,7 +484,7 @@ def session(binary, diagram, script, directory, name):
 
 
 def main():
-    failed = installer() + translation() + commands()
+    failed = installer() + translation() + neutral() + commands()
     binary, newer = editor()
     if binary is None:
         print('skipped the editor part: no CyberiadaPro binary')
@@ -445,6 +493,7 @@ def main():
     code, out = batch(binary, '--plugin-path', '.', '--list-plugins')
     failed += check('list', code == 0 and PLUGIN in out and 'enabled' in out, code, out)
     failed += actions(binary)
+    failed += machines(binary)
     failed += new_project(binary, newer)
     return 1 if failed else 0
 
