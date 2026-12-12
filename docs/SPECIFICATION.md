@@ -397,7 +397,7 @@ directory; a project without the file uses the platform HAL only.
       "loopActions": ["hal_buttons_scan"],
       "signals": {"KEY_OK": {"description": "the OK button is pressed"}},
       "methods": {"hal_led_light": {"parameters": [{"name": "player", "type": "int"}]}},
-      "parameters": {"pinOk": {"macro": "BOX_PIN_OK", "type": "int", "default": 7,
+      "parameters": {"pinOk": {"macro": "BOX_PIN_BUTTON_OK", "type": "int", "default": 7,
                                "description": "the pin of the OK button"}},
       "libraries": ["LCD_I2C"]
     }
@@ -445,7 +445,9 @@ The lapki-compiler fields `constructorParameters`, `variables`, `singletone`,
 `img`, `name`, `description` are accepted and ignored; other fields give a
 warning. `platform` of a project file must name the platform it is used for.
 The platform components come first, then the project components, each in the
-order of its file.
+order of its file. A project component may have the name of a platform
+component: both are in the program by their rules, a `CGML_COMPONENT` of the
+name sets the project one.
 
 ## The Components of a Diagram
 
@@ -478,7 +480,8 @@ The components are those of the target: `platform/` of the diagram, when the
 program is built for it or for its `runOn` platform, else the platform of the
 build (`--platform` naming another). Built for the `runOn` platform, the
 program has the parameters its components declare, with the values of the
-diagram; the others are left out: an Arduino Uno diagram run on the console
+diagram (a component of the same name and of the same HAL, the platform or the
+project); the others are left out: an Arduino Uno diagram run on the console
 keeps `longMs` of its buttons, its `pinA` is left out.
 
 Refused, the component comment named as the element:

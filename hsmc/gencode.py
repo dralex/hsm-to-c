@@ -222,18 +222,16 @@ class Generator:
         try:
             self.platform = places.load_platform(ident, self.warnings)
             self.project = places.project_dir(diagram, project)
-            components = self.platform.components + self.__project(ident, self.warnings)
-            # the components the diagram sets: its own platform's, on its runOn one too
-            self.target, targets = ident, components
-            own = self.__own_platform(meta_platform, ident)
-            if own is not None:
-                self.target = own.id
-                targets = own.components + self.__project(own.id, [])
+            self.own = self.__project(self.platform, self.warnings)
+            components = self.platform.components + self.own
+            self.target, targets, own_names = self.__target(meta_platform, components)
             self.dispatcher = places.dispatcher_dir()
         except ManifestError as e:
             raise GeneratorError(str(e)) from e
         self.sections = conventions.sections(machines)
-        declared = self.__declared(targets)
+        # a name of both HALs declares the project component
+        declared = {name: (declaration, name in own_names)
+                    for name, declaration in self.__declared(targets).items()}
         self.components = self.__used(components, declared)
         self.config = self.__config(declared)
         if conventions.SECTION_ARGUMENTS in self.sections:
@@ -265,10 +263,25 @@ class Generator:
             self.warnings.append("one machine a program: {} ignored".format(', '.join(others)))
         return chosen
 
-    def __project(self, ident, warnings):
+    def __project(self, platform, warnings):
         """The components of the project HAL of a platform."""
-        path = places.hal_file(self.project, ident)
-        return load_project(path, ident, warnings) if os.path.isfile(path) else []
+        path = places.hal_file(self.project, platform.id)
+        return load_project(path, platform.id, warnings) if os.path.isfile(path) else []
+
+    def __target(self, meta, components):
+        """The platform the diagram sets the components of, its own on its runOn
+        one too: its id, its components, the names of its project components."""
+        own = self.__own_platform(meta, self.platform.id)
+        if own is None:
+            return self.platform.id, components, {c.name for c in self.own}
+        project = self.__project(own, [])
+        return own.id, own.components + project, {c.name for c in project}
+
+    def __declaration(self, component, declared):
+        """The declaration of a component of the program: of its name and of
+        its HAL, the project or the platform; else None."""
+        declaration, project = declared.get(component.name, (None, False))
+        return declaration if project == any(component is c for c in self.own) else None
 
     @staticmethod
     def __own_platform(meta, ident):
@@ -285,7 +298,7 @@ class Generator:
     def __declared(self, targets):
         """The CGML_COMPONENT declarations of the machine, checked against the
         components of the target: type -> declaration."""
-        known = {c.name: c for c in targets}
+        known = {c.name: c for c in targets}  # the project component of a name comes last
         declared = {}
         for declaration in self.machine.components:
             element = self.elements.get((declaration.machine, declaration.id))
@@ -320,7 +333,7 @@ class Generator:
         lines = []
         macros = {}
         for component in self.components:
-            declaration = declared.get(component.name)
+            declaration = self.__declaration(component, declared)
             values = declaration.parameters if declaration is not None else {}
             group = []
             for parameter in component.parameters.values():
@@ -350,7 +363,7 @@ class Generator:
     def __used(self, components, declared):
         """The components of the program: an optional one only when it is
         declared or used."""
-        if not any(c.optional and c.name not in declared for c in components):
+        if not any(c.optional and self.__declaration(c, declared) is None for c in components):
             return components
         texts = []
         triggers = set()
@@ -374,7 +387,8 @@ class Generator:
         names = set(IDENTIFIER.findall('\n'.join(texts))) | triggers
         unraised = triggers - {s for c in components for s in c.signals}
         return [c for c in components
-                if not c.optional or c.name in declared or names & (set(c.methods) | set(c.signals))
+                if not c.optional or self.__declaration(c, declared) is not None
+                or names & (set(c.methods) | set(c.signals))
                 or (c.input_events and unraised)]
 
     def __check(self):

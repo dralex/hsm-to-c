@@ -65,6 +65,8 @@ Changed:
 - a `CGML_COMPONENT` comment sets the parameters of a module instead of being
   ignored: its identifier is the type, an unknown type, parameter or value
   refuses the diagram;
+- a `CGML_COMPONENT` of a name both the platform and the project HAL have
+  sets the project component, the platform one keeps its defaults;
 - the plugin takes the platform from `platform/` of the diagram only: the
   parameter Platform is gone, check, generate, build and upload need
   `platform/`; `hsmc-build --run` and `hsmc session` build for the platform

@@ -562,6 +562,30 @@ def test_components(work):
                      GeneratorError, "the component 'lcd' needs the parameter 'address'")
     if problem:
         return 'a required parameter: ' + problem
+    # a name of both HALs: the declaration sets the project component, the
+    # console keeps its buttons, the optional Uno ones stay out
+    keys = {'buildFiles': ['lcd.h'], 'signals': {'KEY_OK': {}},
+            'parameters': {'pinOk': {'macro': 'BOX_PIN_BUTTON_OK', 'type': 'int'}}}
+    for ident in (PLATFORM, 'ArduinoUno'):
+        write(os.path.join(hal, ident + '.json'), json.dumps({'components': {'buttons': keys}}))
+    declaration = [('buttons', 'type/ buttons\n\npinOk/ 7')]
+    generator = generate('keys', text, declaration, project=project)
+    config = generator.config_header()
+    names = [c.name for c in generator.components]
+    if names.count('buttons') != 2 or '#define BOX_PIN_BUTTON_OK 7' not in config or \
+       '/* buttons */\n#define CYB_BUTTON_LONG_MS 1500UL' not in config:
+        return 'the project buttons on the console: {}\n{}'.format(names, config)
+    generator = generate('keys', read(BASIC), declaration, platform='ArduinoUno', project=project)
+    if [c.name for c in generator.components].count('buttons') != 1 or \
+       any('BUTTON_A' in c.signals for c in generator.components) or \
+       'CYB_BUTTON' in generator.config_header():
+        return 'the project buttons on the board: {}'.format(
+            [c.name for c in generator.components])
+    problem = raises(lambda: generate('keys', text, [('buttons', 'type/ buttons\n\nlongMs/ 5')],
+                                      project=project), GeneratorError,
+                     "has no parameter 'longMs' on LinuxConsole")
+    if problem:
+        return 'a platform parameter of the project buttons: ' + problem
     lcd['parameters']['rows']['macro'] = 'CYB_TICK_MS'
     write(os.path.join(hal, PLATFORM + '.json'), json.dumps({'components': {'lcd': lcd}}))
     return raises(lambda: generate('lcd', text, [('lcd', 'type/ lcd\n\naddress/ 1')],

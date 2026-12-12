@@ -66,6 +66,7 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D24 | the plugin on every platform | the same actions, the texts naming no platform; `port` and `toolchain` kept per diagram (a diagram has one platform); `main` a list of the machines, the current one first (plugin API 0.18); upload on the console builds the program and names it |
 | D25 | the parameters of a component | compile-time: `parameters` of the HAL description (the macro, the type or the choices, the default), set by `CGML_COMPONENT <type>` of the diagram (PNST 1044, 10.3), the id is the type (singleton modules, as `hsm_robot_ros_generator`); the generated `cyb_config.h` defines every parameter of the program before the `#ifndef` defaults of the HAL; the initialization functions take no arguments; no instances (`led1.on()`): RAM on AVR and a second call style |
 | D26 | the target of the parameters | `platform/` of the diagram: built on its `runOn` platform (the console) it keeps the parameters the console has and leaves out the others; another `--platform` is a new target |
+| D27 | a project component of a platform name | both stay, each by its rules (a platform module may need another: the console needs its buttons); a `CGML_COMPONENT` of the name sets the project one (the buttons of a device, not the board buttons on the same pins); a new platform module breaks no project |
 
 ## The model
 
@@ -106,7 +107,8 @@ the loop, the events it raises and, for the documentation and the editors, the
 functions the diagram may call. An `optional` component is left out of a
 program whose diagram names none of its functions and events; a component with
 `inputEvents` delivers any event by its name. The platform components come first, then the
-project components, each file in its own order.
+project components, each file in its own order; a `CGML_COMPONENT` of a name
+both have sets the project component (D27).
 
 ## The components of a diagram
 
