@@ -63,6 +63,7 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D21 | the scenario and the session | on the platform when it runs its programs (the console, the micro:bit emulator), else on its `runOn` platform (Arduino Uno: the console with the console HAL of the project) |
 | D22 | the new project | a folder `<name>` with `<name>.graphml` and `.gitignore`, a git repository when git is found; the diagram written by the CyberiadaML module hsmd reads with; the editor opens it by the `open` result (plugin API 0.17) |
 | D23 | the Arduino Uno modules | the serial port, the pins and the buttons (D2, D3) with the functions and the events of the micro:bit; `optional` components: in a program only when its diagram uses them (2 KB of RAM); the console has the same modules, driven by the `@` lines of the micro:bit emulator |
+| D24 | the plugin on every platform | the same actions, the texts naming no platform; `port` and `toolchain` kept per diagram (a diagram has one platform); `main` a list of the machines, the current one first (plugin API 0.18); upload on the console builds the program and names it |
 
 ## The model
 
@@ -355,7 +356,7 @@ without a true branch).
 | Command | Does |
 |---|---|
 | `hsmc-gencode` | writes the program into a directory |
-| `hsmc-build` | generates and builds, the compiler errors by element; `--toolchain`, `--upload [--port PORT]` (Arduino: the port detected; micro:bit: the drive found), `--run` (Linux; micro:bit: the emulator) |
+| `hsmc-build` | generates and builds, the compiler errors by element; `--toolchain`, `--upload [--port PORT]` (Arduino: the port detected; micro:bit: the drive found; the console: the program named), `--run` (Linux; micro:bit: the emulator) |
 | `hsmc-export` | writes the Arduino IDE sketch with the libraries copied |
 | `hsmc-check` | generates and compiles the machine with the host compiler, reports by diagram element (text or JSON) |
 | `hsmc-new` | makes a project: the folder, the diagram of the platform, the git repository |
@@ -369,6 +370,19 @@ diagram. The platform is `platform/` of the diagram (D20): the actions that
 generate for it need it. The editor gives a one-shot action no input, so the
 interactive run is a session: `hsmc session` stands between the editor and the
 program.
+
+The actions are the same on every platform (D24); the platform of the diagram
+decides what they do, and the window title of the editor shows it:
+
+```
+ blink.graphml (ArduinoUno) - CyberiadaPro
+ [new] [check] [generate] [build] [upload] [run]          the same buttons
+                                      |
+ platform/       upload                                 the port, the toolchain
+ ArduinoUno      arduino-cli or make (avrdude), the port   kept per diagram
+ MicrobitV1      a copy of the .hex to the drive MICROBIT
+ LinuxConsole    none: the program runs on this computer, its path printed
+```
 
 A scenario and a session run where the platform runs its programs (D21):
 

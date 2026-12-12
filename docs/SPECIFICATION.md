@@ -45,7 +45,9 @@ command of the toolchain; its output is passed through.
   without it the port is detected (see The Upload Port); a port the user cannot
   write is an error naming the group `dialout`; for a platform with `drive`
   (the micro:bit) `PORT` is the directory of the mounted drive, found when not
-  given (see The micro:bit Drive);
+  given (see The micro:bit Drive); a platform that runs its programs on this
+  computer (the Linux console) has no upload: the program is built and named,
+  `the program runs on this computer: <path>`, and the exit code is 0;
 * `--run` - runs the program with the standard output of the command, its
   input from `--input FILE` or else the standard input; `--realtime` is passed
   to the Linux program. The program is built for the platform when it runs its
@@ -108,10 +110,12 @@ it in when it is missing), and New project for any diagram tab:
 
 The platform is `platform/` of the diagram, set in the properties view of the
 editor; the actions that need it are greyed out without it, naming the key.
-The parameters: `main` of the document, `dir` (the program directory,
-`${document_dir}/build`), `toolchain` (`arduino-cli`, `make`; empty: the first
-installed) and `port` (the serial port, the micro:bit drive; empty: detected)
-of build and upload, `ide` (the folder of the export,
+The parameters: `main` of the document (a list of its state machines, the
+current one first; a line edit, empty for the first, before the plugin API
+0.18), `dir` (the program directory, `${document_dir}/build`), `toolchain`
+(`arduino-cli`, `make`; empty: the first installed) and `port` (the serial
+port, the micro:bit drive; empty: detected) of build and upload, both of the
+document, `ide` (the folder of the export,
 `${document_dir}/arduino`), `tick` (the step of the session clock, 100 ms),
 `scenario` (a `.in` file of the document), and of New project `folder` (kept),
 `name` and `platform` (the platforms of the framework, kept; `ArduinoUno` at
@@ -123,10 +127,12 @@ out, and an editor before v1.0-pre5 rejects the whole plugin for the unknown
 result. A name that is taken or not a folder name fails the run with one line,
 nothing written and nothing opened.
 
-`build`, `upload` and `export` take the toolchain from the command, so they
-are not greyed out by a missing program: the log names the packages to
-install. `upload` of a platform without an upload (the Linux console) fails
-with one line naming the platform.
+The actions are the same on every platform and their labels and tooltips name
+none (D24); the window title of the editor names the platform. `build`,
+`upload` and `export` take the toolchain from the command, so they are not
+greyed out by a missing program: the log names the packages to install.
+`upload` of the Linux console builds the program and names it (see
+`--upload`).
 
 `scenario` and `run` take any C diagram where its platform runs its programs
 (see `--run`): a micro:bit diagram on its emulator, an Arduino Uno one or one
