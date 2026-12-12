@@ -1,6 +1,6 @@
 # The Comments of an HSM-to-C Diagram
 
-Document version: 0.1 (2026-11-28)
+Document version: 0.2 (2026-12-12)
 
 The states and the transitions carry the action text; the comments carry the
 rest of the C program. The keys are the convention comments of
@@ -18,7 +18,8 @@ trailing colon; the same key used twice appends its content.
  Global Initialization        ────────────▶  sm.c, file scope, after the includes
  the states, the transitions  ────────────▶  sm.c, the state handlers
  Loop                         ────────────▶  sm.c, sm_loop(): every pass of the loop
- Arguments, CGML_COMPONENT    ──▶ ignored, with a warning
+ CGML_COMPONENT buttons       ────────────▶  cyb_config.h: the parameters of the HAL module
+ Arguments                    ──▶ ignored, with a warning
  any other comment            ──▶ not in the program
 ```
 
@@ -48,6 +49,22 @@ copied into the program; the `.h` files are included by `sm.c` before the
 
 C code run in every pass of the loop of the platform, after the loop actions
 of the HAL. The platforms without a loop do not run it.
+
+## Components
+
+`CGML_COMPONENT <type>` with `type/ <type>` sets the parameters of the HAL
+module `<type>`, one `name/ value` a paragraph; the module and its parameters
+are listed in `SPECIFICATION.md` (Parameters, The Components of a Diagram):
+
+```
+CGML_COMPONENT serial
+type/ serial
+
+baud/ 9600
+```
+
+The diagram still calls the module as plain C (`hal_println("ready");`) and
+names its events as they are (`BUTTON_A`).
 
 ## The meta information
 

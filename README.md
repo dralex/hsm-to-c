@@ -41,6 +41,9 @@ The documentation is located in the `docs` directory and contains:
     python3 -m hsmc plugin                           # install the CyberiadaPro plugin
 
 The platform is `platform/` of `CGML_META` in the diagram or `--platform`.
+A `CGML_COMPONENT` comment sets the parameters of a HAL module: `type/ buttons`
+with `pinA/ 4` moves the button A of Arduino Uno to D4 (the generated
+`cyb_config.h`).
 The project HAL is `hal/<platform>.json` beside the diagram or in its parent
 directory (`--project` names another place). On the Linux console the program
 reads the events from the standard input: an event name a line, `+N` to

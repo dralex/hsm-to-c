@@ -1,9 +1,9 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.7 (2026-12-11)
+Document version: 0.8 (2026-12-12)
 
 The interfaces of the framework: the commands, the new project, the HAL
-description files, the templates, the generated files, the platform HAL and the diagrams it accepts.
+description files, the components of a diagram, the templates, the generated files, the platform HAL and the diagrams it accepts.
 The reasons are in `ARCHITECTURE.md`; the comments of a diagram are in
 `COMMENTS.md`.
 
@@ -397,6 +397,8 @@ directory; a project without the file uses the platform HAL only.
       "loopActions": ["hal_buttons_scan"],
       "signals": {"KEY_OK": {"description": "the OK button is pressed"}},
       "methods": {"hal_led_light": {"parameters": [{"name": "player", "type": "int"}]}},
+      "parameters": {"pinOk": {"macro": "BOX_PIN_OK", "type": "int", "default": 7,
+                               "description": "the pin of the OK button"}},
       "libraries": ["LCD_I2C"]
     }
   }
@@ -426,13 +428,69 @@ The fields of a component, all optional:
   files of the `Init Scripts` comment or of the components that are not
   optional name one of its methods; a component with `inputEvents` is used by
   an event of the diagram no component raises. A component left out adds no
-  file, call, header or signal; its library is not needed.
+  file, call, header or signal; its library is not needed;
+* `parameters` - the compile-time parameters of the component, set by the
+  diagram (see The Components of a Diagram), by their names:
+  * `macro` - the C name `cyb_config.h` defines, unique among all components;
+  * `type` - the C type of the value, or the list of its values (the `type`
+    of a lapki-compiler parameter); an integer literal of an `unsigned`,
+    `long`, `unsigned long` parameter gets the suffix `U`, `L`, `UL`;
+  * `default` - the value when the diagram sets none: a number, or C text;
+  * `optional` - `true`: without a value and a default no macro is written
+    (the source keeps its own `#ifndef` default); a parameter with neither
+    and not optional must be set by the diagram;
+  * `name`, `description` - for the documentation and the editors.
 
 The lapki-compiler fields `constructorParameters`, `variables`, `singletone`,
 `img`, `name`, `description` are accepted and ignored; other fields give a
 warning. `platform` of a project file must name the platform it is used for.
 The platform components come first, then the project components, each in the
 order of its file.
+
+## The Components of a Diagram
+
+A formal comment `CGML_COMPONENT <type>` of the machine (PNST 1044, 10.3) sets
+the parameters of the component `<type>` of the platform HAL or of the
+project HAL, the other parameters of its body by their names:
+
+```
+CGML_COMPONENT buttons          cyb_config.h
+type/ buttons                   /* buttons: CGML_COMPONENT buttons */
+                                #define CYB_BUTTON_A_PIN 4         /* pinA */
+pinA/ 4                         #define CYB_BUTTON_B_PIN 3         /* pinB */
+                                #define CYB_BUTTON_LONG_MS 800UL   /* longMs */
+longMs/ 800                     #define CYB_BUTTON_STABLE_MS 20UL  /* stableMs */
+```
+
+* the component is a module, not an instance: its identifier is its type,
+  one declaration a machine;
+* a value is C text of one line: an integer literal gets the suffix of the
+  type, a single literal, name or string is written as it is, any other text
+  in parentheses (`(F_CPU / 1000)`); a value of a list type must be one of
+  the list;
+* a declared component is in the program, even an `optional` one its diagram
+  does not use; a component not declared is in the program as before, with
+  its defaults;
+* `priority`, `shared` (the parameters of other applications of hsmd) are
+  ignored with a warning.
+
+The components are those of the target: `platform/` of the diagram, when the
+program is built for it or for its `runOn` platform, else the platform of the
+build (`--platform` naming another). Built for the `runOn` platform, the
+program has the parameters its components declare, with the values of the
+diagram; the others are left out: an Arduino Uno diagram run on the console
+keeps `longMs` of its buttons, its `pinA` is left out.
+
+Refused, the component comment named as the element:
+
+| Message | When |
+|---|---|
+| `the component '<id>' is not a component of <target>` | no such type on the target |
+| `the component '<id>' has the type '<type>': the identifier is the type` | `CGML_COMPONENT btn` with `type/ buttons` |
+| `the component '<id>' has no parameter '<name>' on <target>` | an unknown name |
+| `the component '<id>': <name> is '<value>', not one of <values>` | a value off the list |
+| `the component '<id>': <name> takes one line` | an empty value or several lines |
+| `the component '<type>' needs the parameter '<name>'` | no value, no default, not optional |
 
 ## The Templates
 
@@ -475,8 +533,15 @@ an error.
 | `sm.h` | the interface of the machine, below |
 | `sm.c` | the state handlers, the convention code of the diagram |
 | `hsm.h`, `hsm.c` | the dispatcher |
+| `cyb_config.h` | the parameters of the components of the program |
 | the platform `files`, the `buildFiles` | the HAL |
 | the template outputs | the entry file, the build files of the toolchains |
+
+`cyb_config.h`, includable from C and C++: a `#define` of every parameter
+of the components in the program, in their order, with the name of the
+parameter in a comment; written even when there is none. `sm.c` includes it
+first, the platform headers with parameters include it before their
+`#ifndef` defaults, a project source includes it to read its parameters.
 
 `sm.h`, includable from C and C++:
 
@@ -505,6 +570,25 @@ a collision. Every block of the diagram is preceded by
 `action`) and followed by the `#line` of `sm.c`.
 
 ## The Platform HAL
+
+### Parameters
+
+The parameters of the platform components (see The Components of a Diagram),
+the same name for the same meaning on every platform:
+
+| Platform | Component | Parameter | Macro | Type | Default | Meaning |
+|---|---|---|---|---|---|---|
+| all | `timer` | `tickMs` | `CYB_TICK_MS` | unsigned long | 100 | the period of `TIME_TICK`, ms |
+| all | `buttons` | `longMs` | `CYB_BUTTON_LONG_MS` | unsigned long | 1500 | a press held this long raises `..._LONG`, ms |
+| all | `buttons` | `stableMs` | `CYB_BUTTON_STABLE_MS` | unsigned long | 20 | a level counts when it has held this long, ms |
+| `ArduinoUno` | `buttons` | `pinA`, `pinB` | `CYB_BUTTON_A_PIN`, `CYB_BUTTON_B_PIN` | 0-19 | 2, 3 | the pins of the buttons A and B |
+| `ArduinoUno` | `serial` | `baud` | `CYB_SERIAL_BAUD` | unsigned long | 115200 | the speed of the port, baud |
+| `MicrobitV1` | `display` | `scrollMs` | `CYB_SCROLL_MS` | unsigned long | 120 | the default step of a scroll, ms |
+| `MicrobitV1` | `display` | `scrollSize` | `CYB_SCROLL_SIZE` | unsigned | 64 | the bytes of a scrolled text with its end |
+| `MicrobitV1` | `pins` | `pwmPeriodUs` | `CYB_PWM_PERIOD_US` | unsigned long | 20000 | the period of the PWM and the servos, us |
+| `MicrobitV1` | `motion` | `periodMs` | `CYB_MOTION_PERIOD_MS` | unsigned long | 20 | the period of the samples, ms |
+| `MicrobitV1` | `motion` | `compassSpanNt` | `CYB_COMPASS_SPAN_NT` | long | 30000 | the span of every axis of the magnetometer before the heading, nT |
+| `MicrobitV1` | `radio` | `queue` | `CYB_RADIO_QUEUE` | unsigned | 4 | the packets waiting for the loop |
 
 ### Timer Module
 
@@ -602,7 +686,7 @@ the 2 KB of RAM).
 ### Serial Module
 
 `cyb_serial.h`. The USB serial port of the board (`Serial` of the Arduino core,
-D0 and D1) at 115200 baud, 8N1.
+D0 and D1) at 115200 baud (`baud`), 8N1.
 
 | Function | Does |
 |---|---|
@@ -636,8 +720,8 @@ off while the capacitor of AREF charges.
 
 ### Buttons Module
 
-`cyb_buttons.h`. A on D2, B on D3 (`CYB_BUTTON_A_PIN`, `CYB_BUTTON_B_PIN`), to
-GND, with the internal pull-up. The events, their timing and
+`cyb_buttons.h`. A on D2, B on D3 (`pinA`, `pinB`), to GND, with the internal
+pull-up. The events, their timing and
 `hal_button_pressed(int button)` are those of the micro:bit (see its Buttons
 Module). The module is idle and leaves the pins alone unless the diagram uses
 a button event.
@@ -1014,7 +1098,8 @@ Refused, with the element named:
 * transitions without an event from a state (completion transitions);
 * the events `ANY` and `UNKNOWN`, an event that is not a C identifier;
 * a composite state entered without an initial pseudostate;
-* a nesting deeper than `CYB_MAX_DEPTH` (8) of the dispatcher.
+* a nesting deeper than `CYB_MAX_DEPTH` (8) of the dispatcher;
+* a wrong component (see The Components of a Diagram).
 
 Warnings:
 
@@ -1025,7 +1110,7 @@ Warnings:
   it is always taken - the warning counts the transitions never taken and notes
   an edge without a label, often drawn under another one; each transition never
   taken is warned too, naming the transition taken instead;
-* `CGML_COMPONENT`, `Arguments`: ignored by this generator;
+* `Arguments`: ignored by this generator; `priority`, `shared` of a component;
 * a platform with `display`: a string literal argument of its `pictures`
   functions that is not 25 pixels of `#` and `.`, or of its `texts` functions
   holding a character the font lacks.

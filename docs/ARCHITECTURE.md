@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.6 (2026-12-11)
+Document version: 0.7 (2026-12-12)
 
 The framework turns a Hierarchical State Machine (HSM) diagram, stored in the
 CyberiadaML-GraphML format (CGML, PNST 1044-2025), into a C program for a
@@ -25,7 +25,7 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
  | hal/<P>.json      |          |       |  Machine  |            |       the_sm, sm_init()|
  | hal/... sources   | -- HAL >-|       v           |            | sm.c  state handlers   |
  +-------------------+          |  hsmc.gencode     | -- write > | hsm.c/h  dispatcher    |
-                                |       ^           |            | HAL sources            |
+                                |       ^           |            | HAL, cyb_config.h      |
  platforms/<P>/                 |       |           |            | entry file, build file |
  +-------------------+          |  hsmc.manifest    |            +------------------------+
  | platform.json     | -- HAL >-|  hsmc.platform    |                        |
@@ -40,7 +40,7 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 
 | No | Topic | Decision |
 |---|---|---|
-| D1 | the HAL in the text of the diagram | plain C calls and bare event names; no `CGML_COMPONENT` |
+| D1 | the HAL in the text of the diagram | plain C calls and bare event names; a `CGML_COMPONENT` sets the parameters of a HAL module (D25), it adds no object and no call style |
 | D2 | the HAL description | JSON files of the project and of the platform, the fields of the lapki-compiler `Component` |
 | D3 | the events | the HAL dispatches them itself from the loop context; the generator polls nothing |
 | D4 | the time events | the timer module of the platform HAL |
@@ -64,6 +64,8 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D22 | the new project | a folder `<name>` with `<name>.graphml` and `.gitignore`, a git repository when git is found; the diagram written by the CyberiadaML module hsmd reads with; the editor opens it by the `open` result (plugin API 0.17) |
 | D23 | the Arduino Uno modules | the serial port, the pins and the buttons (D2, D3) with the functions and the events of the micro:bit; `optional` components: in a program only when its diagram uses them (2 KB of RAM); the console has the same modules, driven by the `@` lines of the micro:bit emulator |
 | D24 | the plugin on every platform | the same actions, the texts naming no platform; `port` and `toolchain` kept per diagram (a diagram has one platform); `main` a list of the machines, the current one first (plugin API 0.18); upload on the console builds the program and names it |
+| D25 | the parameters of a component | compile-time: `parameters` of the HAL description (the macro, the type or the choices, the default), set by `CGML_COMPONENT <type>` of the diagram (PNST 1044, 10.3), the id is the type (singleton modules, as `hsm_robot_ros_generator`); the generated `cyb_config.h` defines every parameter of the program before the `#ifndef` defaults of the HAL; the initialization functions take no arguments; no instances (`led1.on()`): RAM on AVR and a second call style |
+| D26 | the target of the parameters | `platform/` of the diagram: built on its `runOn` platform (the console) it keeps the parameters the console has and leaves out the others; another `--platform` is a new target |
 
 ## The model
 
@@ -71,8 +73,9 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 states inlined and the structure checked (the pseudostates, the transitions
 from them). The action text is kept verbatim: for this generator it is C. The
 generator adds its own checks of what the C machine does not support (see
-the specification) and reads the meta information the reader does not keep
-(`platform`, `platformLanguage`) from the document itself.
+the specification) and reads what the reader does not keep from the document
+itself: the meta information (`platform`, `platformLanguage`) and the
+elements of the component comments, for the findings.
 
 ## The HAL
 
@@ -104,6 +107,48 @@ functions the diagram may call. An `optional` component is left out of a
 program whose diagram names none of its functions and events; a component with
 `inputEvents` delivers any event by its name. The platform components come first, then the
 project components, each file in its own order.
+
+## The components of a diagram
+
+A component of the HAL description declares its `parameters`; the diagram
+sets them by a `CGML_COMPONENT` comment, as a Lapki diagram sets the
+arguments of a constructor. C has no constructor: a parameter is a macro,
+read by the argument-free initialization function and the module code.
+
+```
+ Lapki (C++)                                   hsm-to-c (C)
+ platform: Button.constructorParameters.pin    platform.json: buttons.parameters.pinA
+                                                 {macro: CYB_BUTTON_A_PIN, type: [0..19], default: 2}
+ diagram:  CGML_COMPONENT button1              diagram:  CGML_COMPONENT buttons
+           type/ Button   pin/ 2                         type/ buttons   pinA/ 4
+ code:     Button button1 = Button(2);         cyb_config.h: #define CYB_BUTTON_A_PIN 4
+           button1.init() in setup()           entry file:   cyb_buttons_init();
+ calls:    button1.clicked, LED1.on()          unchanged:    BUTTON_A, hal_pin_write(13, 1)
+```
+
+The macros cost no RAM (2 KB on Arduino Uno), serve `#if` and array sizes,
+and keep the `#ifndef` defaults the HAL headers already have:
+
+```
+ platforms/<P>/platform.json, hal/<P>.json      the diagram, platform/ T
+   components.<type>.parameters.<name>           CGML_COMPONENT <type>
+     macro, type | [choices], default              type/ <type>
+                 |                                 <name>/ <C text>
+                 |                                       |  hsmd.reader: machine.components
+                 +------------- hsmc.gencode ------------+
+                                    |  checked against the components of T: the type,
+                                    |  the id, the names, the choices, the required
+                                    v
+                          <out>/cyb_config.h   every parameter of the program's components:
+                                               the value of the diagram or the default
+         included by sm.c, by the platform headers with parameters, by the project sources
+```
+
+A declared component is in the program even when it is `optional` and
+unused; the others keep the inference by use, so a diagram without components
+builds as before. The parameters belong to the target, `platform/` of the
+diagram (D26): an Arduino Uno diagram run on the console keeps the long press
+of its buttons and leaves their pins out.
 
 ## The events
 
@@ -460,4 +505,7 @@ diagrams are built for the micro:bit, and with QEMU their scenarios run on the
 emulator build against the console traces (but `pins`: the console pins 0-31
 are not the board's); the diagrams of `test/microbit`
 drive the micro:bit modules through the emulator input against their own
-traces.
+traces. The diagrams with components set the parameters every platform has
+(the console trace holds on the emulator too), the parameters of Arduino Uno
+on its console (left out there, compiled for the board) and the wrong ones
+(refused).
