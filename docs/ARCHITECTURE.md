@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.7 (2026-12-12)
+Document version: 0.8 (2026-12-13), the part instances (D28-D32)
 
 The framework turns a Hierarchical State Machine (HSM) diagram, stored in the
 CyberiadaML-GraphML format (CGML, PNST 1044-2025), into a C program for a
@@ -40,7 +40,7 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 
 | No | Topic | Decision |
 |---|---|---|
-| D1 | the HAL in the text of the diagram | plain C calls and bare event names; a `CGML_COMPONENT` sets the parameters of a HAL module (D25), it adds no object and no call style |
+| D1 | the HAL in the text of the diagram | plain C calls and bare event names for the modules; the parts are instances with their events and methods (D28) |
 | D2 | the HAL description | JSON files of the project and of the platform, the fields of the lapki-compiler `Component` |
 | D3 | the events | the HAL dispatches them itself from the loop context; the generator polls nothing |
 | D4 | the time events | the timer module of the platform HAL |
@@ -62,11 +62,16 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D20 | the platform of a diagram | `platform/` of `CGML_META` alone; the plugin actions on a diagram have no platform parameter (the command line keeps `--platform`), New project writes the one chosen |
 | D21 | the scenario and the session | on the platform when it runs its programs (the console, the micro:bit emulator), else on its `runOn` platform (Arduino Uno: the console with the console HAL of the project) |
 | D22 | the new project | a folder `<name>` with `<name>.graphml` and `.gitignore`, a git repository when git is found; the diagram written by the CyberiadaML module hsmd reads with; the editor opens it by the `open` result (plugin API 0.17) |
-| D23 | the Arduino Uno modules | the serial port, the pins and the buttons (D2, D3) with the functions and the events of the micro:bit; `optional` components: in a program only when its diagram uses them (2 KB of RAM); the console has the same modules, driven by the `@` lines of the micro:bit emulator |
+| D23 | the Arduino Uno modules | the serial port and the pins with the functions of the micro:bit (the buttons became instances, D31); `optional` components: in a program only when its diagram uses them (2 KB of RAM); the console has the same modules, driven by the `@` lines of the micro:bit emulator |
 | D24 | the plugin on every platform | the same actions, the texts naming no platform; `port` and `toolchain` kept per diagram (a diagram has one platform); `main` a list of the machines, the current one first (plugin API 0.18); upload on the console builds the program and names it |
-| D25 | the parameters of a component | compile-time: `parameters` of the HAL description (the macro, the type or the choices, the default), set by `CGML_COMPONENT <type>` of the diagram (PNST 1044, 10.3), the id is the type (singleton modules, as `hsm_robot_ros_generator`); the generated `cyb_config.h` defines every parameter of the program before the `#ifndef` defaults of the HAL; the initialization functions take no arguments; no instances (`led1.on()`): RAM on AVR and a second call style |
+| D25 | the parameters of a component | compile-time: `parameters` of the HAL description (the macro, the type or the choices, the default), set by `CGML_COMPONENT <type>` of the diagram (PNST 1044, 10.3), the id is the type (singleton modules, as `hsm_robot_ros_generator`); the generated `cyb_config.h` defines every parameter of the program before the `#ifndef` defaults of the HAL; the initialization functions take no arguments; the modules stay singletons, the parts are instances (D28) |
 | D26 | the target of the parameters | `platform/` of the diagram: built on its `runOn` platform (the console) it keeps the parameters the console has and leaves out the others; another `--platform` is a new target |
 | D27 | a project component of a platform name | both stay, each by its rules (a platform module may need another: the console needs its buttons); a `CGML_COMPONENT` of the name sets the project one (the buttons of a device, not the board buttons on the same pins); a new platform module breaks no project |
+| D28 | the parts are instances | a part of the target system (a button, a LED, a named pin) is `CGML_COMPONENT <id>` with `type/ <driver>`: one element of the architecture of CyberiadaPro is one instance, `ok.CLICK` reads the same on every platform; the board's services (timer, serial, radio, display) stay modules; replaces the singleton `buttons` with `pinOk` and `KEY_OK` of a project, which named the box in the platform's terms |
+| D29 | the methods of an instance | `ok.pressed()` as PNST 1044 writes it: a `static const` object of generated functions per instance, plain C99; gcc `-O2` calls the function directly and keeps no object (checked on x86, `in15.analog_read()` becomes `hal_pin_analog_read(15)`); no rewriting of the action texts, no second call style |
+| D30 | the events of an instance | `<id>.<EVENT>` with the event in capitals is the signal `<id>_<EVENT>_SIG`; the drivers raise them by the signals of their configuration tables, so the RAM is the state a driver keeps per part |
+| D31 | the built-in devices | instances named by the platform (micro:bit `buttonA`, `buttonB`, Uno `led13`), so `buttonA.CLICK` builds for the micro:bit and for an Uno with a part `buttonA`; the singleton buttons and `BUTTON_*` are removed, not deprecated: the examples, the course and hsm-box are rewritten (the user, Dec 13) |
+| D32 | the build of a program | `CYB_BUILD` (the diagram and its commit, `+` when modified) printed by the serial module at the start and on `?`: a recording of CyberiadaPro is bound to the model it was taken with; `hsmc monitor` relays the port as an `observed` session |
 
 ## The model
 
@@ -82,9 +87,9 @@ elements of the component comments, for the findings.
 
 The HAL is the C code the diagram calls and the code that raises the events.
 It comes in two parts described by the same JSON format: the platform HAL,
-shipped with the framework (the timer; the serial port, the pins and the
-buttons of the boards; the console of the Linux platform), and
-the project HAL (the buttons, the display of a particular device).
+shipped with the framework (the timer; the serial port and the pins of the
+boards; the console of the Linux platform; the drivers of the part types), and
+the project HAL (a service or a part type of a particular device).
 
 ```
  hal/<P>.json                     platforms/<P>/platform.json
@@ -119,17 +124,22 @@ read by the argument-free initialization function and the module code.
 
 ```
  Lapki (C++)                                   hsm-to-c (C)
- platform: Button.constructorParameters.pin    platform.json: buttons.parameters.pinA
-                                                 {macro: CYB_BUTTON_A_PIN, type: [0..19], default: 2}
- diagram:  CGML_COMPONENT button1              diagram:  CGML_COMPONENT buttons
-           type/ Button   pin/ 2                         type/ buttons   pinA/ 4
- code:     Button button1 = Button(2);         cyb_config.h: #define CYB_BUTTON_A_PIN 4
-           button1.init() in setup()           entry file:   cyb_buttons_init();
- calls:    button1.clicked, LED1.on()          unchanged:    BUTTON_A, hal_pin_write(13, 1)
+ platform: Button.constructorParameters.pin    platform.json: drivers.button.parameters.pin
+                                                 {type: int, port: 1}
+ diagram:  CGML_COMPONENT button1              diagram:  CGML_COMPONENT ok
+           type/ Button   pin/ 2                         type/ button   pin/ 2
+ code:     Button button1 = Button(2);         cyb_parts.c:  {.pin = 2, .CLICK = ok_CLICK_SIG, ...}
+           button1.init() in setup()           entry file:   cyb_button_init();
+ calls:    button1.clicked, LED1.on()          the diagram:  ok.CLICK, ok.pressed(), led13.on()
+
+ a module (a service: serial, timer) keeps the macros: CGML_COMPONENT serial  baud/ 9600
+                                                       -> #define CYB_SERIAL_BAUD 9600UL
 ```
 
-The macros cost no RAM (2 KB on Arduino Uno), serve `#if` and array sizes,
-and keep the `#ifndef` defaults the HAL headers already have:
+The macros of a module cost no RAM (2 KB on Arduino Uno), serve `#if` and
+array sizes, and keep the `#ifndef` defaults the HAL headers already have; an
+instance costs the configuration a driver reads and the state it keeps (D29,
+D30):
 
 ```
  platforms/<P>/platform.json, hal/<P>.json      the diagram, platform/ T
@@ -149,8 +159,9 @@ and keep the `#ifndef` defaults the HAL headers already have:
 A declared component is in the program even when it is `optional` and
 unused; the others keep the inference by use, so a diagram without components
 builds as before. The parameters belong to the target, `platform/` of the
-diagram (D26): an Arduino Uno diagram run on the console keeps the long press
-of its buttons and leaves their pins out.
+diagram (D26): an Arduino Uno diagram run on the console keeps the parameters
+of the console's modules; its instances keep theirs, the console has the
+drivers of the Uno.
 
 ## The events
 
@@ -244,10 +255,10 @@ decides whether a loop exists:
 
 The Linux console platform is the test HAL: its console module reads the
 events from the standard input (an event name, `+N` to advance the virtual
-clock by N ms, `@` lines for the pins and the buttons), and its trace header
-prints the states entered and left. It has the serial, pins and buttons
-modules of Arduino Uno, so an Uno diagram using them runs its scenarios
-unchanged. The
+clock by N ms, `@` lines for the pins and the button instances), and its
+trace header prints the states entered and left. It has the serial and pins
+modules and the drivers of Arduino Uno, so an Uno diagram using them runs its
+scenarios unchanged. The
 project gives its own stubs of the device HAL for this platform; they print
 their calls. A scenario file fed to the program gives a reproducible trace.
 
@@ -328,7 +339,7 @@ calls of newlib and the registers it uses.
  +---------------------+        +-----------------------------+       +------------------------+
  | board, HAL init     |        | timer   ms -> TIME_TICK...  | <---- | TIMER0  1 ms tick      |
  | sm_init()           |        | serial  lines -> events     | <---- | UART0   RX ring        |
- | for (;;) {          | -call> | buttons A, B, AB, long      |       |                        |
+ | for (;;) {          | -call> | button buttonA, buttonB     |       |                        |
  |   loop actions      |        | display scroll, animate     | ----> | TIMER2  rows 1-3       |
  |   sm_loop()         |        | pins    touch P0-P2, tone   | ----> | TIMER1  PWM, tone      |
  |   wait (WFI)        |        | motion  TWI0, gestures      |       |                        |
@@ -377,7 +388,7 @@ runs on a Cortex-M0 model of the board and must print the trace of the console:
 
 ```
  scenario .in --stdin--> qemu-system-arm -M microbit --UART--> serial module: NAME, +N, EOT,
-                                                                 @A 1 (the devices QEMU lacks)
+                                                                 @buttonA 1 (the devices QEMU lacks)
  trace .txt  <--stdout--          (the emulator build)  <-UART-- ENTER, EXIT, EVENT, prints,
                                                                  DISPLAY rows; EOT: exit 0
 ```

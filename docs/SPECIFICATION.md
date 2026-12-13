@@ -1,6 +1,7 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.8 (2026-12-12)
+Document version: 0.9 (2026-12-13), the part drivers and their instances, the board, the
+constants, the build line and the monitor: specified, not implemented
 
 The interfaces of the framework: the commands, the new project, the HAL
 description files, the components of a diagram, the templates, the generated files, the platform HAL and the diagrams it accepts.
@@ -93,7 +94,7 @@ serves the editor's session (below) on the standard input and output.
 
 ## The Editor Plugin
 
-`editor-plugin/plugin.json` (plugin API 1, session protocol 1), the actions for
+`editor-plugin/plugin.json` (plugin API 1, session protocol 1 or 2), the actions for
 the diagrams with a state machine and `platformLanguage/ C` (the editor fills
 it in when it is missing), and New project for any diagram tab:
 
@@ -106,6 +107,7 @@ it in when it is missing), and New project for any diagram tab:
 | `export` | files | `export DIAGRAM <ide dir>` | `platform/ ArduinoUno` |
 | `scenario` | log | `build DIAGRAM --out <run dir>/program --run --input <file>` | `make` |
 | `run` (session) | log | `session DIAGRAM --tick <tick>` | `make` |
+| `monitor` (session) | log | `monitor DIAGRAM [--port <port>]` | `platform/` set, pyserial |
 | `new` | open | `new <folder> <name> --platform <platform> --open <file>` | editor 0.17 |
 
 The platform is `platform/` of the diagram, set in the properties view of the
@@ -160,11 +162,31 @@ CyberiadaPro) and to the program in lines:
 From the trace of the program it sends `state` (`active`: the entered and not
 left states, outermost first; `fired`; `time`; `queue`), a `history` row per
 handled event (`origin` `user` or `model` for a time event, `outcome` `fired`
-or `dropped`), and the other lines as `log` (`ERROR` lines at the level
-`error`). The end of the program (a final state, a terminate, the end of its
-input) is `state finished`; a failed build is `state finished` with the
-compiler findings in `diagnostics`; a refused diagram is the error -32603 on
-`initialize`.
+or `dropped`), and the other lines of the program as `line` to an editor of
+the session protocol 2 (the recordings of CyberiadaPro), as `log` to an
+earlier one (`ERROR` lines as `log` at the level `error`). The end of the
+program (a final state, a terminate, the end of its input) is `state
+finished`; a failed build is `state finished` with the compiler findings in
+`diagnostics`; a refused diagram is the error -32603 on `initialize`.
+
+### The Monitor
+
+`hsmc monitor DIAGRAM` relays the serial port of a board running the program of
+the diagram, an `observed` session: the port is `port` of the diagram or the
+one the upload detects, the speed `baud` of its `serial` (`CGML_COMPONENT
+serial`) or the default.
+
+| The editor | The monitor | The board |
+|---|---|---|
+| `initialize` | replies `{kind: observed, events: <the signals of sm.h>}`, opens the port, sends `?` | prints the build line |
+| `event {name}` | writes the name as a line | dispatches the event |
+| `shutdown` | closes the port, replies `{}` | |
+
+Every line of the board is a `line` (session protocol 2) or a `log`; a lost port
+is `state finished` with the reason in a `log`. The Arduino Uno resets when the
+port opens and prints the build line by itself; `?` asks the micro:bit, which
+does not. The monitor needs pyserial (`python3-serial`); without it the action
+is greyed out, naming the package.
 
 ## The New Project
 
@@ -247,7 +269,16 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   a platform;
 * `runOn` - the platform whose program runs the diagrams of a platform without
   a `run` command (Arduino Uno: `LinuxConsole`);
-* `components` - the components of the platform HAL, as below.
+* `components` - the components of the platform HAL, as below;
+* `drivers` - the part drivers of the platform (see The Part Drivers);
+* `instances` - the built-in instances of the board: the id, `type` (the
+  driver) and the values of its parameters (`buttonA`: `button` on P5);
+* `board` - the board element of the element library of CyberiadaPro:
+  `element` (its id), `builtins` (its internal hardware to the modules,
+  `{"usbSerial": "serial"}`), `pins` (a number of the HAL that differs from
+  the element's);
+* `types` - the bits of the C types for the checks of CyberiadaPro
+  (`{"int": 16, "long": 32, "pointer": 16}`).
 
 ### The Toolchains
 
@@ -390,18 +421,19 @@ directory; a project without the file uses the platform HAL only.
 {
   "platform": "ArduinoUno",
   "components": {
-    "buttons": {
-      "importFiles": ["buttons.h"],
-      "buildFiles": ["include/buttons.h", "ArduinoUno/buttons.cpp"],
-      "initializationFunction": "hal_buttons_init",
-      "loopActions": ["hal_buttons_scan"],
-      "signals": {"KEY_OK": {"description": "the OK button is pressed"}},
-      "methods": {"hal_led_light": {"parameters": [{"name": "player", "type": "int"}]}},
-      "parameters": {"pinOk": {"macro": "BOX_PIN_BUTTON_OK", "type": "int", "default": 7,
-                               "description": "the pin of the OK button"}},
-      "libraries": ["LCD_I2C"]
+    "clock": {
+      "importFiles": ["clock.h"],
+      "buildFiles": ["include/clock.h", "ArduinoUno/clock.cpp"],
+      "initializationFunction": "hal_clock_init",
+      "loopActions": ["hal_clock_scan"],
+      "signals": {"ALARM": {"description": "the time of the alarm has come"}},
+      "methods": {"hal_clock_seconds": {"parameters": []}},
+      "parameters": {"alarmHour": {"macro": "CLOCK_ALARM_HOUR", "type": "int", "default": 7,
+                                   "description": "the hour of the alarm"}},
+      "libraries": ["RTClib"]
     }
-  }
+  },
+  "drivers": {"dfplayer-mini": {"...": "see The Part Drivers"}}
 }
 ```
 
@@ -441,6 +473,9 @@ The fields of a component, all optional:
     and not optional must be set by the diagram;
   * `name`, `description` - for the documentation and the editors.
 
+A project HAL may have `drivers` too (see The Part Drivers): a part type the
+platform lacks, as the sound player of hsm-box.
+
 The lapki-compiler fields `constructorParameters`, `variables`, `singletone`,
 `img`, `name`, `description` are accepted and ignored; other fields give a
 warning. `platform` of a project file must name the platform it is used for.
@@ -451,49 +486,138 @@ name sets the project one.
 
 ## The Components of a Diagram
 
-A formal comment `CGML_COMPONENT <type>` of the machine (PNST 1044, 10.3) sets
-the parameters of the component `<type>` of the platform HAL or of the
-project HAL, the other parameters of its body by their names:
+A formal comment `CGML_COMPONENT <id>` of the machine (PNST 1044, 10.3) declares a module, an
+instance of a part or the constants:
 
 ```
-CGML_COMPONENT buttons          cyb_config.h
-type/ buttons                   /* buttons: CGML_COMPONENT buttons */
-                                #define CYB_BUTTON_A_PIN 4         /* pinA */
-pinA/ 4                         #define CYB_BUTTON_B_PIN 3         /* pinB */
-                                #define CYB_BUTTON_LONG_MS 800UL   /* longMs */
-longMs/ 800                     #define CYB_BUTTON_STABLE_MS 20UL  /* stableMs */
+CGML_COMPONENT serial         a module of the HAL: the id is its type, its parameters set
+type/ serial                  cyb_config.h  #define CYB_SERIAL_BAUD 9600UL     /* baud */
+baud/ 9600
+
+CGML_COMPONENT ok             an instance of the driver button: its id, its parameters
+type/ button                  cyb_parts.c   {.pin = 7, ..., .CLICK = ok_CLICK_SIG, ...}
+name/ Кнопка запуска игры     the events ok.CLICK, ok.LONG ...; the methods ok.pressed()
+pin/ 7
+
+CGML_COMPONENT constants      the constants of the program, any C identifiers
+type/ constants               cyb_config.h  #define K_UV_DEFAULT 4883L
+K_UV_DEFAULT/ 4883L
 ```
 
-* the component is a module, not an instance: its identifier is its type,
-  one declaration a machine;
-* a value is C text of one line: an integer literal gets the suffix of the
-  type, a single literal, name or string is written as it is, any other text
-  in parentheses (`(F_CPU / 1000)`); a value of a list type must be one of
-  the list;
-* a declared component is in the program, even an `optional` one its diagram
-  does not use; a component not declared is in the program as before, with
-  its defaults;
-* `priority`, `shared` (the parameters of other applications of hsmd) are
-  ignored with a warning.
+* a module (a component of the HAL descriptions): its id is its type, one declaration a
+  machine, its parameters as in The HAL Description;
+* an instance: `type/` names a driver of the target (see The Part Drivers); the id is a C
+  identifier, unique among the declarations; `name/` is its title, written in the comments of
+  the generated files; the other records set the parameters of the driver. A built-in
+  instance of the platform (`instances`) is in every program: its declaration sets its other
+  parameters, not those the platform gives;
+* `constants`: every other record `<NAME>/ <value>` defines `NAME`, a C identifier, as the
+  value; the sync of CyberiadaPro writes them from the data description;
+* a value is C text of one line: an integer literal gets the suffix of the type, a single
+  literal, name or string is written as it is, any other text in parentheses
+  (`(F_CPU / 1000)`); a value of a list type must be one of the list;
+* a declared module is in the program, even an `optional` one its diagram does not use; a
+  module not declared is in the program as before, with its defaults;
+* `priority`, `shared` (the parameters of other applications of hsmd) are ignored with a
+  warning.
 
 The components are those of the target: `platform/` of the diagram, when the
 program is built for it or for its `runOn` platform, else the platform of the
 build (`--platform` naming another). Built for the `runOn` platform, the
-program has the parameters its components declare, with the values of the
-diagram (a component of the same name and of the same HAL, the platform or the
-project); the others are left out: an Arduino Uno diagram run on the console
-keeps `longMs` of its buttons, its `pinA` is left out.
+program has the parameters its modules declare, with the values of the
+diagram (a module of the same name and of the same HAL, the platform or the
+project); the others are left out. The instances keep their parameters: the
+console has the drivers of the Arduino Uno.
 
 Refused, the component comment named as the element:
 
 | Message | When |
 |---|---|
-| `the component '<id>' is not a component of <target>` | no such type on the target |
-| `the component '<id>' has the type '<type>': the identifier is the type` | `CGML_COMPONENT btn` with `type/ buttons` |
-| `the component '<id>' has no parameter '<name>' on <target>` | an unknown name |
-| `the component '<id>': <name> is '<value>', not one of <values>` | a value off the list |
-| `the component '<id>': <name> takes one line` | an empty value or several lines |
-| `the component '<type>' needs the parameter '<name>'` | no value, no default, not optional |
+| `'<type>' is neither a component nor a driver of <target>` | no module and no driver of the type on the target |
+| `the component '<id>' has the type '<type>': the identifier is the type` | a module declared under another id (`CGML_COMPONENT btn` with `type/ serial`) |
+| `'<id>' is not a C identifier` | the id of an instance or the name of a constant |
+| `'<id>' is declared twice` | two declarations of one id |
+| `'<id>' has no parameter '<name>' on <target>` | an unknown name |
+| `'<id>': <name> is '<value>', not one of <values>` | a value off the list |
+| `'<id>': <name> takes one line` | an empty value or several lines |
+| `'<id>' needs the parameter '<name>'` | no value, no default, not optional |
+| `'<a>' and '<b>' have the same <name> <value>` | two instances of one value of a parameter the driver does not mark `shared` (a pin) |
+
+## The Part Drivers
+
+A driver is the code of a part type on a platform; the instances of a diagram are the parts.
+Its type is the id of the element in the element library of CyberiadaPro (`button`, `led`,
+`pin`, `lcd1602-i2c`). The platform has its drivers in `drivers`, a project HAL may add its
+own.
+
+```json
+"drivers": {
+  "button": {
+    "importFiles": ["cyb_button.h"],
+    "buildFiles": ["include/cyb_button.h", "ArduinoUno/cyb_button.c"],
+    "config": "CybButtonConfig",
+    "initializationFunction": "cyb_button_init",
+    "loopActions": ["cyb_button_scan"],
+    "parameters": {"pin": {"type": "int", "port": "1"},
+                   "longMs": {"type": "unsigned long", "default": 1500},
+                   "stableMs": {"type": "unsigned long", "default": 20}},
+    "events": {"DOWN": {}, "UP": {}, "CLICK": {}, "LONG": {}},
+    "methods": {"pressed": {"returns": "int", "call": "cyb_button_pressed(${index})"}}
+  }
+}
+```
+
+* `importFiles`, `buildFiles`, `initializationFunction`, `loopActions`, `libraries` - as of a
+  module, for the driver as a whole: called once, for all its instances; a driver without an
+  instance in the program adds nothing;
+* `config` - the C structure of an instance, declared by the driver's header, its fields
+  named as the parameters and the events; the generator fills one for every instance;
+* `parameters` - as of a module, per instance, without `macro`; `port` - the port of the
+  element whose board pin gives the value (the sync of CyberiadaPro); `shared` - several
+  instances may have one value (the pins of an I2C bus);
+* `events` - the events of an instance, in capitals, raised as `<id>.<EVENT>`;
+* `methods` - the functions of an instance: `returns` (`void` by default), `parameters` (as
+  of a module's methods, their names the arguments), `call` - the C call, `${index}` the index
+  of the instance in its table, `${<parameter>}` the value of its parameter.
+
+The code generated for the instances `ok` (`button`) and `in15` (`pin`):
+
+```c
+/* cyb_parts.c */
+const CybButtonConfig cyb_button_config[] = {
+    {.pin = 7, .longMs = 1500UL, .stableMs = 20UL,             /* ok: Кнопка запуска игры */
+     .DOWN = ok_DOWN_SIG, .UP = ok_UP_SIG, .CLICK = ok_CLICK_SIG, .LONG = ok_LONG_SIG}};
+const unsigned cyb_button_count = 1;
+
+/* cyb_parts.h, included by sm.c */
+static inline int ok_pressed(void) { return cyb_button_pressed(0); }
+static const struct { int (*pressed)(void); } ok = {ok_pressed};
+static inline int in15_analog_read(void) { return hal_pin_analog_read(15); }
+static const struct { int (*read)(void); /* ... */ int (*analog_read)(void); } in15 = {/* ... */};
+```
+
+* the driver reads `cyb_<type>_config[]` and `cyb_<type>_count` (`-` of the type as `_`) and
+  raises the events by the signals of the fields;
+* an action calls a method as written: `ok.pressed()`, `in15.analog_read()`; the object of an
+  instance holds the generated functions, the compiler calls them directly and keeps no
+  object (gcc `-O2`); an instance whose methods the diagram does not call has no object.
+
+The drivers of the platforms:
+
+| Driver | Parameters | Events | Methods | Platforms |
+|---|---|---|---|---|
+| `button` | `pin` (port `1`), `longMs` (1500), `stableMs` (20) | `DOWN`, `UP`, `CLICK` (released, not long), `LONG` (once while held `longMs`, no click follows) | `pressed()` | all |
+| `led` | `pin` (port `anode`), `activeLow` (0) | | `on()`, `off()`, `toggle()`, `set(value)` | all |
+| `pin` | `pin` (port `1`) | | `read()`, `write(value)`, `pull(mode)`, `analog_read()`, `analog_write(value)` | all |
+| `lcd1602-i2c` | `address` (`0x27`, `0x3F`) | | `clear()`, `cursor(column, row)`, `print(text)`, `print_int(value)`, `backlight(on)` | ArduinoUno, LinuxConsole |
+
+A button is wired to the ground with the internal pull-up; a level counts when it has held
+`stableMs`, so a button held at the start is down after that time; on a release `UP` comes
+first, then `CLICK`. The functions of the pins modules stay for the raw use
+(`hal_pin_analog_read(0)`).
+
+The built-in instances (`instances` of the platform): Arduino Uno `led13` (`led`, pin 13);
+micro:bit `buttonA` (`button`, P5) and `buttonB` (`button`, P11).
 
 ## The Templates
 
@@ -536,7 +660,8 @@ an error.
 | `sm.h` | the interface of the machine, below |
 | `sm.c` | the state handlers, the convention code of the diagram |
 | `hsm.h`, `hsm.c` | the dispatcher |
-| `cyb_config.h` | the parameters of the components of the program |
+| `cyb_config.h` | the parameters of the components of the program, the constants, the build |
+| `cyb_parts.h`, `cyb_parts.c` | the instances: the configurations of the drivers, the objects of the methods |
 | the platform `files`, the `buildFiles` | the HAL |
 | the template outputs | the entry file, the build files of the toolchains |
 
@@ -549,16 +674,18 @@ first, the platform headers with parameters include it before their
 `sm.h`, includable from C and C++:
 
 * `enum SmSignal { <NAME>_SIG = CYB_USER_SIG, ..., SM_LAST_SIG }` - the
-  component signals in the component order, then the events of the diagram
-  no component raises, in the document order;
+  component signals in the component order, then the events of the instances
+  (`ok.CLICK` as `ok_CLICK_SIG`) in the order of the declarations and of the
+  driver's events, then the events of the diagram no component raises, in the
+  document order;
 * `extern CybHsm the_sm` - the machine, for `SIGNAL_DISPATCH(&the_sm, sig)`;
 * `extern int the_sm_finished` - set when the machine reaches a final state
   of the top level or a terminate pseudostate;
 * `void sm_init(void)` - constructs the machine and takes its initial
   transition;
 * `void sm_loop(void)` - the `Loop` comment of the diagram (empty without it);
-* `const char *sm_signal_name(CybSignal sig)` - the event name, `NULL` for an
-  unknown signal;
+* `const char *sm_signal_name(CybSignal sig)` - the event name (`ok.CLICK`),
+  `NULL` for an unknown signal;
 * `CybSignal sm_signal_by_name(const char *name)` - `CYB_EMPTY_SIG` for an
   unknown name;
 * `int sm_signal_used(CybSignal sig)` - 1 when the machine has a transition
@@ -572,6 +699,13 @@ a collision. Every block of the diagram is preceded by
 `#line 1 "<diagram>#<element id>.<block>"` (`entry`, `exit`, `guard`,
 `action`) and followed by the `#line` of `sm.c`.
 
+`CYB_BUILD` of `cyb_config.h` is the build: `"<diagram file> <commit>"`, the
+commit `git rev-parse HEAD` of the work tree of the diagram, followed by `+`
+when the diagram or a file of its project (the folder of its `CYBERIADA.md`)
+differs from it; `"<diagram file> unknown"` outside git. The serial module
+prints `# cyberiada <CYB_BUILD>` after its initialization and on the input
+line `?`, so a recording knows the program it reads.
+
 ## The Platform HAL
 
 ### Parameters
@@ -582,9 +716,6 @@ the same name for the same meaning on every platform:
 | Platform | Component | Parameter | Macro | Type | Default | Meaning |
 |---|---|---|---|---|---|---|
 | all | `timer` | `tickMs` | `CYB_TICK_MS` | unsigned long | 100 | the period of `TIME_TICK`, ms |
-| all | `buttons` | `longMs` | `CYB_BUTTON_LONG_MS` | unsigned long | 1500 | a press held this long raises `..._LONG`, ms |
-| all | `buttons` | `stableMs` | `CYB_BUTTON_STABLE_MS` | unsigned long | 20 | a level counts when it has held this long, ms |
-| `ArduinoUno` | `buttons` | `pinA`, `pinB` | `CYB_BUTTON_A_PIN`, `CYB_BUTTON_B_PIN` | 0-19 | 2, 3 | the pins of the buttons A and B |
 | `ArduinoUno` | `serial` | `baud` | `CYB_SERIAL_BAUD` | unsigned long | 115200 | the speed of the port, baud |
 | `MicrobitV1` | `display` | `scrollMs` | `CYB_SCROLL_MS` | unsigned long | 120 | the default step of a scroll, ms |
 | `MicrobitV1` | `display` | `scrollSize` | `CYB_SCROLL_SIZE` | unsigned | 64 | the bytes of a scrolled text with its end |
@@ -638,7 +769,7 @@ The input lines:
 |---|---|
 | `NAME` | dispatch the event, echoed as `> NAME` |
 | `+N` | advance the virtual clock by N ms, echoed as `> +N` |
-| `@A 1`, `@A 0`, `@B 1`, `@B 0` | press, release the button |
+| `@<id> 1`, `@<id> 0` | press, release the button instance `<id>` (`@buttonA 1`) |
 | `@PIN <pin> <level>` | the level `hal_pin_read()` gives (0 at the start) |
 | `@ANALOG <pin> <value>` | the value `hal_pin_analog_read()` gives (0 at the start) |
 | `# ...`, empty | ignored |
@@ -648,8 +779,8 @@ malformed `@` line `unknown input: <line>`. With `--session` the lines are not
 echoed and `READY <ms>` (the clock) is printed before every read, so the reader
 knows the step is over.
 
-The console has the serial, pins and buttons modules of Arduino Uno (see The
-Arduino Uno HAL), so the scenarios of an Uno diagram run on it. The serial
+The console has the serial and pins modules and the drivers of Arduino Uno
+(see The Arduino Uno HAL), so the scenarios of an Uno diagram run on it. The serial
 output is the standard output; the pins are 0-31 for both boards, any of them
 analog, without the pin map of a board; the buttons take the levels of the `@`
 lines on the virtual clock, so a level counts after `+20`. The outputs:
@@ -659,6 +790,8 @@ lines on the virtual clock, so a level counts after `+20`. The outputs:
 | `PIN <pin> <level>` | `hal_pin_write()` |
 | `PWM <pin> <value>` | `hal_pin_analog_write()` |
 | `REF DEFAULT`, `REF INTERNAL` | `hal_analog_reference()` |
+| `LED <id> <level>` | a `led` instance changes |
+| `LCD <row> \|<16 characters>\|` | a row of a `lcd1602-i2c` instance changes |
 
 ### Trace Header
 
@@ -680,11 +813,12 @@ Linux console defines `CYB_TRACE_EVENT(name)` for its timer too and prints:
 
 ## The Arduino Uno HAL
 
-The serial port, the pins and the buttons of the board, with the functions and
-the events of the micro:bit modules: a diagram using only them builds for both
-boards. The three components are `optional`: a program has the RAM and the
-flash of those its diagram uses (the serial port alone takes about 500 bytes of
-the 2 KB of RAM).
+The serial port and the pins of the board, with the functions of the micro:bit
+modules, the drivers `button`, `led`, `pin`, `lcd1602-i2c` and the built-in
+instance `led13`: a diagram using only the modules and the drivers of both
+builds for both boards. The two modules are `optional`: a program has the RAM
+and the flash of those its diagram uses (the serial port alone takes about 500
+bytes of the 2 KB of RAM).
 
 ### Serial Module
 
@@ -697,11 +831,12 @@ D0 and D1) at 115200 baud (`baud`), 8N1.
 | `hal_print_int(long v)` | prints the number in decimal |
 | `hal_println(const char *s)` | prints the text and a line end |
 
-The input lines are those of the micro:bit: `NAME` dispatches the event, `#`
-and empty lines are ignored, 63 characters (the rest cut), an unknown name
-prints `unknown event: NAME`. The component has `inputEvents`, so a diagram
-waiting for an event no component raises has the serial port too. The output waits while the transmit buffer of the
-core (64 bytes) is full.
+The input lines are those of the micro:bit: `NAME` dispatches the event
+(`ok.CLICK` too), `?` prints the build line, `#` and empty lines are ignored,
+63 characters (the rest cut), an unknown name prints `unknown event: NAME`.
+The component has `inputEvents`, so a diagram waiting for an event no
+component raises has the serial port too. The output waits while the transmit
+buffer of the core (64 bytes) is full.
 
 ### Pins Module
 
@@ -720,14 +855,6 @@ A0-A5 are 14-19; the analog functions take A0-A5 as 0-5 too.
 A pin outside 0-19 is ignored and read as 0. The reference is switched by the
 next `hal_pin_analog_read()`; the readings of the following milliseconds are
 off while the capacitor of AREF charges.
-
-### Buttons Module
-
-`cyb_buttons.h`. A on D2, B on D3 (`pinA`, `pinB`), to GND, with the internal
-pull-up. The events, their timing and
-`hal_button_pressed(int button)` are those of the micro:bit (see its Buttons
-Module). The module is idle and leaves the pins alone unless the diagram uses
-a button event.
 
 ## The micro:bit HAL
 
@@ -794,22 +921,13 @@ An unknown name prints `unknown event: NAME`. The receiver fills a ring of 128
 bytes from its interrupt; near the end of the ring it stops taking the bytes
 until the loop reads, so a sender that waits (the emulator) loses nothing.
 
-### Buttons Module
+### Buttons
 
-`cyb_buttons.h`. A on P0.17, B on P0.26, pressed low. A level counts when it
-has held for `CYB_BUTTON_STABLE_MS` (20) ms; a button held at the start is
-down after that time.
-
-| Event | When |
-|---|---|
-| `BUTTON_A_DOWN`, `BUTTON_B_DOWN` | the button is pressed |
-| `BUTTON_A_UP`, `BUTTON_B_UP` | the button is released |
-| `BUTTON_A`, `BUTTON_B` | a click: released, not long, the other button not pressed meanwhile |
-| `BUTTON_A_LONG`, `BUTTON_B_LONG` | once while held, after `CYB_BUTTON_LONG_MS` (1500) ms, the other button not pressed; no click follows |
-| `BUTTON_AB` | both were down together: on the release of the last; no clicks and no longs follow |
-
-On a release `..._UP` comes first, then the click. `hal_button_pressed(int b)`
-- `b` is `CYB_BUTTON_A` or `CYB_BUTTON_B` - gives 1 while the button is held.
+The buttons A and B are the built-in instances `buttonA` (P5, the GPIO 17) and
+`buttonB` (P11, the GPIO 26) of the `button` driver, pressed low; the driver
+takes a button on any other edge pin too. The buttons are independent: a click
+of one is not cancelled by the other, and no event names both (`buttonB.pressed()`
+in a guard tells it).
 
 ### Display Module
 
@@ -1025,7 +1143,7 @@ lacks driven by the input and shown in the output:
 |---|---|
 | `NAME` | dispatch the event, echoed as `> NAME` |
 | `+N` | advance the clock by N ms, echoed as `> +N` |
-| `@A 1`, `@A 0`, `@B 1`, `@B 0` | press, release the button |
+| `@<id> 1`, `@<id> 0` | press, release the button instance `<id>` (`@buttonA 1`) |
 | `@PIN <pin> <level>` | the level `hal_pin_read()` gives (0 at the start) |
 | `@TOUCH <pad> 1`, `@TOUCH <pad> 0` | touch, release the pad P0-P2 |
 | `@ANALOG <pin> <value>` | the value `hal_pin_analog_read()` gives (0 at the start) |
@@ -1065,7 +1183,7 @@ The parts the emulator cannot show are checked on the boards (v1.3 and v1.5):
 2. serial: the prints and the event lines on `/dev/ttyACM0`;
 3. display: a picture, `♥`, `"Привет ♥"` scrolled, an arrow animation,
    brightness 0-9, no flicker or ghost pixels;
-4. buttons: down and up at once, clicks, long at 1.5 s, A+B;
+4. buttons: down and up at once, clicks, long at 1.5 s, both pressed together;
 5. timer: `TIME_TICK_1S` against a stopwatch over 10 minutes (within 0.1 %);
 6. pins: an LED on P0, a potentiometer on P1, PWM, a servo, a tone, the
    touched pads;
@@ -1078,8 +1196,9 @@ The parts the emulator cannot show are checked on the boards (v1.3 and v1.5):
 ## The Diagrams
 
 The action text is C: a behaviour is a sequence of statements, a guard an
-expression; the names are the HAL functions, the variables of the
-`Global Initialization` comment and the C library.
+expression; the names are the HAL functions, the methods of the instances
+(`ok.pressed()`), the constants, the variables of the `Global Initialization`
+comment and the C library.
 
 Supported:
 
@@ -1099,7 +1218,8 @@ Refused, with the element named:
 * `defer`, `propagate` on a transition, `eventPropagation/ propagate`,
   `transitionOrder/ exitFirst`;
 * transitions without an event from a state (completion transitions);
-* the events `ANY` and `UNKNOWN`, an event that is not a C identifier;
+* the events `ANY` and `UNKNOWN`, an event that is neither a C identifier nor
+  `<id>.<EVENT>` of an instance of the program;
 * a composite state entered without an initial pseudostate;
 * a nesting deeper than `CYB_MAX_DEPTH` (8) of the dispatcher;
 * a wrong component (see The Components of a Diagram).
@@ -1121,3 +1241,19 @@ Warnings:
 A warning about a diagram element names it by the state names
 (`choice in 'Setup' [time_mode == 1] -> '1 minute'`) and gives its identifier
 as `element` of the diagnostics, so the editor selects it on a click.
+
+## Changes from 0.8
+
+The instances replace the singleton buttons; the diagrams are rewritten, no old name is kept:
+
+| 0.8 | 0.9 |
+|---|---|
+| `BUTTON_A`, `BUTTON_A_LONG`, `BUTTON_A_DOWN`, `BUTTON_A_UP` (B alike) | `buttonA.CLICK`, `buttonA.LONG`, `buttonA.DOWN`, `buttonA.UP`; on the Uno with `CGML_COMPONENT buttonA` `type/ button` `pin/ 2` |
+| `BUTTON_AB` | none: `buttonB.pressed()` in a guard |
+| `hal_button_pressed(CYB_BUTTON_A)` | `buttonA.pressed()` |
+| `CGML_COMPONENT buttons` `pinA/ 4` | `CGML_COMPONENT buttonA` `type/ button` `pin/ 4` |
+| the scenario line `@A 1` | `@buttonA 1` |
+| a project module per device (hsm-box `buttons` with `pinOk` and `KEY_OK`) | an instance per part (`ok.CLICK`), a project driver for a new part type |
+
+Rewritten with the code: the examples of hsm-to-c, the programs and the scenarios of
+hsm-physics-course, hsm-box.
