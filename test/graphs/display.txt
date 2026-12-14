@@ -1,0 +1,10 @@
+ENTER Idle
+LCD 0 |U, V       1.563|
+LCD 1 |-12.34 0.05 ### |
+> +10
+> SHOW
+LCD 0 |   a text past t|
+LCD 1 |                |
+flushed
+LCD 1 |               !|
+> SAME

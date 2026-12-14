@@ -57,7 +57,7 @@ Added:
   `ok_CLICK_SIG`), its methods `ok.pressed()` (the generated `cyb_parts.h`,
   `cyb_parts.c`); the drivers `button` (down, up, clicks, long, `activeHigh`),
   `led`, `pin` (a named pin) and `lcd1602-i2c` (2 rows buffered, `print`,
-  `fixed`; Arduino Uno and the Linux console); the built-in instances `led13`
+  `fixed`, `flush`; Arduino Uno and the Linux console); the built-in instances `led13`
   (Arduino Uno), `buttonA`, `buttonB` (micro:bit) when the diagram uses them;
   the drivers of a project (`drivers` of its HAL); the platform fields
   `drivers`, `instances`, `board`, `types`;

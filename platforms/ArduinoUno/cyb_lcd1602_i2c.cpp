@@ -128,16 +128,25 @@ void cyb_lcd1602_i2c_fixed(unsigned index, int row, int col, int width, long val
     cyb_lcd1602_i2c_print(index, row, col, field);
 }
 
+void cyb_lcd1602_i2c_show(unsigned index)
+{
+    CybLcd1602I2cState *s;
+    if (index >= cyb_lcd1602_i2c_count) {
+        return;
+    }
+    s = &cyb_lcd1602_i2c_state[index];
+    for (int row = 0; row < CYB_LCD_ROWS; row++) {
+        if (strcmp(s->rows[row], s->shown[row]) != 0) {
+            memcpy(s->shown[row], s->rows[row], sizeof(s->shown[row]));
+            device_row(index, row, s->shown[row]);
+        }
+    }
+}
+
 void cyb_lcd1602_i2c_flush(void)
 {
     for (unsigned i = 0; i < cyb_lcd1602_i2c_count; i++) {
-        CybLcd1602I2cState *s = &cyb_lcd1602_i2c_state[i];
-        for (int row = 0; row < CYB_LCD_ROWS; row++) {
-            if (strcmp(s->rows[row], s->shown[row]) != 0) {
-                memcpy(s->shown[row], s->rows[row], sizeof(s->shown[row]));
-                device_row(i, row, s->shown[row]);
-            }
-        }
+        cyb_lcd1602_i2c_show(i);
     }
 }
 

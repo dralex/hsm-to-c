@@ -49,6 +49,8 @@ extern const unsigned cyb_lcd1602_i2c_count;
 void cyb_lcd1602_i2c_init(void);
 /* the loop action: shows the changed rows */
 void cyb_lcd1602_i2c_flush(void);
+/* shows the changed rows of a display now */
+void cyb_lcd1602_i2c_show(unsigned index);
 void cyb_lcd1602_i2c_clear(unsigned index);
 void cyb_lcd1602_i2c_print(unsigned index, int row, int col, const char *text);
 /* value / 10^decimals right-aligned in a field of width, # when it does not fit */

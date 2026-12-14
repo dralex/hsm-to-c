@@ -1,0 +1,6 @@
+# the first screen at the first pass
++10
+# clear, flush, a row more at the next pass
+SHOW
+# a row unchanged: no line
+SAME

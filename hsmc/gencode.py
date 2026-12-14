@@ -937,7 +937,7 @@ class Generator:
 
     def parts_header(self):
         """The text of cyb_parts.h: the driver headers, the methods of the
-        instances the diagram calls as objects of generated functions."""
+        instances as objects of generated functions."""
         writer = Writer(PARTS_HEADER)
         writer.add(self.__banner(), '', '#ifndef CYB_PARTS_H', '#define CYB_PARTS_H', '',
                    '#include "{}"'.format(HEADER))
@@ -950,7 +950,7 @@ class Generator:
                    'int cyb_parts_input(const char *name, long value);', '',
                    '#ifdef __cplusplus', '}', '#endif', '')
         for instance in self.instances:
-            if instance.id not in self.names or not instance.driver.methods:
+            if not instance.driver.methods:
                 continue
             index = [i for i in self.instances if i.driver is instance.driver].index(instance)
             values = {name: c_text(instance.value(name) or '0', p.type)

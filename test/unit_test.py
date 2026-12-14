@@ -634,7 +634,8 @@ def test_components(work):
     led = dict(bell, config='MyLed')
     write(os.path.join(hal, PLATFORM + '.json'), json.dumps({'drivers': {'bell': bell,
                                                                          'led': led}}))
-    generator = generate('bell', text.replace('lamp.toggle();', 'lamp.ring(5);\ndoor.ring(9);'),
+    # the object of an instance the diagram does not call: a component of the project may
+    generator = generate('bell', text.replace('lamp.toggle();', 'lamp.ring(5);'),
                          [('door', 'type/ bell\n\npin/ 9')], project=project)
     header = generator.parts_header()
     written = [os.path.basename(f) for f in generator.write(os.path.join(work, 'bell'))]

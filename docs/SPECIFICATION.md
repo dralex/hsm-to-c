@@ -617,7 +617,8 @@ static const struct { int (*read)(void); /* ... */ int (*analog_read)(void); } i
   instance has the module `pins`;
 * an action calls a method as written: `ok.pressed()`, `in15.analog_read()`; the object of an
   instance holds the generated functions, the compiler calls them directly and keeps no
-  object (gcc `-O2`); an instance whose methods the diagram does not call has no object.
+  object (gcc `-O2`); every instance of the program has its object, so a component of the
+  project calls the parts too (the `errors` module of hsm-box lights `ledRed`).
 
 The drivers of the platforms:
 
@@ -626,7 +627,7 @@ The drivers of the platforms:
 | `button` | `pin` (port `1`), `longMs` (1500), `stableMs` (20), `activeHigh` (0) | `DOWN`, `UP`, `CLICK` (released, not long), `LONG` (once while held `longMs`, no click follows) | `pressed()` | all |
 | `led` | `pin` (port `anode`), `activeLow` (0) | | `on()`, `off()`, `toggle()`, `set(value)` | all |
 | `pin` | `pin` (port `1`) | | `read()`, `write(value)`, `pull(mode)`, `analog_read()`, `analog_write(value)` | all |
-| `lcd1602-i2c` | `address` (`0x27`, `0x3F`) | | `clear()`, `print(row, col, text)`, `fixed(row, col, width, value, decimals)`, `backlight(on)` | ArduinoUno, LinuxConsole |
+| `lcd1602-i2c` | `address` (`0x27`, `0x3F`) | | `clear()`, `print(row, col, text)`, `fixed(row, col, width, value, decimals)`, `flush()`, `backlight(on)` | ArduinoUno, LinuxConsole |
 
 A button is wired to the ground with the internal pull-up, or with `activeHigh/ 1` to the
 supply with an external pull-down (hsm-box); a level counts when it has held `stableMs`, so a
@@ -637,7 +638,8 @@ The display `lcd1602-i2c` (the LCD_I2C library on the Uno) keeps the text of its
 characters: `print` writes from the column, the rest of the text cut; `fixed` writes
 `value / 10^decimals` right-aligned in a field of `width` (`fixed(0, 2, 6, 1563, 3)` gives
 ` 1.563`), a number that does not fit as `#`; `clear` blanks the rows. The changed rows are
-shown once a pass of the loop, so a screen drawn by several calls shows at once.
+shown once a pass of the loop, so a screen drawn by several calls shows at once; `flush`
+shows them now, before an action that blocks (a melody).
 
 The built-in instances (`instances` of the platform), in a program that uses them: Arduino
 Uno `led13` (`led`, pin 13); micro:bit `buttonA` (`button`, P5) and `buttonB` (`button`, P11).
@@ -1279,6 +1281,8 @@ Found while writing the code and rewriting the programs of the course and hsm-bo
 | the driver field `config` | `config` optional, `state` (the run-time data), `input` (the `@` lines); `cyb_<type>_ids[]`, `cyb_parts_input()` |
 | the project driver `dfplayer-mini` of hsm-box | `speaker`: the box plays its melodies on a speaker |
 | the build line at the start on every platform | on `?` only on the console |
+| no object for an instance the diagram does not call | an object for every instance: a project component calls the parts |
+| | `flush()` of `lcd1602-i2c`: the rows shown before a blocking action |
 
 ## Changes from 0.8
 

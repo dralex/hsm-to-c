@@ -195,6 +195,8 @@
                                  {"name": "decimals", "type": "int"}],
                   "call": "cyb_lcd1602_i2c_fixed(${index}, row, col, width, value, decimals)",
                   "description": "value / 10^decimals right-aligned in the field, # when it does not fit"},
+        "flush": {"call": "cyb_lcd1602_i2c_show(${index})",
+                  "description": "show the changed rows now, before an action that blocks"},
         "backlight": {"parameters": [{"name": "on", "type": "int"}],
                       "call": "cyb_lcd1602_i2c_backlight(${index}, on)",
                       "description": "the backlight on or off"}
