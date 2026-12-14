@@ -22,7 +22,7 @@ DISPLAY #.#../#..../#.#../#.#../#.#..
 DISPLAY .#.../...../.#.../.#.../.#...
 DISPLAY #..../...../#..../#..../#....
 DISPLAY ...../...../...../...../.....
-scrolled at 1500
+scrolled at 1200
 > NEXT
 EXIT Scroll
 ENTER Animate
@@ -30,7 +30,7 @@ DISPLAY ..#../.###./#.#.#/..#../..#..
 > +200
 DISPLAY ..#../...#./#####/...#./..#..
 DISPLAY ..#../..#../#.#.#/.###./..#..
-animated at 1700
+animated at 1650
 EXIT Animate
 ENTER Pixels
 DISPLAY ####./...#./..#../.#.../.#...

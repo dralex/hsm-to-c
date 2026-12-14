@@ -222,6 +222,11 @@ static void handle(char *text)
 
 void cyb_serial_update(void)
 {
+#ifdef CYB_VIRTUAL_CLOCK
+    if (cyb_timer_stepping()) {
+        return;          /* the next line after the time step */
+    }
+#endif
 #ifdef CYB_SESSION
     /* before the next line, as the console: the step of the last one is done */
     if (ready_due) {

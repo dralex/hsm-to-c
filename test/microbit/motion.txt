@@ -33,7 +33,7 @@ freefall at 500
 shake at 580
 > @ACCEL 0 0 -1024
 > +700
-face up at 1280
+face up at 700
 > COMPASS
 calibrated 0 heading -1
 > @MAG 40000 0 0

@@ -399,7 +399,9 @@ runs on a Cortex-M0 model of the board and must print the trace of the console:
 QEMU has no RTC, I2C, ADC or radio and no buttons or LEDs to watch: the
 emulator build takes the buttons (and later the pads, the motion samples, the
 radio frames) from its input and prints the display, so the timing of the
-modules runs on the virtual clock and the scenarios are reproducible. Every
+modules runs on the virtual clock and the scenarios are reproducible. `+N` runs
+N passes of a millisecond, as the loop of the board: every loop action (the
+button scan, the display, the motion samples) sees each millisecond in turn. Every
 wait on a peripheral has a time limit, so the absent devices read as missing.
 
 ## The dispatcher

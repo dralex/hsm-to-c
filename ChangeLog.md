@@ -14,7 +14,8 @@ Added:
 - the upload by a copy to the USB drive of a board (`drive`, `hsmc.drive`),
   the flashing waited for, `FAIL.TXT` reported;
 - the micro:bit emulator build on `qemu-system-arm -M microbit`: the console
-  protocol on the UART, the devices QEMU lacks driven by `@` lines, the
+  protocol on the UART (`+N` runs the clock a millisecond a pass, as the loop
+  of the board), the devices QEMU lacks driven by `@` lines, the
   display, the pins and the packets printed; `hsmc-build --run` (`runEnd`);
 - `hsmc.microbit`: the font table of the program from `glyphs.txt`, the check
   of the picture and text literals of the display calls (`display`);

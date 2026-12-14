@@ -45,6 +45,12 @@ static unsigned long due[TICK_COUNT];
 static unsigned long now;
 static unsigned long timer_due;
 static int timer_running;
+#ifdef CYB_VIRTUAL_CLOCK
+/* every loop action sees each millisecond: a release is not taken after the
+   state it was made in */
+static unsigned long pending;
+static int moved;
+#endif
 
 void TIMER0_IRQHandler(void)
 {
@@ -117,6 +123,10 @@ void cyb_timer_init(void)
 {
     now = 0;
     tick_ms = 0;
+#ifdef CYB_VIRTUAL_CLOCK
+    pending = 0;
+    moved = 0;
+#endif
     for (size_t i = 0; i < TICK_COUNT; i++) {
         due[i] = periods[i];
     }
@@ -138,7 +148,13 @@ void cyb_timer_init(void)
 
 void cyb_timer_update(void)
 {
-#ifndef CYB_VIRTUAL_CLOCK
+#ifdef CYB_VIRTUAL_CLOCK
+    moved = pending > 0;
+    if (moved) {
+        pending--;
+        advance_to(now + 1UL);
+    }
+#else
     advance_to(tick_ms);
 #endif
 }
@@ -146,7 +162,12 @@ void cyb_timer_update(void)
 #ifdef CYB_VIRTUAL_CLOCK
 void cyb_timer_advance(unsigned long ms)
 {
-    advance_to(now + ms);
+    pending += ms;
+}
+
+int cyb_timer_stepping(void)
+{
+    return pending > 0 || moved;
 }
 #endif
 

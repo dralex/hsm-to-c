@@ -1176,7 +1176,7 @@ lacks driven by the input and shown in the output:
 | Line | Meaning |
 |---|---|
 | `NAME` | dispatch the event, echoed as `> NAME` |
-| `+N` | advance the clock by N ms, echoed as `> +N` |
+| `+N` | advance the clock by N ms, a millisecond a pass of the loop as on the board (the next line after them), echoed as `> +N` |
 | `@<id> 1`, `@<id> 0` | press, release the button instance `<id>` (`@buttonA 1`) |
 | `@PIN <pin> <level>` | the level `hal_pin_read()` gives (0 at the start) |
 | `@TOUCH <pad> 1`, `@TOUCH <pad> 0` | touch, release the pad P0-P2 |
@@ -1293,6 +1293,7 @@ Found while writing the code and rewriting the programs of the course and hsm-bo
 | the monitor greyed out without pyserial | `initialize` refused, naming the package: the editor has no condition for a Python module |
 | no object for an instance the diagram does not call | an object for every instance: a project component calls the parts |
 | | `flush()` of `lcd1602-i2c`: the rows shown before a blocking action |
+| `+N` of the micro:bit emulator: the clock moved by N ms at once | a millisecond a pass: the loop actions see each millisecond (a release is not taken in the next state, the display and the motion run on time) |
 
 ## Changes from 0.8
 

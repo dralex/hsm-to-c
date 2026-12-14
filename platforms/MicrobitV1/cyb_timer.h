@@ -38,9 +38,12 @@ void cyb_timer_init(void);
 void cyb_timer_update(void);
 
 #ifdef CYB_VIRTUAL_CLOCK
-/* The virtual clock of the emulator build: move it, dispatching the events
-   due on the way */
+/* The virtual clock of the emulator build: N ms more to run, a millisecond a
+   pass of the loop as on the board, dispatching the events due on the way */
 void cyb_timer_advance(unsigned long ms);
+/* 1 while the virtual clock runs a step: it has time to run or moved in this
+   pass (the loop actions after the clock see the millisecond first) */
+int cyb_timer_stepping(void);
 #endif
 
 /* The one-shot timer: TIMER_ELAPSED when it runs out */

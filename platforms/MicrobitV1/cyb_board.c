@@ -31,6 +31,7 @@
 #include "cyb_radio.h"
 #include "cyb_sensors.h"
 #include "cyb_serial.h"
+#include "cyb_timer.h"
 #include "sm.h"
 
 /* The semihosting exit reasons */
@@ -60,6 +61,11 @@ int cyb_board_running(void)
 void cyb_board_wait(void)
 {
     /* the tick wakes the loop every millisecond */
+#ifdef CYB_VIRTUAL_CLOCK
+    if (cyb_timer_stepping()) {
+        return;
+    }
+#endif
     if (!cyb_serial_pending()) {
         __WFI();
     }
