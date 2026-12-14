@@ -1,7 +1,7 @@
 /* -----------------------------------------------------------------------------
  * HSM-to-C platform HAL
  *
- * BBC micro:bit v1: the buttons A and B - down, up, clicks, long, A+B
+ * the Linux console: the driver of the LEDs, an instance a part
  *
  * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
  *
@@ -20,36 +20,32 @@
  *
  * ----------------------------------------------------------------------------- */
 
-#ifndef CYB_BUTTONS_H
-#define CYB_BUTTONS_H
-
-#include "cyb_config.h"
+#ifndef CYB_LED_H
+#define CYB_LED_H
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define CYB_BUTTON_A 0
-#define CYB_BUTTON_B 1
+/* An instance (cyb_parts.c) */
+typedef struct {
+    int pin;
+    int activeLow;
+} CybLedConfig;
 
-/* A press held this long raises ..._LONG, ms */
-#ifndef CYB_BUTTON_LONG_MS
-#define CYB_BUTTON_LONG_MS 1500UL
-#endif
-/* A level counts when it has held this long, ms */
-#ifndef CYB_BUTTON_STABLE_MS
-#define CYB_BUTTON_STABLE_MS 20UL
-#endif
+/* The run-time data of an instance */
+typedef struct {
+    int on;
+} CybLedState;
 
-void cyb_buttons_init(void);
-void cyb_buttons_update(void);
-/* 1 while the button is held */
-int hal_button_pressed(int button);
+extern const CybLedConfig cyb_led_config[];
+extern CybLedState cyb_led_state[];
+extern const char *const cyb_led_ids[];
+extern const unsigned cyb_led_count;
 
-#ifdef CYB_EMULATOR
-/* The level of a button in the emulator: 1 pressed */
-void cyb_buttons_simulate(int button, int pressed);
-#endif
+void cyb_led_init(void);
+void cyb_led_set(unsigned index, int on);
+void cyb_led_toggle(unsigned index);
 
 #ifdef __cplusplus
 }

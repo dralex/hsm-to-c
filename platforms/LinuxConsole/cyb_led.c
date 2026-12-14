@@ -1,7 +1,7 @@
 /* -----------------------------------------------------------------------------
  * HSM-to-C platform HAL
  *
- * Arduino Uno: the buttons A (D2) and B (D3) - down, up, clicks, long, A+B
+ * Linux console: the LEDs, a line LED <id> <level> a change
  *
  * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
  *
@@ -20,42 +20,28 @@
  *
  * ----------------------------------------------------------------------------- */
 
-#ifndef CYB_BUTTONS_H
-#define CYB_BUTTONS_H
+#include <stdio.h>
 
-#include "cyb_config.h"
+#include "cyb_led.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-#define CYB_BUTTON_A 0
-#define CYB_BUTTON_B 1
-
-/* The pins, to GND with the internal pull-up */
-#ifndef CYB_BUTTON_A_PIN
-#define CYB_BUTTON_A_PIN 2
-#endif
-#ifndef CYB_BUTTON_B_PIN
-#define CYB_BUTTON_B_PIN 3
-#endif
-
-/* A press held this long raises ..._LONG, ms */
-#ifndef CYB_BUTTON_LONG_MS
-#define CYB_BUTTON_LONG_MS 1500UL
-#endif
-/* A level counts when it has held this long, ms */
-#ifndef CYB_BUTTON_STABLE_MS
-#define CYB_BUTTON_STABLE_MS 20UL
-#endif
-
-void cyb_buttons_init(void);
-void cyb_buttons_update(void);
-/* 1 while the button is held */
-int hal_button_pressed(int button);
-
-#ifdef __cplusplus
+void cyb_led_init(void)
+{
+    for (unsigned i = 0; i < cyb_led_count; i++) {
+        cyb_led_state[i].on = 0;
+    }
 }
-#endif
 
-#endif
+void cyb_led_set(unsigned index, int on)
+{
+    if (index < cyb_led_count && cyb_led_state[index].on != (on != 0)) {
+        cyb_led_state[index].on = on != 0;
+        printf("LED %s %d\n", cyb_led_ids[index], cyb_led_state[index].on);
+    }
+}
+
+void cyb_led_toggle(unsigned index)
+{
+    if (index < cyb_led_count) {
+        cyb_led_set(index, !cyb_led_state[index].on);
+    }
+}

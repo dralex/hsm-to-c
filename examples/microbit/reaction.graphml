@@ -60,7 +60,7 @@ static unsigned long best;</data>
       <data key="dData">entry/
 hal_display_symbol(&quot;▶&quot;);
 
-BUTTON_B/
+buttonB.CLICK/
 hal_display_number((long)best);
 </data>
       <data key="dGeometry">
@@ -119,7 +119,7 @@ hal_pin_tone(0, 220, 400);
       </data>
     </edge>
     <edge id="e1" source="n1" target="n2">
-      <data key="dData">BUTTON_A/</data>
+      <data key="dData">buttonA.CLICK/</data>
       <data key="dSourcePoint">
         <point x="460.000000" y="60.000000"/>
       </data>
@@ -143,7 +143,7 @@ hal_pin_tone(0, 220, 400);
       </data>
     </edge>
     <edge id="e3" source="n2" target="n5">
-      <data key="dData">BUTTON_A_DOWN/</data>
+      <data key="dData">buttonA.DOWN/</data>
       <data key="dSourcePoint">
         <point x="80.000000" y="120.000000"/>
       </data>
@@ -155,7 +155,7 @@ hal_pin_tone(0, 220, 400);
       </data>
     </edge>
     <edge id="e4" source="n3" target="n4">
-      <data key="dData">BUTTON_A_DOWN/</data>
+      <data key="dData">buttonA.DOWN/</data>
       <data key="dSourcePoint">
         <point x="140.000000" y="120.000000"/>
       </data>

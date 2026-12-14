@@ -28,8 +28,8 @@
 #include <string.h>
 #include <sys/select.h>
 
-#include "cyb_buttons.h"
 #include "cyb_console.h"
+#include "cyb_parts.h"
 #include "cyb_pins.h"
 #include "cyb_timer.h"
 #include "cyb_trace.h"
@@ -40,6 +40,10 @@
 #define CYB_POLL_MS 10L
 #endif
 #define LINE_SIZE 256
+/* the id of an instance in an @ line */
+#define NAME_CHARS 63
+#define TEXT(x) #x
+#define WIDTH(x) TEXT(x)
 
 static int realtime;
 static int session;
@@ -67,7 +71,7 @@ void cyb_console_args(int argc, char **argv)
         } else if (strcmp(argv[i], "--help") == 0) {
             printf("usage: %s [--realtime] [--session]\n"
                    "The input: an event name a line, +N to advance the clock by N ms, "
-                   "@A 1, @A 0, @B 1, @B 0 to press and release the buttons, "
+                   "@<id> 1, @<id> 0 to press and release the button <id>, "
                    "@PIN <pin> <level>, @ANALOG <pin> <value> for the inputs, "
                    "# comment.\n", argv[0]);
             exit(0);
@@ -88,6 +92,7 @@ void cyb_console_init(void)
 /* The @ line without @: 0 when unknown or malformed */
 static int simulate(const char *text)
 {
+    char name[NAME_CHARS + 1];
     int pin, value, used = 0;
     if (sscanf(text, "ANALOG %d %d%n", &pin, &value, &used) == 2 && text[used] == '\0') {
         return cyb_pins_simulate_analog(pin, value);
@@ -95,10 +100,8 @@ static int simulate(const char *text)
     if (sscanf(text, "PIN %d %d%n", &pin, &value, &used) == 2 && text[used] == '\0') {
         return cyb_pins_simulate_level(pin, value);
     }
-    if ((text[0] == 'A' || text[0] == 'B') && text[1] == ' ' &&
-        sscanf(text + 1, "%d%n", &value, &used) == 1 && text[1 + used] == '\0') {
-        cyb_buttons_simulate(text[0] == 'A' ? CYB_BUTTON_A : CYB_BUTTON_B, value);
-        return 1;
+    if (sscanf(text, "%" WIDTH(NAME_CHARS) "s %d%n", name, &value, &used) == 2 && text[used] == '\0') {
+        return cyb_parts_input(name, value);
     }
     return 0;
 }

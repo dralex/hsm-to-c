@@ -23,8 +23,10 @@ platformLanguage/ C</data>
     </node>
     <node id="cbuttons">
       <data key="dNote">formal</data>
-      <data key="dName">CGML_COMPONENT buttons</data>
-      <data key="dData">type/ buttons
+      <data key="dName">CGML_COMPONENT buttonA</data>
+      <data key="dData">type/ button
+
+pin/ 2
 
 longMs/ 500</data>
     </node>
@@ -45,10 +47,10 @@ tickMs/ 250</data>
     </node>
     <node id="n1">
       <data key="dName">Idle</data>
-      <data key="dData">BUTTON_A/
+      <data key="dData">buttonA.CLICK/
 printf("A click at %lu\n", hal_time());
 
-BUTTON_A_LONG/
+buttonA.LONG/
 printf("A long at %lu\n", hal_time());
 
 TIME_TICK/

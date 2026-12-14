@@ -1,7 +1,7 @@
 /* -----------------------------------------------------------------------------
  * HSM-to-C platform HAL
  *
- * The Linux console: the buttons A and B of the @ lines - down, up, clicks, long, A+B
+ * Arduino Uno: the LEDs, lit high or low
  *
  * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
  *
@@ -20,37 +20,36 @@
  *
  * ----------------------------------------------------------------------------- */
 
-#ifndef CYB_BUTTONS_H
-#define CYB_BUTTONS_H
+#include <Arduino.h>
 
-#include "cyb_config.h"
+#include "cyb_led.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-#define CYB_BUTTON_A 0
-#define CYB_BUTTON_B 1
-
-/* A press held this long raises ..._LONG, ms */
-#ifndef CYB_BUTTON_LONG_MS
-#define CYB_BUTTON_LONG_MS 1500UL
-#endif
-/* A level counts when it has held this long, ms */
-#ifndef CYB_BUTTON_STABLE_MS
-#define CYB_BUTTON_STABLE_MS 20UL
-#endif
-
-void cyb_buttons_init(void);
-void cyb_buttons_update(void);
-/* 1 while the button is held */
-int hal_button_pressed(int button);
-
-/* The level of a button from the input: 1 pressed */
-void cyb_buttons_simulate(int button, int pressed);
-
-#ifdef __cplusplus
+static void show(unsigned index)
+{
+    const CybLedConfig *c = &cyb_led_config[index];
+    digitalWrite(c->pin, (cyb_led_state[index].on != 0) != (c->activeLow != 0) ? HIGH : LOW);
 }
-#endif
 
-#endif
+void cyb_led_init(void)
+{
+    for (unsigned i = 0; i < cyb_led_count; i++) {
+        pinMode(cyb_led_config[i].pin, OUTPUT);
+        cyb_led_state[i].on = 0;
+        show(i);
+    }
+}
+
+void cyb_led_set(unsigned index, int on)
+{
+    if (index < cyb_led_count) {
+        cyb_led_state[index].on = on != 0;
+        show(index);
+    }
+}
+
+void cyb_led_toggle(unsigned index)
+{
+    if (index < cyb_led_count) {
+        cyb_led_set(index, !cyb_led_state[index].on);
+    }
+}

@@ -24,9 +24,9 @@
 #include <string.h>
 
 #include "cyb_board.h"
-#include "cyb_buttons.h"
 #include "cyb_motion.h"
 #include "cyb_nrf51.h"
+#include "cyb_parts.h"
 #include "cyb_pins.h"
 #include "cyb_radio.h"
 #include "cyb_sensors.h"
@@ -73,11 +73,11 @@ void cyb_board_dispatch(CybSignal sig)
 }
 
 #ifdef CYB_EMULATOR
-#define NAME_SIZE 8U
+#define NAME_SIZE 32U
 #define ARGUMENTS 4
 #define RADIO_PREFIX 6U
 
-/* "A 1": the button A pressed; "PIN 1 0", "TOUCH 0 1", "ANALOG 2 512",
+/* "buttonA 1": the button instance buttonA pressed; "PIN 1 0", "TOUCH 0 1", "ANALOG 2 512",
    "TEMP 25", "SEED 7", "ACCEL 0 0 -1024", "MAG 20000 0 40000", "RADIO 1 00..." */
 int cyb_board_simulate(const char *line)
 {
@@ -109,9 +109,7 @@ int cyb_board_simulate(const char *line)
         }
         line = rest;
     }
-    if (count == 1 && (strcmp(name, "A") == 0 || strcmp(name, "B") == 0)) {
-        cyb_buttons_simulate(name[0] == 'A' ? CYB_BUTTON_A : CYB_BUTTON_B, (int)args[0]);
-    } else if (count == 2 && strcmp(name, "PIN") == 0) {
+    if (count == 2 && strcmp(name, "PIN") == 0) {
         cyb_pins_simulate_level((int)args[0], (int)args[1]);
     } else if (count == 2 && strcmp(name, "TOUCH") == 0) {
         cyb_pins_simulate_touch((int)args[0], (int)args[1]);
@@ -125,6 +123,8 @@ int cyb_board_simulate(const char *line)
         cyb_motion_simulate_accel(args[0], args[1], args[2]);
     } else if (count == 3 && strcmp(name, "MAG") == 0) {
         cyb_motion_simulate_mag(args[0], args[1], args[2]);
+    } else if (count == 1) {
+        return cyb_parts_input(name, args[0]);
     } else {
         return 0;
     }

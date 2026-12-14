@@ -95,11 +95,26 @@ def test_project(work):
         'importFiles': ['a.h'], 'buildFiles': ['a.h'], 'signals': {'KEY': {}},
         'img': 'icon.png', 'constructorParameters': {}, 'colour': 'red'}}}
     write(os.path.join(hal, 'good.json'), json.dumps(good))
-    components = load_project(os.path.join(hal, 'good.json'), PLATFORM, warnings)
-    if [c.signals for c in components] != [['KEY']] or len(warnings) != 1 \
+    components, drivers = load_project(os.path.join(hal, 'good.json'), PLATFORM, warnings)
+    if [c.signals for c in components] != [['KEY']] or drivers or len(warnings) != 1 \
        or 'colour' not in warnings[0]:
         return '{} {}'.format([c.signals for c in components], warnings)
+    good['drivers'] = {'bell': {
+        'buildFiles': ['a.h'], 'config': 'Bell', 'events': {'RANG': {}},
+        'parameters': {'pin': {'type': 'int', 'port': '1'}},
+        'methods': {'ring': {'parameters': [{'name': 'ms', 'type': 'int'}],
+                             'call': 'bell_ring(${index}, ms)'}}}}
+    write(os.path.join(hal, 'good.json'), json.dumps(good))
+    _, drivers = load_project(os.path.join(hal, 'good.json'), PLATFORM, [])
+    bell = drivers[0] if drivers else None
+    if bell is None or bell.c_name != 'bell' or bell.events != ['RANG'] or \
+       [(m.name, m.returns, m.parameters) for m in bell.methods] != [('ring', 'void',
+                                                                      [('ms', 'int')])]:
+        return 'the driver: {}'.format(vars(bell) if bell else None)
+    bad_driver = {'config': 'B', 'events': {'pin': {}}, 'parameters': {'pin': {'type': 'int'}}}
     cases = [({'components': {'k': {'buildFiles': ['none.c']}}}, 'no file'),
+             ({'drivers': {'b': dict(bad_driver)}}, 'pin'),
+             ({'drivers': {'b': {'methods': {'m': {}}}}}, 'call'),
              ({'components': {'k': {'signals': {'two words': {}}}}}, 'not a C identifier'),
              ({'components': {'k': {'loopActions': ['f()']}}}, 'not a C function name'),
              ({'platform': 'ArduinoUno', 'components': {}}, 'the file of the platform')]
@@ -433,14 +448,17 @@ def test_uno_modules():
     """The optional Uno modules in a program only when its diagram uses them."""
     def generate(diagram):
         return Generator(os.path.join(GRAPHS, diagram), platform='ArduinoUno')
-    cases = [('timer.graphml', ['timer']), ('buttons.graphml', ['timer', 'buttons']),
-             ('pins.graphml', ['timer', 'serial', 'pins']), ('basic.graphml', ['timer', 'serial'])]
-    for diagram, expected in cases:
-        got = [c.name for c in generate(diagram).components]
-        if got != expected:
-            return '{}: {}'.format(diagram, got)
-    if 'BUTTON_A' in generate('timer.graphml').signals:
-        return 'a signal of a module left out'
+    cases = [('timer.graphml', ['timer'], []),
+             ('buttons.graphml', ['timer'], ['buttonA', 'buttonB', 'lamp']),
+             ('pins.graphml', ['timer', 'serial', 'pins'], []),
+             ('basic.graphml', ['timer', 'serial'], [])]
+    for diagram, expected, instances in cases:
+        generator = generate(diagram)
+        got = [c.name for c in generator.components]
+        if got != expected or [i.id for i in generator.instances] != instances:
+            return '{}: {} {}'.format(diagram, got, [i.id for i in generator.instances])
+    if any('_SIG' in s or '.' in s for s in generate('timer.graphml').signals):
+        return 'an event of an instance left out'
     if any('no component raises' in w for w in generate('basic.graphml').warnings):
         return 'a warning about the events of the serial port'
     return None
@@ -452,7 +470,7 @@ def test_parameters(work):
 
     def load(parameters, warnings=None):
         write(path, json.dumps({'components': {'k': {'parameters': parameters}}}))
-        return load_project(path, PLATFORM, [] if warnings is None else warnings)[0].parameters
+        return load_project(path, PLATFORM, [] if warnings is None else warnings)[0][0].parameters
 
     warnings = []
     parameters = load({'n': {'macro': 'N', 'type': 'unsigned long', 'default': 7, 'colour': 1},
@@ -494,8 +512,9 @@ def test_parameter_defaults():
 
 
 def test_components(work):
-    """CGML_COMPONENT sets the parameters of a module: cyb_config.h, the
-    target, the refusals naming the comment."""
+    """CGML_COMPONENT sets the parameters of a module (cyb_config.h), declares
+    an instance of a driver (cyb_parts.h/.c) and the program constants; the
+    refusals name the comment."""
     text = read(BUTTONS)
     uno = text.replace('platformLanguage/ C', 'platform/ ArduinoUno\n\nplatformLanguage/ C')
 
@@ -505,45 +524,89 @@ def test_components(work):
         options.setdefault('platform', PLATFORM)
         return Generator(path, **options)
 
-    # the value of the diagram, the defaults, a declared module the diagram does not use
-    generator = generate('set', text, [('buttons', 'type/ buttons\n\nlongMs/ 500'),
-                                       ('serial', 'type/ serial')])
+    # a module value, the defaults, a declared module the diagram does not use, the constants
+    generator = generate('set', text, [('timer', 'type/ timer\n\ntickMs/ 500'),
+                                       ('serial', 'type/ serial'),
+                                       ('constants', 'type/ constants\n\nK_UV/ 4883L\n\nN/ 3')])
     config = generator.config_header()
-    if '#define CYB_BUTTON_LONG_MS 500UL' not in config or \
-       '#define CYB_BUTTON_STABLE_MS 20UL' not in config or \
-       '/* buttons: CGML_COMPONENT buttons */' not in config or \
-       'serial' not in [c.name for c in generator.components]:
-        return 'the console: {}\n{}'.format([c.name for c in generator.components], config)
+    parts = generator.parts_source()
+    if '#define CYB_TICK_MS 500UL' not in config or \
+       '/* timer: CGML_COMPONENT timer */' not in config or \
+       '#define K_UV 4883L' not in config or '#define N 3' not in config or \
+       'serial' not in [c.name for c in generator.components] or \
+       '/* buttonA (button): The button A */' not in parts or \
+       '.pin = 3, .longMs = 1000UL, .stableMs = 20UL, .activeHigh = 0' not in parts or \
+       'const char *const cyb_led_ids[] = {"lamp"};' not in parts or \
+       'cyb_button_input(1, value);' not in parts:
+        return 'the console: {}\n{}\n{}'.format([c.name for c in generator.components], config,
+                                                parts)
+    header = generator.parts_header()
+    if 'static inline int buttonA_pressed(void)' not in header or \
+       'static inline void lamp_set(int value)' not in header or \
+       '} lamp = {lamp_on, lamp_off, lamp_toggle, lamp_set};' not in header or \
+       'buttonA_CLICK_SIG' not in generator.header():
+        return 'the methods:\n' + header
     # an Uno diagram: its parameters on the board, those the console has on the console
-    components = [('buttons', 'type/ buttons\n\npinA/ 4\n\nlongMs/ 500'),
-                  ('serial', 'type/ serial\n\nbaud/ 9600')]
-    board = generate('uno', uno, components, platform='ArduinoUno').config_header()
-    console = generate('uno', uno, components).config_header()
-    if any(line not in board for line in ('#define CYB_BUTTON_A_PIN 4 ', '#define CYB_BUTTON_B_PIN 3 ',
-                                          '#define CYB_SERIAL_BAUD 9600UL',
-                                          '#define CYB_BUTTON_LONG_MS 500UL')):
-        return 'the board:\n' + board
-    if 'CYB_BUTTON_A_PIN' in console or 'CYB_SERIAL_BAUD' in console or \
-       '#define CYB_BUTTON_LONG_MS 500UL' not in console:
-        return 'the console of the board:\n' + console
-    cases = [('retarget', uno, components, {'platform': 'MicrobitV1'},
-              "has no parameter 'pinA' on MicrobitV1"),
-             ('ident', text, [('keys', 'type/ buttons')], {}, 'the identifier is the type'),
-             ('type', text, [('lcd', 'type/ lcd')], {}, 'is not a component of LinuxConsole'),
-             ('name', text, [('buttons', 'type/ buttons\n\npinC/ 4')], {},
+    components = [('serial', 'type/ serial\n\nbaud/ 9600'),
+                  ('display', 'type/ lcd1602-i2c\n\naddress/ 0x3F')]
+    board = generate('uno', uno, components, platform='ArduinoUno')
+    console = generate('uno', uno, components)
+    if '#define CYB_SERIAL_BAUD 9600UL' not in board.config_header() or \
+       'CYB_SERIAL_BAUD' in console.config_header() or \
+       '{.address = 0x3F},' not in console.parts_source() or \
+       'LCD_I2C' not in board.libraries():
+        return 'the board:\n{}\n{}'.format(board.config_header(), console.config_header())
+    # the built-ins: only when used; the platform gives their values
+    led13 = uno.replace('lamp.toggle();', 'lamp.toggle();\nled13.toggle();')
+    if Generator(BASIC, platform='ArduinoUno').instances or \
+       [(i.id, i.value('pin')) for i in generate('led13', led13.replace('pin/ 13', 'pin/ 12'), [],
+                                                 platform='ArduinoUno').instances][-1] != \
+       ('led13', '13'):
+        return 'the built-in led13'
+    micro = text.replace('\n\npin/ 2', '').replace('\n\npin/ 3', '')
+    generator = generate('micro', micro, [], platform='MicrobitV1')
+    if [(i.id, i.value('pin')) for i in generator.instances] != \
+       [('buttonA', '5'), ('buttonB', '11'), ('lamp', '13')] or \
+       [i.value('longMs') for i in generator.instances[:2]] != ['1500', '1000']:
+        return 'the declared built-ins: {}'.format([(i.id, i.value('pin'))
+                                                    for i in generator.instances])
+    cases = [('retarget', read(BASIC), [('display', 'type/ lcd1602-i2c')], {'platform': 'MicrobitV1'},
+              "'lcd1602-i2c' is neither a component nor a driver of MicrobitV1"),
+             ('ident', text, [('keys', 'type/ timer')], {}, 'the identifier is the type'),
+             ('type', text, [('lcd', 'type/ lcd')], {},
+              "'lcd' is neither a component nor a driver of LinuxConsole"),
+             ('name', text, [('ok', 'type/ button\n\npin/ 7\n\npinC/ 4')], {},
               "has no parameter 'pinC' on LinuxConsole"),
-             ('choice', uno, [('buttons', 'type/ buttons\n\npinA/ 25')], {'platform': 'ArduinoUno'},
-              "pinA is '25', not one of 0, 1"),
-             ('lines', text, [('buttons', 'type/ buttons\n\nlongMs/ 500\n600')], {},
-              'longMs takes one line')]
+             ('choice', uno, [('ok', 'type/ button\n\npin/ 25')], {'platform': 'ArduinoUno'},
+              "pin is '25', not one of 0, 1"),
+             ('lines', text, [('ok', 'type/ button\n\npin/ 7\n\nlongMs/ 500\n600')], {},
+              'longMs takes one line'),
+             ('required', text, [('ok', 'type/ button')], {},
+              "the component 'ok' needs the parameter 'pin'"),
+             ('pin', text, [('ok', 'type/ button\n\npin/ 2')], {},
+              "the components 'buttonA' and 'ok' have the same pin 2"),
+             ('given', text, [], {'platform': 'MicrobitV1'},
+              "the component 'buttonA': pin is given by the platform"),
+             ('kind', read(BASIC), [('buttonA', 'type/ led\n\npin/ 4')],
+              {'platform': 'MicrobitV1'}, "'buttonA' is the built-in button of MicrobitV1"),
+             ('led13', led13, [], {'platform': 'ArduinoUno'},
+              "the components 'lamp' and 'led13' have the same pin 13"),
+             ('constant', text, [('constants', 'type/ constants\n\nCYB_TICK_MS/ 5')], {},
+              'the constant CYB_TICK_MS is a macro of'),
+             ('id', text, [('values', 'type/ constants')], {}, 'the identifier is the type')]
     for name, diagram, declared, options, words in cases:
         try:
             generate(name, diagram, declared, **options)
         except GeneratorError as e:
-            if words not in str(e) or e.element != 'c' + declared[0][0]:
+            element = 'c' + declared[-1][0] if declared else e.element
+            if words not in str(e) or e.element != element:
                 return '{}: {} (element {})'.format(name, e, e.element)
             continue
         return '{}: not refused'.format(name)
+    problem = raises(lambda: generate('event', text.replace('buttonA.UP/', 'buttonA.PRESS/'), []),
+                     GeneratorError, "the instance 'buttonA' (button) has no event 'PRESS'")
+    if problem:
+        return 'an unknown event: ' + problem
     # a project component: a required parameter, an expression, an optional one left out
     project = os.path.join(work, 'lcd')
     hal = os.path.join(project, 'hal')
@@ -562,30 +625,24 @@ def test_components(work):
                      GeneratorError, "the component 'lcd' needs the parameter 'address'")
     if problem:
         return 'a required parameter: ' + problem
-    # a name of both HALs: the declaration sets the project component, the
-    # console keeps its buttons, the optional Uno ones stay out
-    keys = {'buildFiles': ['lcd.h'], 'signals': {'KEY_OK': {}},
-            'parameters': {'pinOk': {'macro': 'BOX_PIN_BUTTON_OK', 'type': 'int'}}}
-    for ident in (PLATFORM, 'ArduinoUno'):
-        write(os.path.join(hal, ident + '.json'), json.dumps({'components': {'buttons': keys}}))
-    declaration = [('buttons', 'type/ buttons\n\npinOk/ 7')]
-    generator = generate('keys', text, declaration, project=project)
-    config = generator.config_header()
-    names = [c.name for c in generator.components]
-    if names.count('buttons') != 2 or '#define BOX_PIN_BUTTON_OK 7' not in config or \
-       '/* buttons */\n#define CYB_BUTTON_LONG_MS 1500UL' not in config:
-        return 'the project buttons on the console: {}\n{}'.format(names, config)
-    generator = generate('keys', read(BASIC), declaration, platform='ArduinoUno', project=project)
-    if [c.name for c in generator.components].count('buttons') != 1 or \
-       any('BUTTON_A' in c.signals for c in generator.components) or \
-       'CYB_BUTTON' in generator.config_header():
-        return 'the project buttons on the board: {}'.format(
-            [c.name for c in generator.components])
-    problem = raises(lambda: generate('keys', text, [('buttons', 'type/ buttons\n\nlongMs/ 5')],
-                                      project=project), GeneratorError,
-                     "has no parameter 'longMs' on LinuxConsole")
-    if problem:
-        return 'a platform parameter of the project buttons: ' + problem
+    # a project driver beside the platform ones; a project driver of a platform name replaces it
+    write(os.path.join(hal, 'bell.c'), '')
+    bell = {'importFiles': ['lcd.h'], 'buildFiles': ['lcd.h', 'bell.c'], 'config': 'Bell',
+            'parameters': {'pin': {'type': 'int', 'port': '1'}},
+            'methods': {'ring': {'parameters': [{'name': 'ms', 'type': 'int'}],
+                                 'call': 'bell_ring(${pin}, ms)'}}}
+    led = dict(bell, config='MyLed')
+    write(os.path.join(hal, PLATFORM + '.json'), json.dumps({'drivers': {'bell': bell,
+                                                                         'led': led}}))
+    generator = generate('bell', text.replace('lamp.toggle();', 'lamp.ring(5);\ndoor.ring(9);'),
+                         [('door', 'type/ bell\n\npin/ 9')], project=project)
+    header = generator.parts_header()
+    written = [os.path.basename(f) for f in generator.write(os.path.join(work, 'bell'))]
+    if 'static inline void door_ring(int ms)' not in header or 'bell_ring(9, ms);' not in header \
+       or header.count('#include "lcd.h"') != 1 or 'bell_ring(13, ms);' not in header \
+       or 'const MyLed cyb_led_config[] = {' not in generator.parts_source() or \
+       'bell.c' not in written or 'cyb_led.c' in written:
+        return 'the project drivers:\n{}\n{}'.format(header, generator.parts_source())
     lcd['parameters']['rows']['macro'] = 'CYB_TICK_MS'
     write(os.path.join(hal, PLATFORM + '.json'), json.dumps({'components': {'lcd': lcd}}))
     return raises(lambda: generate('lcd', text, [('lcd', 'type/ lcd\n\naddress/ 1')],

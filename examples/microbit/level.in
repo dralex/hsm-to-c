@@ -18,9 +18,9 @@
 @ACCEL 0 0 -1024
 +6000
 # the compass: ? until turned around, then the arrow to the north
-@A 1
+@buttonA 1
 +20
-@A 0
+@buttonA 0
 +100
 +100
 @MAG 40000 40000 40000

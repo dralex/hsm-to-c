@@ -13,7 +13,7 @@ Diagrams for the platform `MicrobitV1`, each with a scenario of the emulator
     hsmc-build reaction.graphml --run --input reaction.in # the emulator
     make -C build/MicrobitV1/reaction run                 # the emulator, the events typed
 
-On the emulator the devices QEMU lacks are lines of the input: `@A 1` presses
-the button A, `@ACCEL 0 0 -1024` lays the board flat, `@RADIO 1 <hex>` brings
+On the emulator the devices QEMU lacks are lines of the input: `@buttonA 1`
+presses the button A, `@ACCEL 0 0 -1024` lays the board flat, `@RADIO 1 <hex>` brings
 a packet (see `docs/SPECIFICATION.md`, The Emulator Build). The radio example
 talks to MakeCode programs of the same group too.

@@ -34,7 +34,7 @@ from hsmc import VERSION
 from hsmc import arduino
 from hsmc import microbit
 from hsmc import platform as places
-from hsmc.manifest import ManifestError, C_IDENTIFIER, load_project
+from hsmc.manifest import ManifestError, C_IDENTIFIER, load_project, c_text
 
 LANGUAGE = 'C'
 MAX_DEPTH = 8                   # CYB_MAX_DEPTH of the dispatcher: the path holds the top too
@@ -42,6 +42,10 @@ HEADER = 'sm.h'
 MACHINE = 'sm.c'
 TRACE_HEADER = 'cyb_trace.h'
 CONFIG_HEADER = 'cyb_config.h'
+PARTS_HEADER = 'cyb_parts.h'
+PARTS_SOURCE = 'cyb_parts.c'
+CONSTANTS = 'constants'         # the built-in open component of the program constants
+TITLE = 'name'                  # the record of an instance giving its title
 TOP = '&CybHsm_top'
 ROOT_INITIAL = 'initial_machine'
 TERMINATED = 'sm_terminated'
@@ -176,6 +180,27 @@ def fill(text, values):
         raise GeneratorError("a template: the unknown placeholder {}".format(e)) from e
 
 
+def c_signal(signal):
+    """The C name of a signal: ok.CLICK gives ok_CLICK."""
+    return signal.replace('.', '_')
+
+
+class Instance:
+    """A part of the program: a declared or a used built-in instance of a
+    driver, the values of its parameters."""
+
+    def __init__(self, ident, driver, values, title='', element=None):
+        self.id = ident
+        self.driver = driver
+        self.values = values
+        self.title = title
+        self.element = element
+
+    def value(self, name):
+        """The value of a parameter: of the diagram, of the platform or the default."""
+        return self.values.get(name, self.driver.parameters[name].default)
+
+
 class Writer:
     """The lines of a generated file; a block of the diagram goes with the
     #line directives naming its element."""
@@ -222,16 +247,26 @@ class Generator:
         try:
             self.platform = places.load_platform(ident, self.warnings)
             self.project = places.project_dir(diagram, project)
-            self.own = self.__project(self.platform, self.warnings)
+            self.own, own_drivers = self.__project(self.platform, self.warnings)
             components = self.platform.components + self.own
-            self.target, targets, own_names = self.__target(meta_platform, components)
+            self.target, targets, own_names, builtins = self.__target(meta_platform, components)
             self.dispatcher = places.dispatcher_dir()
         except ManifestError as e:
             raise GeneratorError(str(e)) from e
+        # a project driver of a platform type replaces it
+        self.drivers = {d.name: d for d in self.platform.drivers + own_drivers}
         self.sections = conventions.sections(machines)
+        modules, self.instances, self.constants = self.__declared(targets, builtins)
         # a name of both HALs declares the project component
         declared = {name: (declaration, name in own_names)
-                    for name, declaration in self.__declared(targets).items()}
+                    for name, declaration in modules.items()}
+        self.names, self.triggers = self.__names_used()
+        self.instances += self.__builtins_used(builtins)
+        self.__check_instances()
+        self.parts = []
+        for instance in self.instances:
+            if instance.driver not in self.parts:
+                self.parts.append(instance.driver)
         self.components = self.__used(components, declared)
         self.config = self.__config(declared)
         if conventions.SECTION_ARGUMENTS in self.sections:
@@ -264,18 +299,20 @@ class Generator:
         return chosen
 
     def __project(self, platform, warnings):
-        """The components of the project HAL of a platform."""
+        """The components and the drivers of the project HAL of a platform."""
         path = places.hal_file(self.project, platform.id)
-        return load_project(path, platform.id, warnings) if os.path.isfile(path) else []
+        return load_project(path, platform.id, warnings) if os.path.isfile(path) else ([], [])
 
     def __target(self, meta, components):
         """The platform the diagram sets the components of, its own on its runOn
-        one too: its id, its components, the names of its project components."""
+        one too: its id, its components, the names of its project components,
+        its built-in instances."""
         own = self.__own_platform(meta, self.platform.id)
         if own is None:
-            return self.platform.id, components, {c.name for c in self.own}
-        project = self.__project(own, [])
-        return own.id, own.components + project, {c.name for c in project}
+            return (self.platform.id, components, {c.name for c in self.own},
+                    self.platform.instances)
+        project, _ = self.__project(own, [])
+        return own.id, own.components + project, {c.name for c in project}, own.instances
 
     def __declaration(self, component, declared):
         """The declaration of a component of the program: of its name and of
@@ -295,24 +332,33 @@ class Generator:
             return None
         return own if own.run_on == ident else None
 
-    def __declared(self, targets):
+    def __declared(self, targets, builtins):
         """The CGML_COMPONENT declarations of the machine, checked against the
-        components of the target: type -> declaration."""
+        components and the drivers of the target: the modules (type ->
+        declaration), the instances, the constants ((name, value) pairs)."""
         known = {c.name: c for c in targets}  # the project component of a name comes last
-        declared = {}
+        modules, instances, constants = {}, [], []
+        self.constants_element = None
         for declaration in self.machine.components:
             element = self.elements.get((declaration.machine, declaration.id))
             where = "{}: the component '{}'".format(self.machine.where(), declaration.id)
-            if declaration.id != declaration.type:
-                raise GeneratorError("{} has the type '{}': the identifier is the type".format(
-                    where, declaration.type), element)
-            component = known.get(declaration.type)
-            if component is None:
-                raise GeneratorError("{} is not a component of {}".format(where, self.target),
-                                     element)
             if declaration.priority is not None or declaration.shared is not None:
                 self.warnings.append(Remark("{}: priority and shared are ignored by this "
                                             "generator".format(where), element))
+            component = known.get(declaration.type)
+            if component is None and declaration.type in self.drivers:
+                instances.append(self.__instance(declaration, builtins, element, where))
+                continue
+            if component is None and declaration.type != CONSTANTS:
+                raise GeneratorError("{}: '{}' is neither a component nor a driver of {}".format(
+                    where, declaration.type, self.target), element)
+            if declaration.id != declaration.type:
+                raise GeneratorError("{} has the type '{}': the identifier is the type".format(
+                    where, declaration.type), element)
+            if component is None:
+                self.constants_element = element
+                constants += self.__constants(declaration, element, where)
+                continue
             for name, value in declaration.parameters.items():
                 parameter = component.parameters.get(name)
                 if parameter is None:
@@ -324,8 +370,107 @@ class Generator:
                 if parameter.choices is not None and value not in parameter.choices:
                     raise GeneratorError("{}: {} is '{}', not one of {}".format(
                         where, name, value, ', '.join(parameter.choices)), element)
-            declared[declaration.type] = declaration
-        return declared
+            modules[declaration.type] = declaration
+        return modules, instances, constants
+
+    @staticmethod
+    def __one_line(where, name, value, element):
+        value = value.strip()
+        if not value or '\n' in value:
+            raise GeneratorError("{}: {} takes one line".format(where, name), element)
+        return value
+
+    def __constants(self, declaration, element, where):
+        """The program constants of the open component: (name, value) pairs."""
+        result = []
+        for name, value in declaration.parameters.items():
+            if not C_IDENTIFIER.match(name):
+                raise GeneratorError("{}: '{}' is not a C identifier".format(where, name), element)
+            result.append((name, self.__one_line(where, name, value, element)))
+        return result
+
+    def __instance(self, declaration, builtins, element, where):
+        """A declared instance of a driver, its values checked."""
+        driver = self.drivers[declaration.type]
+        ident = declaration.id
+        if not C_IDENTIFIER.match(ident):
+            raise GeneratorError("{}: '{}' is not a C identifier".format(where, ident), element)
+        values = dict(declaration.parameters)
+        title = values.pop(TITLE, '').strip()
+        given = {}
+        if ident in builtins:
+            builtin, given = builtins[ident]
+            if builtin != driver.name:
+                raise GeneratorError("{}: '{}' is the built-in {} of {}".format(
+                    where, ident, builtin, self.target), element)
+        for name, value in values.items():
+            parameter = driver.parameters.get(name)
+            if parameter is None:
+                raise GeneratorError("{} has no parameter '{}' on {}".format(
+                    where, name, self.target), element)
+            if name in given:
+                raise GeneratorError("{}: {} is given by the platform".format(where, name),
+                                     element)
+            value = self.__one_line(where, name, value, element)
+            if parameter.choices is not None and value not in parameter.choices:
+                raise GeneratorError("{}: {} is '{}', not one of {}".format(
+                    where, name, value, ', '.join(parameter.choices)), element)
+            values[name] = value
+        values.update(given)
+        return Instance(ident, driver, values, title, element)
+
+    def __names_used(self):
+        """The identifiers of the code of the diagram and its triggers."""
+        texts = []
+        triggers = set()
+        for vertex in self.machine.vertices.values():
+            texts += [block.text for block in vertex.entry + vertex.exit]
+            for reaction in vertex.reactions:
+                texts += [reaction.guard or '', reaction.behavior or '']
+                if reaction.trigger:
+                    triggers.add(reaction.trigger)
+        for key in (conventions.SECTION_INIT, conventions.SECTION_LOOP):
+            texts += self.sections.get(key, [])
+        return set(IDENTIFIER.findall('\n'.join(texts))), triggers
+
+    def __builtins_used(self, builtins):
+        """The built-in instances the diagram uses and does not declare: its id in
+        the code, its event a trigger."""
+        declared = {i.id for i in self.instances}
+        used = self.names | {t.split('.', 1)[0] for t in self.triggers if '.' in t}
+        result = []
+        for ident, (dtype, values) in builtins.items():
+            if ident in declared or ident not in used:
+                continue
+            driver = self.drivers.get(dtype)
+            if driver is None:
+                raise GeneratorError("the built-in instance '{}' of {} has the type '{}', not a "
+                                     "driver of {}".format(ident, self.target, dtype,
+                                                           self.platform.id))
+            result.append(Instance(ident, driver, dict(values)))
+        return result
+
+    def __check_instances(self):
+        """The required parameters; one value of a port parameter (a pin) a part,
+        unless the parameters are shared (a bus)."""
+        where = self.machine.where()
+        ports = {}
+        for instance in self.instances:
+            for name, parameter in instance.driver.parameters.items():
+                value = instance.value(name)
+                if value is None:
+                    if parameter.optional:
+                        continue
+                    raise GeneratorError("{}: the component '{}' needs the parameter '{}'".format(
+                        where, instance.id, name), instance.element)
+                if parameter.port is None:
+                    continue
+                other = ports.get(value)
+                if other is not None and not (parameter.shared and other[1]):
+                    raise GeneratorError("{}: the components '{}' and '{}' have the same {} "
+                                         "{}".format(where, other[0], instance.id, name, value),
+                                         instance.element)
+                ports[value] = (instance.id, parameter.shared)
 
     def __config(self, declared):
         """The lines of cyb_config.h: every parameter of the components of the
@@ -358,6 +503,15 @@ class Generator:
                 width = max(len(line) for line, _ in group) + 2
                 lines += [comment(title)] + [line.ljust(width) + comment(name)
                                              for line, name in group] + ['']
+        if self.constants:
+            for name, _ in self.constants:
+                if name in macros:
+                    raise GeneratorError("{}: the constant {} is a macro of {}".format(
+                        self.machine.where(), name, macros[name]), self.constants_element)
+                macros[name] = CONSTANTS
+            lines += [comment(CONSTANTS + ': CGML_COMPONENT ' + CONSTANTS)]
+            lines += ['#define {} {}'.format(name, c_text(value)) for name, value in self.constants]
+            lines.append('')
         return lines
 
     def __used(self, components, declared):
@@ -365,27 +519,21 @@ class Generator:
         declared or used."""
         if not any(c.optional and self.__declaration(c, declared) is None for c in components):
             return components
-        texts = []
-        triggers = set()
-        for vertex in self.machine.vertices.values():
-            texts += [block.text for block in vertex.entry + vertex.exit]
-            for reaction in vertex.reactions:
-                texts += [reaction.guard or '', reaction.behavior or '']
-                if reaction.trigger:
-                    triggers.add(reaction.trigger)
-        for key in (conventions.SECTION_INIT, conventions.SECTION_LOOP):
-            texts += self.sections.get(key, [])
+        # the calls of the instances use the modules they name
+        texts = [m.call for driver in self.parts for m in driver.methods]
+        triggers = self.triggers
         directory = os.path.dirname(os.path.abspath(self.diagram))
         sources = [os.path.join(directory, name)
                    for line in self.sections.get(conventions.SECTION_SCRIPTS, [])
                    for name in line.split()]
         sources += [path for c in components if not c.optional for path in c.files]
+        sources += [path for driver in self.parts for path in driver.files]
         for path in sources:
             if os.path.splitext(path)[1] in SCRIPT_KINDS and os.path.isfile(path):
                 with open(path, encoding='utf-8', errors='replace') as source:
                     texts.append(source.read())
-        names = set(IDENTIFIER.findall('\n'.join(texts))) | triggers
-        unraised = triggers - {s for c in components for s in c.signals}
+        names = set(IDENTIFIER.findall('\n'.join(texts))) | self.names | triggers
+        unraised = triggers - {s for c in components for s in c.signals} - set(self.__events())
         return [c for c in components
                 if not c.optional or self.__declaration(c, declared) is not None
                 or names & (set(c.methods) | set(c.signals))
@@ -422,7 +570,7 @@ class Generator:
         elif reaction.trigger in (EVENT_ANY, EVENT_UNKNOWN):
             problem = "the event {} is not supported".format(reaction.trigger)
         elif reaction.trigger and not C_IDENTIFIER.match(reaction.trigger):
-            problem = "the event '{}' is not a C identifier".format(reaction.trigger)
+            problem = self.__instance_event(reaction.trigger)
         elif vertex.is_state() and not reaction.trigger:
             problem = "a transition without an event (completion) is not supported"
         elif vertex.kind == INITIAL and reaction.guard:
@@ -436,6 +584,22 @@ class Generator:
                 target.name or target.id)
         if problem is not None:
             raise GeneratorError("{}: {}".format(reaction.where, problem), element)
+
+    def __instance_event(self, trigger):
+        """None for an event <id>.<EVENT> of an instance, else the problem."""
+        ident, _, event = trigger.partition('.')
+        instance = next((i for i in self.instances if i.id == ident), None)
+        if instance is None or not event:
+            return "the event '{}' is neither a C identifier nor <id>.<EVENT> of an " \
+                   "instance".format(trigger)
+        if event not in instance.driver.events:
+            return "the instance '{}' ({}) has no event '{}'".format(
+                ident, instance.driver.name, event)
+        return None
+
+    def __events(self):
+        """The events of the instances: ok.CLICK."""
+        return [i.id + '.' + e for i in self.instances for e in i.driver.events]
 
     @staticmethod
     def __element(reaction):
@@ -498,6 +662,13 @@ class Generator:
                         component.where, signal))
                 owners[signal] = component
                 names.append(signal)
+        names += self.__events()
+        c_names = {}
+        for signal in names:
+            other = c_names.setdefault(c_signal(signal), signal)
+            if other != signal:
+                raise GeneratorError("the events {} and {} have one C name {}_SIG".format(
+                    other, signal, c_signal(signal)))
         for vertex in self.__vertices():
             for reaction in vertex.reactions:
                 if reaction.trigger and reaction.trigger not in names:
@@ -634,7 +805,7 @@ class Generator:
             if reaction.trigger not in events:
                 events.append(reaction.trigger)
         for event in events:
-            writer.add(INDENT + 'case {}_SIG:'.format(event))
+            writer.add(INDENT + 'case {}_SIG:'.format(c_signal(event)))
             if not self.__choose(writer, [r for r in vertex.reactions if r.trigger == event], level):
                 writer.add(level + 'break;')
         writer.add(INDENT + '}', INDENT + 'return Q_SUPER({});'.format(self.__super(vertex)),
@@ -657,7 +828,7 @@ class Generator:
 
     def __imports(self):
         imports = []
-        for component in self.components:
+        for component in self.components + self.parts:
             imports += [f for f in component.imports if f not in imports]
         return imports
 
@@ -682,7 +853,8 @@ class Generator:
         writer.add(self.__banner(), '', '#ifndef SM_H', '#define SM_H', '', '#include "hsm.h"', '',
                    '#ifdef __cplusplus', 'extern "C" {', '#endif', '', 'enum SmSignal {')
         for number, signal in enumerate(self.signals):
-            writer.add(INDENT + '{}_SIG{},'.format(signal, ' = CYB_USER_SIG' if number == 0 else ''))
+            writer.add(INDENT + '{}_SIG{},'.format(c_signal(signal),
+                                                  ' = CYB_USER_SIG' if number == 0 else ''))
         writer.add(INDENT + 'SM_LAST_SIG' + ('' if self.signals else ' = CYB_USER_SIG'), '};', '',
                    'extern CybHsm the_sm;', 'extern int the_sm_finished;', '',
                    'void sm_init(void);', 'void sm_loop(void);',
@@ -708,6 +880,7 @@ class Generator:
                    '#include "{}"'.format(TRACE_HEADER))
         headers = [os.path.basename(s) for s in scripts if s.endswith('.h')]
         writer.add(*['#include "{}"'.format(f) for f in self.__imports() + headers])
+        writer.add('#include "{}"'.format(PARTS_HEADER))
         init = self.sections.get(conventions.SECTION_INIT)
         if init:
             writer.add('')
@@ -762,12 +935,100 @@ class Generator:
                    INDENT + 'return signal_used[sig - CYB_USER_SIG];', '}')
         return writer.text()
 
+    def parts_header(self):
+        """The text of cyb_parts.h: the driver headers, the methods of the
+        instances the diagram calls as objects of generated functions."""
+        writer = Writer(PARTS_HEADER)
+        writer.add(self.__banner(), '', '#ifndef CYB_PARTS_H', '#define CYB_PARTS_H', '',
+                   '#include "{}"'.format(HEADER))
+        imports = []
+        for driver in self.parts:
+            imports += [f for f in driver.imports if f not in imports]
+        writer.add(*['#include "{}"'.format(f) for f in imports])
+        writer.add('', '#ifdef __cplusplus', 'extern "C" {', '#endif', '',
+                   '/* the line @<id> <value> of a console: 0 for no such instance */',
+                   'int cyb_parts_input(const char *name, long value);', '',
+                   '#ifdef __cplusplus', '}', '#endif', '')
+        for instance in self.instances:
+            if instance.id not in self.names or not instance.driver.methods:
+                continue
+            index = [i for i in self.instances if i.driver is instance.driver].index(instance)
+            values = {name: c_text(instance.value(name) or '0', p.type)
+                      for name, p in instance.driver.parameters.items()}
+            values['index'] = str(index)
+            writer.add(comment(self.__instance_title(instance)))
+            fields = []
+            for method in instance.driver.methods:
+                function = '{}_{}'.format(instance.id, method.name)
+                arguments = ', '.join('{} {}'.format(ctype, name)
+                                      for name, ctype in method.parameters) or 'void'
+                try:
+                    call = string.Template(method.call).substitute(values)
+                except (KeyError, ValueError) as e:
+                    raise GeneratorError("{}, method '{}': the unknown placeholder {}".format(
+                        instance.driver.where, method.name, e)) from e
+                writer.add('static inline {} {}({})'.format(method.returns, function, arguments),
+                           '{', INDENT + ('' if method.returns == 'void' else 'return ') + call
+                           + ';', '}')
+                types = ', '.join(ctype for _, ctype in method.parameters) or 'void'
+                fields.append(('{} (*{})({});'.format(method.returns, method.name, types),
+                               function))
+            writer.add('static const struct {', *[INDENT + f for f, _ in fields])
+            writer.add('}} {} = {{{}}};'.format(instance.id, ', '.join(f for _, f in fields)), '')
+        writer.add('#endif')
+        return writer.text()
+
+    @staticmethod
+    def __instance_title(instance):
+        text = '{} ({})'.format(instance.id, instance.driver.name)
+        return text + ': ' + instance.title if instance.title else text
+
+    def parts_source(self):
+        """The text of cyb_parts.c: the configurations, the run-time data and
+        the ids of the instances of every driver."""
+        writer = Writer(PARTS_SOURCE)
+        writer.add(self.__banner(), '', '#include "{}"'.format(CONFIG_HEADER),
+                   '#include <string.h>', '', '#include "{}"'.format(PARTS_HEADER), '')
+        inputs = []
+        for driver in self.parts:
+            instances = [i for i in self.instances if i.driver is driver]
+            prefix = 'cyb_' + driver.c_name
+            if driver.config is None and driver.state is None:
+                continue
+            if driver.config is not None:
+                writer.add('const {} {}_config[] = {{'.format(driver.config, prefix))
+                for instance in instances:
+                    fields = ['.{} = {}'.format(name, c_text(instance.value(name), p.type))
+                              for name, p in driver.parameters.items()
+                              if instance.value(name) is not None]
+                    fields += ['.{} = {}_SIG'.format(e, c_signal(instance.id + '.' + e))
+                               for e in driver.events]
+                    writer.add(INDENT + comment(self.__instance_title(instance)),
+                               INDENT + '{{{}}},'.format(', '.join(fields)))
+                writer.add('};')
+            if driver.state is not None:
+                writer.add('{} {}_state[{}];'.format(driver.state, prefix, len(instances)))
+            writer.add('const char *const {}_ids[] = {{{}}};'.format(
+                prefix, ', '.join(c_string(i.id) for i in instances)),
+                       'const unsigned {}_count = {};'.format(prefix, len(instances)), '')
+            if driver.input is not None:
+                inputs += [(i.id, driver.input, n) for n, i in enumerate(instances)]
+        writer.add('int cyb_parts_input(const char *name, long value)', '{')
+        for ident, function, index in inputs:
+            writer.add(INDENT + 'if (strcmp(name, {}) == 0) {{'.format(c_string(ident)),
+                       INDENT * 2 + '{}({}, value);'.format(function, index),
+                       INDENT * 2 + 'return 1;', INDENT + '}')
+        if not inputs:
+            writer.add(INDENT + '(void)name;', INDENT + '(void)value;')
+        writer.add(INDENT + 'return 0;', '}')
+        return writer.text()
+
     # ------------------------------------------------------------------------
     # the program
 
     def libraries(self):
         result = []
-        for component in self.components:
+        for component in self.components + self.parts:
             result += [name for name in component.libraries if name not in result]
         return result
 
@@ -782,7 +1043,7 @@ class Generator:
         scripts = self.__scripts()
         copies = [(os.path.join(self.dispatcher, f), f) for f in places.DISPATCHER_FILES]
         copies += [(path, os.path.basename(path)) for path in self.platform.files]
-        for component in self.components:
+        for component in self.components + self.parts:
             copies += [(path, os.path.basename(path)) for path in component.files]
         copies += [(path, os.path.basename(path)) for path in scripts]
         templates = list(self.platform.templates)
@@ -791,7 +1052,8 @@ class Generator:
         templates = [(source, string.Template(target).substitute(sketch=self.sketch))
                      for source, target in templates]
         sources = {}
-        for name in [CONFIG_HEADER, HEADER, MACHINE] + [target for _, target in templates]:
+        for name in [CONFIG_HEADER, HEADER, MACHINE, PARTS_HEADER, PARTS_SOURCE] + \
+                [target for _, target in templates]:
             sources[name] = None
         unique = []
         for path, name in copies:
@@ -805,9 +1067,10 @@ class Generator:
         values = {
             'sketch': self.sketch,
             'hal_includes': '\n'.join('#include "{}"'.format(f) for f in self.__imports()),
-            'hal_init': '\n'.join('{}();'.format(c.init) for c in self.components
+            'hal_init': '\n'.join('{}();'.format(c.init) for c in self.components + self.parts
                                   if c.init is not None),
-            'hal_loop': '\n'.join('{}();'.format(a) for c in self.components for a in c.loop),
+            'hal_loop': '\n'.join('{}();'.format(a) for c in self.components + self.parts
+                                  for a in c.loop),
             'loop_code': 'sm_loop();',
             'c_sources': ' '.join(sorted(n for n in sources if n.endswith('.c'))),
             'cpp_sources': ' '.join(sorted(n for n in sources if n.endswith('.cpp'))),
@@ -818,7 +1081,8 @@ class Generator:
         os.makedirs(outdir, exist_ok=True)
         written = []
         for name, text in [(CONFIG_HEADER, self.config_header()), (HEADER, self.header()),
-                           (MACHINE, self.machine_code(scripts))]:
+                           (MACHINE, self.machine_code(scripts)),
+                           (PARTS_HEADER, self.parts_header()), (PARTS_SOURCE, self.parts_source())]:
             written.append(_write_text(os.path.join(outdir, name), text))
         for path, name in unique:
             target = os.path.join(outdir, name)

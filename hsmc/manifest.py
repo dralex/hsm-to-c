@@ -33,19 +33,23 @@ FLAG_FIELDS = ('optional', 'inputEvents')
 FUNCTION_FIELD = 'initializationFunction'
 PARAMETERS_FIELD = 'parameters'
 PARAMETER_FIELDS = ('macro', 'type', 'default', 'optional', 'name', 'description')
+DRIVER_PARAMETER_FIELDS = ('type', 'default', 'optional', 'port', 'shared', 'name', 'description')
+DRIVER_FIELDS = LIST_FIELDS + (FUNCTION_FIELD, PARAMETERS_FIELD, 'config', 'state', 'input',
+                               'events', 'methods', 'name', 'description')
+METHOD_FIELDS = ('returns', 'parameters', 'call', 'description')
 # the lapki-compiler fields this tool does not use
 IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'name',
                   'description', 'initializationParameters')
 PLATFORM_FIELDS = ('id', 'language', 'description', 'files', 'templates', 'build', 'upload',
                    'run', 'session', 'toolchains', 'arduino', 'drive', 'display', 'inputEvents',
-                   'runEnd', 'runOn', 'components')
+                   'runEnd', 'runOn', 'components', 'drivers', 'instances', 'board', 'types')
 TOOLCHAIN_FIELDS = ('id', 'requires', 'env', 'probe', 'install', 'templates', 'build', 'upload',
                     'run', 'session', 'runRequires', 'runInstall')
 PROBE_FIELDS = ('argv', 'output', 'anyFile')
 ARDUINO_FIELDS = ('board', 'fqbn', 'usb')
 DRIVE_FIELDS = ('label', 'marker', 'file', 'usb')
 DISPLAY_FIELDS = ('glyphs', 'pictures', 'texts')
-PROJECT_FIELDS = ('platform', 'components')
+PROJECT_FIELDS = ('platform', 'components', 'drivers')
 COMMAND_FIELDS = ('build', 'upload', 'run', 'session')
 PLATFORM_FILE = 'platform.json'
 USB_ID = re.compile(r'^[0-9a-f]{4}:[0-9a-f]{4}$')
@@ -60,6 +64,17 @@ SUFFIXES = {'unsigned': 'U', 'unsigned int': 'U', 'long': 'L', 'long int': 'L',
 
 class ManifestError(Exception):
     pass
+
+
+def c_text(value, ctype=None):
+    """A value as C text: an integer literal with the suffix of the type, a
+    single literal, name or string as it is, other text in parentheses."""
+    value = value.strip()
+    if INTEGER.match(value):
+        return value + SUFFIXES.get(ctype, '')
+    if TOKEN.match(value):
+        return value
+    return '(' + value + ')'
 
 
 def read_json(path):
@@ -107,15 +122,23 @@ def _parameter_type(ctype, where):
 
 
 class Parameter:
-    """A compile-time parameter of a component: a macro of cyb_config.h."""
+    """A compile-time parameter of a component (a macro of cyb_config.h) or of
+    an instance of a driver (a field of its configuration)."""
 
-    def __init__(self, name, data, where, warnings):
+    def __init__(self, name, data, where, warnings, driver=False):
         self.name = name
         if not isinstance(data, dict):
             raise ManifestError("{}: an object expected".format(where))
-        _unknown(data, PARAMETER_FIELDS, where, warnings)
+        _unknown(data, DRIVER_PARAMETER_FIELDS if driver else PARAMETER_FIELDS, where, warnings)
         self.macro = data.get('macro')
-        if not isinstance(self.macro, str) or not C_IDENTIFIER.match(self.macro):
+        if driver:
+            if not C_IDENTIFIER.match(name):
+                raise ManifestError("{}: the name is not a C identifier".format(where))
+            # the port of the element whose board pin gives the value; several instances
+            # may share a value of a shared one (a bus)
+            self.port = data.get('port')
+            self.shared = _flag(data, 'shared', where)
+        elif not isinstance(self.macro, str) or not C_IDENTIFIER.match(self.macro):
             raise ManifestError("{}: the macro is not a C identifier".format(where))
         self.type, self.choices = _parameter_type(data.get('type'), where + ', type')
         self.default = None
@@ -129,20 +152,16 @@ class Parameter:
 
     def c_text(self, value):
         """The value as the text of the macro."""
-        value = value.strip()
-        if INTEGER.match(value):
-            return value + SUFFIXES.get(self.type, '')
-        if TOKEN.match(value):
-            return value
-        return '(' + value + ')'
+        return c_text(value, self.type)
 
 
-def _parameters(data, where, warnings):
-    """The parameters of a component by their names."""
+def _parameters(data, where, warnings, driver=False):
+    """The parameters of a component or a driver by their names."""
     parameters = data.get(PARAMETERS_FIELD, {})
     if not isinstance(parameters, dict):
         raise ManifestError("{}, {}: an object expected".format(where, PARAMETERS_FIELD))
-    return {name: Parameter(name, value, "{}, parameter '{}'".format(where, name), warnings)
+    return {name: Parameter(name, value, "{}, parameter '{}'".format(where, name), warnings,
+                            driver)
             for name, value in parameters.items()}
 
 
@@ -190,6 +209,114 @@ class Component:
             if not os.path.isfile(path):
                 raise ManifestError("{}: no file {}".format(where, path))
         self.parameters = _parameters(data, where, warnings)
+
+
+class Method:
+    """A function of the instances of a driver: its C prototype and its call."""
+
+    def __init__(self, name, data, where, warnings):
+        self.name = name
+        if not C_IDENTIFIER.match(name):
+            raise ManifestError("{}: the name is not a C identifier".format(where))
+        if not isinstance(data, dict):
+            raise ManifestError("{}: an object expected".format(where))
+        _unknown(data, METHOD_FIELDS, where, warnings)
+        self.returns = data.get('returns', 'void')
+        self.call = data.get('call')
+        if not isinstance(self.returns, str) or not isinstance(self.call, str) or not self.call:
+            raise ManifestError("{}: returns and call are C text".format(where))
+        parameters = data.get('parameters', [])
+        if not isinstance(parameters, list) or not all(
+                isinstance(p, dict) and isinstance(p.get('name'), str) and
+                C_IDENTIFIER.match(p['name']) and isinstance(p.get('type'), str)
+                for p in parameters):
+            raise ManifestError("{}, parameters: a list of a name and a C type each "
+                                "expected".format(where))
+        self.parameters = [(p['name'], p['type']) for p in parameters]
+        self.description = data.get('description', '')
+
+
+class Driver:
+    """A part type: the code of its instances, their parameters, events and
+    methods."""
+
+    def __init__(self, name, data, base, where, warnings):
+        self.name = name
+        self.base = base
+        self.where = where
+        if not isinstance(data, dict):
+            raise ManifestError("{}: an object expected".format(where))
+        _unknown(data, DRIVER_FIELDS, where, warnings)
+        # the C name of the tables: lcd1602-i2c gives cyb_lcd1602_i2c_config
+        self.c_name = name.replace('-', '_')
+        if not C_IDENTIFIER.match(self.c_name):
+            raise ManifestError("{}: the type is not a C identifier with '-'".format(where))
+        lists = {key: _strings(data.get(key, []), "{}, {}".format(where, key))
+                 for key in LIST_FIELDS}
+        self.imports = lists['importFiles']
+        self.files = [os.path.normpath(os.path.join(base, f)) for f in lists['buildFiles']]
+        self.loop = lists['loopActions']
+        self.libraries = lists['libraries']
+        self.init = data.get(FUNCTION_FIELD)
+        self.config = data.get('config')
+        self.state = data.get('state')
+        self.input = data.get('input')
+        for function in self.loop + [f for f in (self.init, self.config, self.state, self.input)
+                                     if f is not None]:
+            if not isinstance(function, str) or not C_IDENTIFIER.match(function):
+                raise ManifestError("{}: '{}' is not a C name".format(where, function))
+        events = data.get('events', {})
+        if not isinstance(events, dict):
+            raise ManifestError("{}, events: an object expected".format(where))
+        for event in events:
+            if not C_IDENTIFIER.match(event):
+                raise ManifestError("{}: the event '{}' is not a C identifier".format(
+                    where, event))
+        self.events = list(events)
+        methods = data.get('methods', {})
+        if not isinstance(methods, dict):
+            raise ManifestError("{}, methods: an object expected".format(where))
+        self.methods = [Method(n, m, "{}, method '{}'".format(where, n), warnings)
+                        for n, m in methods.items()]
+        for path in self.files:
+            if not os.path.isfile(path):
+                raise ManifestError("{}: no file {}".format(where, path))
+        self.parameters = _parameters(data, where, warnings, driver=True)
+        clash = set(self.parameters) & set(self.events)
+        if clash:
+            raise ManifestError("{}: '{}' is a parameter and an event".format(where, clash.pop()))
+
+
+def _drivers(data, base, where, warnings):
+    drivers = data.get('drivers', {})
+    if not isinstance(drivers, dict):
+        raise ManifestError("{}: drivers: an object expected".format(where))
+    return [Driver(name, value, base, "{}, driver '{}'".format(where, name), warnings)
+            for name, value in drivers.items()]
+
+
+def _instances(data, drivers, where):
+    """The built-in instances of a board: id -> (type, the values the
+    platform gives)."""
+    instances = data.get('instances', {})
+    if not isinstance(instances, dict):
+        raise ManifestError("{}: instances: an object expected".format(where))
+    known = {d.name: d for d in drivers}
+    result = {}
+    for ident, value in instances.items():
+        here = "{}, instance '{}'".format(where, ident)
+        if not C_IDENTIFIER.match(ident) or not isinstance(value, dict):
+            raise ManifestError("{}: a C identifier and an object expected".format(here))
+        values = dict(value)
+        driver = known.get(values.pop('type', None))
+        if driver is None:
+            raise ManifestError("{}: the type is not a driver of the platform".format(here))
+        for name, text in values.items():
+            if name not in driver.parameters:
+                raise ManifestError("{}: the driver has no parameter '{}'".format(here, name))
+            values[name] = _value_text(text, "{}, {}".format(here, name))
+        result[ident] = (driver.name, values)
+    return result
 
 
 def _templates(data, directory, where):
@@ -355,13 +482,20 @@ class Platform:
             if not os.path.isfile(source):
                 raise ManifestError("{}: no file {}".format(path, source))
         self.components = _components(data, directory, path, warnings)
+        self.drivers = _drivers(data, directory, path, warnings)
+        self.instances = _instances(data, self.drivers, path)
+        # the board element of CyberiadaPro and the bits of the C types: for the editor
+        for key in ('board', 'types'):
+            if not isinstance(data.get(key, {}), dict):
+                raise ManifestError("{}, {}: an object expected".format(path, key))
 
 
 def load_project(path, platform, warnings):
-    """The components of the project HAL file."""
+    """The components and the drivers of the project HAL file."""
     data = read_json(path)
     _unknown(data, PROJECT_FIELDS, path, warnings)
     if data.get('platform', platform) != platform:
         raise ManifestError("{}: the file of the platform '{}', not '{}'".format(
             path, data.get('platform'), platform))
-    return _components(data, os.path.dirname(os.path.abspath(path)), path, warnings)
+    base = os.path.dirname(os.path.abspath(path))
+    return _components(data, base, path, warnings), _drivers(data, base, path, warnings)

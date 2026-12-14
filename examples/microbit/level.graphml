@@ -132,7 +132,7 @@ if (hal_compass_heading() &lt; 0) {
       </data>
     </edge>
     <edge id="e3" source="n1" target="n3">
-      <data key="dData">BUTTON_A/</data>
+      <data key="dData">buttonA.CLICK/</data>
       <data key="dSourcePoint">
         <point x="600.000000" y="170.000000"/>
       </data>
@@ -144,7 +144,7 @@ if (hal_compass_heading() &lt; 0) {
       </data>
     </edge>
     <edge id="e4" source="n3" target="n1">
-      <data key="dData">BUTTON_A/</data>
+      <data key="dData">buttonA.CLICK/</data>
       <data key="dSourcePoint">
         <point x="110.000000" y="0.000000"/>
       </data>

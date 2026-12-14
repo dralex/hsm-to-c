@@ -148,9 +148,9 @@ DISPLAY #..../#..../#..../...../#....
 DISPLAY ...../...../...../...../.....
 EXIT Shaken
 ENTER Level
-> @A 1
+> @buttonA 1
 > +20
-> @A 0
+> @buttonA 0
 > +100
 EVENT TIME_TICK
 DISPLAY ...../...../..#../...../.....

@@ -1,13 +1,13 @@
 ENTER Idle
-> @A 1
+> @buttonA 1
 > +20
 > +300
-> @A 0
+> @buttonA 0
 > +20
 A click
-> @A 1
+> @buttonA 1
 > +20
 > +600
 A long
-> @A 0
+> @buttonA 0
 > +20

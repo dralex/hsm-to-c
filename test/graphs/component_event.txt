@@ -1,1 +1,1 @@
-REFUSED is not a C identifier
+REFUSED is neither a C identifier nor <id>.<EVENT> of an instance

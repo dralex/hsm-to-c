@@ -1,7 +1,7 @@
 {
   "id": "ArduinoUno",
   "language": "C",
-  "description": "Arduino Uno (ATmega328P): built by arduino-cli or by make with the Ubuntu packages; the timer, the USB serial port, the pins, the buttons A (D2) and B (D3)",
+  "description": "Arduino Uno (ATmega328P): built by arduino-cli or by make with the Ubuntu packages; the timer, the USB serial port, the pins; the drivers of the buttons, the LEDs, the named pins and the LCD 1602",
   "files": ["cyb_trace.h"],
   "templates": {"main.ino.in": "${sketch}.ino"},
   "arduino": {"board": "Arduino Uno", "fqbn": "arduino:avr:uno",
@@ -103,41 +103,107 @@
           "description": "CYB_REF_DEFAULT (the supply, 5 V), CYB_REF_INTERNAL (1.1 V)"
         }
       }
-    },
-    "buttons": {
-      "optional": true,
-      "importFiles": ["cyb_buttons.h"],
-      "buildFiles": ["cyb_buttons.h", "cyb_buttons.c"],
-      "initializationFunction": "cyb_buttons_init",
-      "loopActions": ["cyb_buttons_update"],
+    }
+  },
+  "drivers": {
+    "button": {
+      "description": "a push button: wired to the ground and pulled up, or with activeHigh to the supply and pulled down outside",
+      "importFiles": ["cyb_button.h"],
+      "buildFiles": ["cyb_button.h", "cyb_button.c"],
+      "config": "CybButtonConfig",
+      "state": "CybButtonState",
+      "initializationFunction": "cyb_button_init",
+      "loopActions": ["cyb_button_scan"],
       "parameters": {
-        "pinA": {"macro": "CYB_BUTTON_A_PIN", "type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], "default": 2,
-                 "description": "the pin of the button A"},
-        "pinB": {"macro": "CYB_BUTTON_B_PIN", "type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], "default": 3,
-                 "description": "the pin of the button B"},
-        "longMs": {"macro": "CYB_BUTTON_LONG_MS", "type": "unsigned long", "default": 1500,
-                   "description": "a press held this long raises ..._LONG, ms"},
-        "stableMs": {"macro": "CYB_BUTTON_STABLE_MS", "type": "unsigned long", "default": 20,
-                     "description": "a level counts when it has held this long, ms"}
+        "pin": {"type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], "port": "1", "description": "the pin of the button"},
+        "longMs": {"type": "unsigned long", "default": 1500,
+                   "description": "a press held this long raises LONG, ms"},
+        "stableMs": {"type": "unsigned long", "default": 20,
+                     "description": "a level counts when it has held this long, ms"},
+        "activeHigh": {"type": [0, 1], "default": 0,
+                       "description": "1: pressed high, pulled down outside"}
       },
-      "signals": {
-        "BUTTON_A_DOWN": {"description": "the button A is pressed"},
-        "BUTTON_A_UP": {"description": "the button A is released"},
-        "BUTTON_A": {"description": "a click of A: released, not long, B not pressed meanwhile"},
-        "BUTTON_A_LONG": {"description": "A held for CYB_BUTTON_LONG_MS (1500) ms"},
-        "BUTTON_B_DOWN": {"description": "the button B is pressed"},
-        "BUTTON_B_UP": {"description": "the button B is released"},
-        "BUTTON_B": {"description": "a click of B: released, not long, A not pressed meanwhile"},
-        "BUTTON_B_LONG": {"description": "B held for CYB_BUTTON_LONG_MS (1500) ms"},
-        "BUTTON_AB": {"description": "A and B were down together: on the release of the last"}
+      "events": {
+        "DOWN": {"description": "pressed"},
+        "UP": {"description": "released"},
+        "CLICK": {"description": "released, not long"},
+        "LONG": {"description": "held for longMs, once; no click follows"}
       },
       "methods": {
-        "hal_button_pressed": {
-          "parameters": [{"name": "button", "type": "int"}],
-          "returns": "int",
-          "description": "1 while CYB_BUTTON_A or CYB_BUTTON_B is held"
-        }
+        "pressed": {"returns": "int", "call": "cyb_button_pressed(${index})",
+                    "description": "1 while held"}
+      }
+    },
+    "led": {
+      "description": "a LED: lit high (the anode on the pin) or with activeLow low",
+      "importFiles": ["cyb_led.h"],
+      "buildFiles": ["cyb_led.h", "cyb_led.c"],
+      "config": "CybLedConfig",
+      "state": "CybLedState",
+      "initializationFunction": "cyb_led_init",
+      "parameters": {
+        "pin": {"type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], "port": "anode", "description": "the pin of the LED"},
+        "activeLow": {"type": [0, 1], "default": 0, "description": "1: lit low"}
+      },
+      "methods": {
+        "on": {"call": "cyb_led_set(${index}, 1)", "description": "light"},
+        "off": {"call": "cyb_led_set(${index}, 0)", "description": "put out"},
+        "toggle": {"call": "cyb_led_toggle(${index})", "description": "light or put out"},
+        "set": {"parameters": [{"name": "value", "type": "int"}],
+                "call": "cyb_led_set(${index}, value)", "description": "light when not 0"}
+      }
+    },
+    "pin": {
+      "description": "a named pin of the board: the functions of the pins module",
+      "importFiles": ["cyb_pins.h"],
+      "parameters": {
+        "pin": {"type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], "port": "1", "description": "the pin"}
+      },
+      "methods": {
+        "read": {"returns": "int", "call": "hal_pin_read(${pin})", "description": "an input, 0 or 1"},
+        "write": {"parameters": [{"name": "value", "type": "int"}],
+                  "call": "hal_pin_write(${pin}, value)", "description": "an output, 0 or 1"},
+        "pull": {"parameters": [{"name": "mode", "type": "int"}],
+                 "call": "hal_pin_pull(${pin}, mode)", "description": "CYB_PULL_NONE, CYB_PULL_UP, CYB_PULL_DOWN"},
+        "analog_read": {"returns": "int", "call": "hal_pin_analog_read(${pin})",
+                        "description": "0..1023 of the reference"},
+        "analog_write": {"parameters": [{"name": "value", "type": "int"}], "returns": "int",
+                         "call": "hal_pin_analog_write(${pin}, value)", "description": "PWM 0..1023"}
+      }
+    },
+    "lcd1602-i2c": {
+      "description": "a LCD 1602 on I2C (PCF8574): 2 rows of 16 characters, the changed rows shown once a pass",
+      "importFiles": ["cyb_lcd1602_i2c.h"],
+      "buildFiles": ["cyb_lcd1602_i2c.h", "cyb_lcd1602_i2c.cpp"],
+      "config": "CybLcd1602I2cConfig",
+      "state": "CybLcd1602I2cState",
+      "initializationFunction": "cyb_lcd1602_i2c_init",
+      "loopActions": ["cyb_lcd1602_i2c_flush"],
+      "libraries": ["LCD_I2C"],
+      "parameters": {
+        "address": {"type": ["0x27", "0x3F"], "default": "0x27",
+                    "description": "the I2C address: 0x27 (PCF8574), 0x3F (PCF8574A)"}
+      },
+      "methods": {
+        "clear": {"call": "cyb_lcd1602_i2c_clear(${index})", "description": "blank the rows"},
+        "print": {"parameters": [{"name": "row", "type": "int"}, {"name": "col", "type": "int"},
+                                 {"name": "text", "type": "const char *"}],
+                  "call": "cyb_lcd1602_i2c_print(${index}, row, col, text)",
+                  "description": "the text from the column, the rest cut"},
+        "fixed": {"parameters": [{"name": "row", "type": "int"}, {"name": "col", "type": "int"},
+                                 {"name": "width", "type": "int"}, {"name": "value", "type": "long"},
+                                 {"name": "decimals", "type": "int"}],
+                  "call": "cyb_lcd1602_i2c_fixed(${index}, row, col, width, value, decimals)",
+                  "description": "value / 10^decimals right-aligned in the field, # when it does not fit"},
+        "backlight": {"parameters": [{"name": "on", "type": "int"}],
+                      "call": "cyb_lcd1602_i2c_backlight(${index}, on)",
+                      "description": "the backlight on or off"}
       }
     }
-  }
+  },
+  "instances": {
+    "led13": {"type": "led", "pin": 13}
+  },
+  "board": {"element": "arduino-uno-r3", "builtins": {"led13": "led13", "usbSerial": "serial"}},
+  "types": {"int": 16, "long": 32, "pointer": 16}
 }

@@ -6,8 +6,8 @@ Added:
 - the platform `MicrobitV1`: the BBC micro:bit v1.3 and v1.5 bare metal (the
   startup, the linker script and the registers of the platform, no SDK),
   built by `gcc-arm-none-eabi` and newlib of Ubuntu 20.04 and later; the HAL
-  of the timer (TIMER0), the serial port, the buttons (down, up, clicks, long,
-  A+B), the display (pictures, the font `glyphs.txt` of ASCII, Cyrillic and
+  of the timer (TIMER0), the serial port, the buttons A and B (the built-in
+  instances `buttonA`, `buttonB`), the display (pictures, the font `glyphs.txt` of ASCII, Cyrillic and
   symbols, scrolling, animations), the pins (PWM, servo, tone, touched pads),
   the temperature and random numbers, the motion sensor of both boards
   (gestures and compass as the DAL) and the radio packets of MakeCode;
@@ -42,18 +42,30 @@ Added:
   Init Scripts or a component that is not optional names its functions or
   events) and `inputEvents` (delivers any event by its name: no warning about
   the events no component raises);
-- Arduino Uno: the serial port (115200 baud, the events by name), the pins
-  (digital, analog with the 1.1 V reference, PWM) and the buttons A (D2) and
-  B (D3), with the functions and the events of the micro:bit, optional; the
-  same modules on the Linux console, driven by the lines `@A`, `@B`, `@PIN`,
-  `@ANALOG`, their outputs printed;
+- Arduino Uno: the serial port (115200 baud, the events by name) and the pins
+  (digital, analog with the 1.1 V reference, PWM), with the functions of the
+  micro:bit, optional; the same modules on the Linux console, driven by the
+  lines `@PIN`, `@ANALOG`, their outputs printed;
 - the micro:bit: `hal_analog_reference()`, the supply or the 1.2 V band gap;
 - the parameters of a component (`parameters`: the macro, the type or the
   values, the default), set by `CGML_COMPONENT <type>` of the diagram and
   written into the generated `cyb_config.h`; the knobs of the platform HAL
-  declared: the tick, the button pins (Arduino Uno), the long press, the
-  debounce, the serial speed (Arduino Uno), the scroll, the PWM period, the
-  motion sampling, the compass span, the radio queue (micro:bit).
+  declared: the tick, the serial speed (Arduino Uno), the scroll, the PWM period, the
+  motion sampling, the compass span, the radio queue (micro:bit);
+- the parts: `CGML_COMPONENT <id>` of a driver type is an instance (`ok` with
+  `type/ button`, `pin/ 7`), its events `ok.CLICK` (the C signal
+  `ok_CLICK_SIG`), its methods `ok.pressed()` (the generated `cyb_parts.h`,
+  `cyb_parts.c`); the drivers `button` (down, up, clicks, long, `activeHigh`),
+  `led`, `pin` (a named pin) and `lcd1602-i2c` (2 rows buffered, `print`,
+  `fixed`; Arduino Uno and the Linux console); the built-in instances `led13`
+  (Arduino Uno), `buttonA`, `buttonB` (micro:bit) when the diagram uses them;
+  the drivers of a project (`drivers` of its HAL); the platform fields
+  `drivers`, `instances`, `board`, `types`;
+- the open component `CGML_COMPONENT constants`: its lines `NAME/ value` are
+  the macros of `cyb_config.h`;
+- the lines `@<id> 1`, `@<id> 0` of the console and the emulator press and
+  release a button instance; the console prints `LED <id> <level>` and the
+  changed rows of a display, `LCD <row> |<text>|`.
 
 Changed:
 - the plugin has the same actions on every platform, their texts naming none;

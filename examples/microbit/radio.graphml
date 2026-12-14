@@ -52,10 +52,10 @@ platformLanguage/ C</data>
 hal_radio_group(1);
 hal_display_symbol(&quot;☺&quot;);
 
-BUTTON_A/
+buttonA.CLICK/
 hal_radio_send_string(&quot;♥&quot;);
 
-BUTTON_B/
+buttonB.CLICK/
 hal_radio_send_number(hal_random(1, 6));
 
 GESTURE_SHAKE/

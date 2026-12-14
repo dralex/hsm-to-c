@@ -28,8 +28,7 @@ platformLanguage/ C</data>
 
 static void report(const char *name)
 {
-    printf("%s at %lu, A %d B %d\n", name, hal_time(), hal_button_pressed(CYB_BUTTON_A),
-           hal_button_pressed(CYB_BUTTON_B));
+    printf("%s at %lu, A %d B %d\n", name, hal_time(), buttonA.pressed(), buttonB.pressed());
 }</data>
     </node>
     <node id="n0">
@@ -37,32 +36,29 @@ static void report(const char *name)
     </node>
     <node id="n1">
       <data key="dName">Idle</data>
-      <data key="dData">BUTTON_A_DOWN/
+      <data key="dData">buttonA.DOWN/
 report("A down");
 
-BUTTON_A_UP/
+buttonA.UP/
 report("A up");
 
-BUTTON_A/
+buttonA.CLICK/
 report("A click");
 
-BUTTON_A_LONG/
+buttonA.LONG/
 report("A long");
 
-BUTTON_B_DOWN/
+buttonB.DOWN/
 report("B down");
 
-BUTTON_B_UP/
+buttonB.UP/
 report("B up");
 
-BUTTON_B/
+buttonB.CLICK/
 report("B click");
 
-BUTTON_B_LONG/
-report("B long");
-
-BUTTON_AB/
-report("AB");</data>
+buttonB.LONG/
+report("B long");</data>
     </node>
     <edge id="e0" source="n0" target="n1"/>
   </graph>

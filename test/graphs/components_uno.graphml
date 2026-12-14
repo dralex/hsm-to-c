@@ -23,10 +23,10 @@ platformLanguage/ C</data>
     </node>
     <node id="cbuttons">
       <data key="dNote">formal</data>
-      <data key="dName">CGML_COMPONENT buttons</data>
-      <data key="dData">type/ buttons
+      <data key="dName">CGML_COMPONENT buttonA</data>
+      <data key="dData">type/ button
 
-pinA/ 4
+pin/ 4
 
 longMs/ 500</data>
     </node>
@@ -47,10 +47,10 @@ baud/ 9600</data>
     </node>
     <node id="n1">
       <data key="dName">Idle</data>
-      <data key="dData">BUTTON_A/
+      <data key="dData">buttonA.CLICK/
 hal_println("A click");
 
-BUTTON_A_LONG/
+buttonA.LONG/
 hal_println("A long");</data>
     </node>
     <edge id="e0" source="n0" target="n1"/>
