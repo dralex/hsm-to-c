@@ -1,6 +1,7 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.8 (2026-12-13), the part instances (D28-D32)
+Document version: 0.9 (2026-12-14), the corrections before the code (D31-D34); 0.8
+(2026-12-13), the part instances (D28-D32)
 
 The framework turns a Hierarchical State Machine (HSM) diagram, stored in the
 CyberiadaML-GraphML format (CGML, PNST 1044-2025), into a C program for a
@@ -70,8 +71,10 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D28 | the parts are instances | a part of the target system (a button, a LED, a named pin) is `CGML_COMPONENT <id>` with `type/ <driver>`: one element of the architecture of CyberiadaPro is one instance, `ok.CLICK` reads the same on every platform; the board's services (timer, serial, radio, display) stay modules; replaces the singleton `buttons` with `pinOk` and `KEY_OK` of a project, which named the box in the platform's terms |
 | D29 | the methods of an instance | `ok.pressed()` as PNST 1044 writes it: a `static const` object of generated functions per instance, plain C99; gcc `-O2` calls the function directly and keeps no object (checked on x86, `in15.analog_read()` becomes `hal_pin_analog_read(15)`); no rewriting of the action texts, no second call style |
 | D30 | the events of an instance | `<id>.<EVENT>` with the event in capitals is the signal `<id>_<EVENT>_SIG`; the drivers raise them by the signals of their configuration tables, so the RAM is the state a driver keeps per part |
-| D31 | the built-in devices | instances named by the platform (micro:bit `buttonA`, `buttonB`, Uno `led13`), so `buttonA.CLICK` builds for the micro:bit and for an Uno with a part `buttonA`; the singleton buttons and `BUTTON_*` are removed, not deprecated: the examples, the course and hsm-box are rewritten (the user, Dec 13) |
-| D32 | the build of a program | `CYB_BUILD` (the diagram and its commit, `+` when modified) printed by the serial module at the start and on `?`: a recording of CyberiadaPro is bound to the model it was taken with; `hsmc monitor` relays the port as an `observed` session |
+| D31 | the built-in devices | instances named by the platform (micro:bit `buttonA`, `buttonB`, Uno `led13`), so `buttonA.CLICK` builds for the micro:bit and for an Uno with a part `buttonA`; one is in a program that uses or declares it, so `led13` leaves the pin 13 free otherwise; the singleton buttons and `BUTTON_*` are removed, not deprecated: the examples, the course and hsm-box are rewritten (the user, Dec 13) |
+| D32 | the build of a program | `CYB_BUILD` (the diagram and its commit, `+` when modified) printed by the serial module at the start and on `?` (the console on `?` only, so the outputs of the scenarios stay the same): a recording of CyberiadaPro is bound to the model it was taken with; `hsmc monitor` relays the port as an `observed` session |
+| D33 | the display of a part | `lcd1602-i2c` takes the display API of the course (`print(row, col, text)`, `fixed(...)`, the rows shown once a pass): tested by the course, a screen drawn by several calls shows at once; hsm-box draws its screens with it in the `Global Initialization` of its diagram (the user, Dec 14) |
+| D34 | the data of an instance | the generator writes the configuration (`config`), the run-time data (`state`) and the ids of every driver with instances into `cyb_parts.c`: the drivers keep no fixed limits; the `@<id>` lines of a console reach the driver by `cyb_parts_input()` |
 
 ## The model
 

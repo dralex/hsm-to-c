@@ -1,6 +1,7 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.9 (2026-12-13), the part drivers and their instances, the board, the
+Document version: 0.10 (2026-12-14), the corrections of the part drivers before the code (see
+Changes from 0.9); 0.9 (2026-12-13), the part drivers and their instances, the board, the
 constants, the build line and the monitor: specified, not implemented
 
 The interfaces of the framework: the commands, the new project, the HAL
@@ -433,7 +434,7 @@ directory; a project without the file uses the platform HAL only.
       "libraries": ["RTClib"]
     }
   },
-  "drivers": {"dfplayer-mini": {"...": "see The Part Drivers"}}
+  "drivers": {"speaker": {"...": "see The Part Drivers"}}
 }
 ```
 
@@ -474,7 +475,7 @@ The fields of a component, all optional:
   * `name`, `description` - for the documentation and the editors.
 
 A project HAL may have `drivers` too (see The Part Drivers): a part type the
-platform lacks, as the sound player of hsm-box.
+platform lacks, as the speaker of hsm-box.
 
 The lapki-compiler fields `constructorParameters`, `variables`, `singletone`,
 `img`, `name`, `description` are accepted and ignored; other fields give a
@@ -509,8 +510,9 @@ K_UV_DEFAULT/ 4883L
 * an instance: `type/` names a driver of the target (see The Part Drivers); the id is a C
   identifier, unique among the declarations; `name/` is its title, written in the comments of
   the generated files; the other records set the parameters of the driver. A built-in
-  instance of the platform (`instances`) is in every program: its declaration sets its other
-  parameters, not those the platform gives;
+  instance of the platform (`instances`) is in a program that uses it (its id in the code or
+  its event a trigger) or declares it: its declaration sets its other parameters, not those
+  the platform gives;
 * `constants`: every other record `<NAME>/ <value>` defines `NAME`, a C identifier, as the
   value; the sync of CyberiadaPro writes them from the data description;
 * a value is C text of one line: an integer literal gets the suffix of the type, a single
@@ -541,6 +543,7 @@ Refused, the component comment named as the element:
 | `'<id>': <name> is '<value>', not one of <values>` | a value off the list |
 | `'<id>': <name> takes one line` | an empty value or several lines |
 | `'<id>' needs the parameter '<name>'` | no value, no default, not optional |
+| `'<id>': <name> is given by the platform` | a declaration of a built-in instance sets a parameter of `instances` |
 | `'<a>' and '<b>' have the same <name> <value>` | two instances of one value of a parameter the driver does not mark `shared` (a pin) |
 
 ## The Part Drivers
@@ -556,11 +559,14 @@ own.
     "importFiles": ["cyb_button.h"],
     "buildFiles": ["include/cyb_button.h", "ArduinoUno/cyb_button.c"],
     "config": "CybButtonConfig",
+    "state": "CybButtonState",
     "initializationFunction": "cyb_button_init",
     "loopActions": ["cyb_button_scan"],
+    "input": "cyb_button_input",
     "parameters": {"pin": {"type": "int", "port": "1"},
                    "longMs": {"type": "unsigned long", "default": 1500},
-                   "stableMs": {"type": "unsigned long", "default": 20}},
+                   "stableMs": {"type": "unsigned long", "default": 20},
+                   "activeHigh": {"type": [0, 1], "default": 0}},
     "events": {"DOWN": {}, "UP": {}, "CLICK": {}, "LONG": {}},
     "methods": {"pressed": {"returns": "int", "call": "cyb_button_pressed(${index})"}}
   }
@@ -571,7 +577,12 @@ own.
   module, for the driver as a whole: called once, for all its instances; a driver without an
   instance in the program adds nothing;
 * `config` - the C structure of an instance, declared by the driver's header, its fields
-  named as the parameters and the events; the generator fills one for every instance;
+  named as the parameters and the events; the generator fills one for every instance; a
+  driver without it (`pin`) has no table;
+* `state` - the C structure of the run-time data of an instance (the debounce of a button,
+  the rows of a display); the generator writes the array `cyb_<type>_state[]`, zeroed;
+* `input` - a console or an emulator: the function `(unsigned index, long value)` the line
+  `@<id> <value>` calls for an instance (a button pressed or released);
 * `parameters` - as of a module, per instance, without `macro`; `port` - the port of the
   element whose board pin gives the value (the sync of CyberiadaPro); `shared` - several
   instances may have one value (the pins of an I2C bus);
@@ -585,8 +596,10 @@ The code generated for the instances `ok` (`button`) and `in15` (`pin`):
 ```c
 /* cyb_parts.c */
 const CybButtonConfig cyb_button_config[] = {
-    {.pin = 7, .longMs = 1500UL, .stableMs = 20UL,             /* ok: Кнопка запуска игры */
+    {.pin = 7, .longMs = 1500UL, .stableMs = 20UL, .activeHigh = 0,  /* ok: Кнопка запуска игры */
      .DOWN = ok_DOWN_SIG, .UP = ok_UP_SIG, .CLICK = ok_CLICK_SIG, .LONG = ok_LONG_SIG}};
+CybButtonState cyb_button_state[1];
+const char *const cyb_button_ids[] = {"ok"};
 const unsigned cyb_button_count = 1;
 
 /* cyb_parts.h, included by sm.c */
@@ -596,8 +609,12 @@ static inline int in15_analog_read(void) { return hal_pin_analog_read(15); }
 static const struct { int (*read)(void); /* ... */ int (*analog_read)(void); } in15 = {/* ... */};
 ```
 
-* the driver reads `cyb_<type>_config[]` and `cyb_<type>_count` (`-` of the type as `_`) and
-  raises the events by the signals of the fields;
+* the driver reads `cyb_<type>_config[]`, `cyb_<type>_state[]` and `cyb_<type>_count` (`-` of
+  the type as `_`), `cyb_<type>_ids[]` for its outputs (`LED ledRed 1`), and raises the events
+  by the signals of the fields; `cyb_parts.c` has `cyb_parts_input(name, value)` for the `@`
+  lines of a console, 0 for a name of no instance with `input`;
+* the calls of the instances count as uses of the modules they name: a program with a `pin`
+  instance has the module `pins`;
 * an action calls a method as written: `ok.pressed()`, `in15.analog_read()`; the object of an
   instance holds the generated functions, the compiler calls them directly and keeps no
   object (gcc `-O2`); an instance whose methods the diagram does not call has no object.
@@ -606,18 +623,24 @@ The drivers of the platforms:
 
 | Driver | Parameters | Events | Methods | Platforms |
 |---|---|---|---|---|
-| `button` | `pin` (port `1`), `longMs` (1500), `stableMs` (20) | `DOWN`, `UP`, `CLICK` (released, not long), `LONG` (once while held `longMs`, no click follows) | `pressed()` | all |
+| `button` | `pin` (port `1`), `longMs` (1500), `stableMs` (20), `activeHigh` (0) | `DOWN`, `UP`, `CLICK` (released, not long), `LONG` (once while held `longMs`, no click follows) | `pressed()` | all |
 | `led` | `pin` (port `anode`), `activeLow` (0) | | `on()`, `off()`, `toggle()`, `set(value)` | all |
 | `pin` | `pin` (port `1`) | | `read()`, `write(value)`, `pull(mode)`, `analog_read()`, `analog_write(value)` | all |
-| `lcd1602-i2c` | `address` (`0x27`, `0x3F`) | | `clear()`, `cursor(column, row)`, `print(text)`, `print_int(value)`, `backlight(on)` | ArduinoUno, LinuxConsole |
+| `lcd1602-i2c` | `address` (`0x27`, `0x3F`) | | `clear()`, `print(row, col, text)`, `fixed(row, col, width, value, decimals)`, `backlight(on)` | ArduinoUno, LinuxConsole |
 
-A button is wired to the ground with the internal pull-up; a level counts when it has held
-`stableMs`, so a button held at the start is down after that time; on a release `UP` comes
-first, then `CLICK`. The functions of the pins modules stay for the raw use
-(`hal_pin_analog_read(0)`).
+A button is wired to the ground with the internal pull-up, or with `activeHigh/ 1` to the
+supply with an external pull-down (hsm-box); a level counts when it has held `stableMs`, so a
+button held at the start is down after that time; on a release `UP` comes first, then
+`CLICK`. The functions of the pins modules stay for the raw use (`hal_pin_analog_read(0)`).
 
-The built-in instances (`instances` of the platform): Arduino Uno `led13` (`led`, pin 13);
-micro:bit `buttonA` (`button`, P5) and `buttonB` (`button`, P11).
+The display `lcd1602-i2c` (the LCD_I2C library on the Uno) keeps the text of its 2 rows of 16
+characters: `print` writes from the column, the rest of the text cut; `fixed` writes
+`value / 10^decimals` right-aligned in a field of `width` (`fixed(0, 2, 6, 1563, 3)` gives
+` 1.563`), a number that does not fit as `#`; `clear` blanks the rows. The changed rows are
+shown once a pass of the loop, so a screen drawn by several calls shows at once.
+
+The built-in instances (`instances` of the platform), in a program that uses them: Arduino
+Uno `led13` (`led`, pin 13); micro:bit `buttonA` (`button`, P5) and `buttonB` (`button`, P11).
 
 ## The Templates
 
@@ -704,7 +727,8 @@ commit `git rev-parse HEAD` of the work tree of the diagram, followed by `+`
 when the diagram or a file of its project (the folder of its `CYBERIADA.md`)
 differs from it; `"<diagram file> unknown"` outside git. The serial module
 prints `# cyberiada <CYB_BUILD>` after its initialization and on the input
-line `?`, so a recording knows the program it reads.
+line `?`, so a recording knows the program it reads. The console prints it on `?` only: the
+output of a scenario stays the same from commit to commit.
 
 ## The Platform HAL
 
@@ -769,9 +793,10 @@ The input lines:
 |---|---|
 | `NAME` | dispatch the event, echoed as `> NAME` |
 | `+N` | advance the virtual clock by N ms, echoed as `> +N` |
-| `@<id> 1`, `@<id> 0` | press, release the button instance `<id>` (`@buttonA 1`) |
+| `@<id> 1`, `@<id> 0` | press, release the button instance `<id>` (`@buttonA 1`): the `input` of its driver |
 | `@PIN <pin> <level>` | the level `hal_pin_read()` gives (0 at the start) |
 | `@ANALOG <pin> <value>` | the value `hal_pin_analog_read()` gives (0 at the start) |
+| `?` | prints the build line `# cyberiada <CYB_BUILD>` |
 | `# ...`, empty | ignored |
 
 An unknown name prints `unknown event: NAME` and is skipped, an unknown or
@@ -791,7 +816,7 @@ lines on the virtual clock, so a level counts after `+20`. The outputs:
 | `PWM <pin> <value>` | `hal_pin_analog_write()` |
 | `REF DEFAULT`, `REF INTERNAL` | `hal_analog_reference()` |
 | `LED <id> <level>` | a `led` instance changes |
-| `LCD <row> \|<16 characters>\|` | a row of a `lcd1602-i2c` instance changes |
+| `LCD <row> \|<16 characters>\|` | a row of the `lcd1602-i2c` instance changes; `LCD <id> <row> ...` when the program has several |
 
 ### Trace Header
 
@@ -1241,6 +1266,19 @@ Warnings:
 A warning about a diagram element names it by the state names
 (`choice in 'Setup' [time_mode == 1] -> '1 minute'`) and gives its identifier
 as `element` of the diagnostics, so the editor selects it on a click.
+
+## Changes from 0.9
+
+Found while writing the code and rewriting the programs of the course and hsm-box:
+
+| 0.9 | 0.10 |
+|---|---|
+| `lcd1602-i2c`: `cursor(column, row)`, `print(text)`, `print_int(value)` | `print(row, col, text)`, `fixed(row, col, width, value, decimals)`: the display of the course, buffered |
+| a button pulled up | `activeHigh/ 1`: the buttons of hsm-box, pulled down |
+| a built-in instance in every program | in a program that uses or declares it: `led13` leaves the pin 13 free otherwise |
+| the driver field `config` | `config` optional, `state` (the run-time data), `input` (the `@` lines); `cyb_<type>_ids[]`, `cyb_parts_input()` |
+| the project driver `dfplayer-mini` of hsm-box | `speaker`: the box plays its melodies on a speaker |
+| the build line at the start on every platform | on `?` only on the console |
 
 ## Changes from 0.8
 
