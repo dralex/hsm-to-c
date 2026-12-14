@@ -133,7 +133,7 @@ def test_timer():
 def test_box():
     if not os.path.isfile(BOX):
         return None
-    code, replies = session(BOX, [event('KEY_OK'), step('event'), event('KEY_RED'),
+    code, replies = session(BOX, [event('keyOk.DOWN'), step('event'), event('keyRed.DOWN'),
                                   step('event')])
     states = kinds(replies, 'state')
     # the setup starts at 5 minutes (300 s) through the choice; its branch edge is not pinned

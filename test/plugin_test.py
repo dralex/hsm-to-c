@@ -77,7 +77,7 @@ expect-active n1
 stop
 '''
 SESSION_BOX = '''expect-active n0 n0::n3
-event KEY_OK
+event keyOk.DOWN
 step event
 expect-active n1 n1::n0
 expect-fired n0-n1 n1::n3-n1::n0
