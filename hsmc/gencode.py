@@ -34,6 +34,7 @@ from hsmc import VERSION
 from hsmc import arduino
 from hsmc import microbit
 from hsmc import platform as places
+from hsmc import revision
 from hsmc.manifest import ManifestError, C_IDENTIFIER, load_project, c_text
 
 LANGUAGE = 'C'
@@ -268,6 +269,8 @@ class Generator:
             if instance.driver not in self.parts:
                 self.parts.append(instance.driver)
         self.components = self.__used(components, declared)
+        # component -> parameter -> the value of the program (the monitor reads baud)
+        self.settings = {}
         self.config = self.__config(declared)
         if conventions.SECTION_ARGUMENTS in self.sections:
             self.warnings.append("the Arguments comment is ignored by this generator")
@@ -480,6 +483,7 @@ class Generator:
         for component in self.components:
             declaration = self.__declaration(component, declared)
             values = declaration.parameters if declaration is not None else {}
+            settings = self.settings.setdefault(component.name, {})
             group = []
             for parameter in component.parameters.values():
                 if parameter.macro in macros:
@@ -487,6 +491,7 @@ class Generator:
                         component.where, parameter.macro, macros[parameter.macro]))
                 macros[parameter.macro] = component.where
                 value = values.get(parameter.name, parameter.default)
+                settings[parameter.name] = value
                 if value is None:
                     if parameter.optional:
                         continue
@@ -869,7 +874,9 @@ class Generator:
         writer = Writer(CONFIG_HEADER)
         writer.add(self.__banner(), '', '#ifndef CYB_CONFIG_H', '#define CYB_CONFIG_H', '',
                    *self.config)
-        writer.add('#endif')
+        writer.add(comment('the build line: the diagram in its project, the commit, + when changed'),
+                   '#define CYB_BUILD ' + c_string(revision.build_id(self.diagram)), '',
+                   '#endif')
         return writer.text()
 
     def machine_code(self, scripts=()):

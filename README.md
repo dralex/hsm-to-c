@@ -38,6 +38,7 @@ The documentation is located in the `docs` directory and contains:
     hsmc-build microbit.graphml --run --input s.in   # micro:bit: on the emulator (QEMU)
     hsmc-check diagram.graphml                       # compile the action code
     hsmc-new --platform ArduinoUno ~/work blink      # a new project: ~/work/blink/blink.graphml
+    python3 -m hsmc monitor diagram.graphml          # the lines of the running board (editor session)
     python3 -m hsmc plugin                           # install the CyberiadaPro plugin
 
 The platform is `platform/` of `CGML_META` in the diagram or `--platform`.
@@ -50,7 +51,9 @@ of the program (`K_UV/ 4883L`).
 The project HAL is `hal/<platform>.json` beside the diagram or in its parent
 directory (`--project` names another place). On the Linux console the program
 reads the events from the standard input: an event name a line, `+N` to
-advance the clock by N ms.
+advance the clock by N ms, `?` for the build line `# cyberiada <diagram>
+<commit>` that the boards print at the start: the diagram in its project, the
+git commit, `+` when built from changed files.
 
 Arduino Uno takes `arduino-cli` when it is installed with the `arduino:avr`
 core, else `make` with `gcc-avr`, `avr-libc`, `avrdude` and the packaged core;
@@ -76,7 +79,8 @@ findings and the compiler errors are marked on the elements - and runs any C
 diagram where its platform runs its programs (a micro:bit diagram on its
 emulator, an Arduino Uno one or one without a platform on the Linux console):
 a scenario file, or a session step by step with the active states and the
-fired transitions marked on the canvas. The platform is `platform/` of the
+fired transitions marked on the canvas. Monitor the controller... shows the
+lines the board prints and sends it the events (pyserial). The platform is `platform/` of the
 diagram, set in the properties view of the editor and shown in its window
 title; the state machine is chosen from a list (CyberiadaPro with the plugin
 API 0.18). New project... makes a folder with a diagram for the chosen
@@ -118,7 +122,8 @@ the ARM compiler.
     26.04, else from arduino.cc);
   * the Ubuntu packages `make gcc-avr avr-libc avrdude arduino-core-avr`
     (20.04: `arduino-core` instead of `arduino-core-avr`)
-* the user in the group `dialout` for the upload
+* the user in the group `dialout` for the upload and the monitor
+* pyserial (`python3-serial`) for the monitor
 * the micro:bit platform: the Ubuntu packages `make gcc-arm-none-eabi
   libnewlib-arm-none-eabi` (20.04 and later); `qemu-system-arm` for its
   emulator, `udisks2` (`udisksctl`) to mount its drive when the desktop does

@@ -28,6 +28,7 @@
 #include <string.h>
 #include <sys/select.h>
 
+#include "cyb_config.h"
 #include "cyb_console.h"
 #include "cyb_parts.h"
 #include "cyb_pins.h"
@@ -73,7 +74,7 @@ void cyb_console_args(int argc, char **argv)
                    "The input: an event name a line, +N to advance the clock by N ms, "
                    "@<id> 1, @<id> 0 to press and release the button <id>, "
                    "@PIN <pin> <level>, @ANALOG <pin> <value> for the inputs, "
-                   "# comment.\n", argv[0]);
+                   "? for the build line, # comment.\n", argv[0]);
             exit(0);
         } else {
             fprintf(stderr, "%s: unknown argument %s\n", argv[0], argv[i]);
@@ -137,6 +138,11 @@ static void handle(char *line)
         if (!simulate(line + 1)) {
             printf("unknown input: %s\n", line);
         }
+        return;
+    }
+    if (strcmp(line, "?") == 0) {
+        /* on ? only: a scenario output stays the same from commit to commit */
+        printf("# cyberiada %s\n", CYB_BUILD);
         return;
     }
     CybSignal sig = sm_signal_by_name(line);

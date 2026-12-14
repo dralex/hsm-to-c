@@ -50,6 +50,22 @@ MS_IN_SECOND = 1000.0
 PAUSED, RUNNING, WAITING, FINISHED = 'paused', 'running', 'waiting', 'finished'
 ERROR_INTERNAL = -32603
 ERROR_UNKNOWN_METHOD = -32601
+# the session protocol of CyberiadaPro that takes the lines of a program as `line`
+LINE_PROTOCOL = 2
+
+
+def protocol(params):
+    """The session protocol the editor runs, from the initialize parameters."""
+    version = params.get('session')
+    return version if isinstance(version, int) and version > 0 else 1
+
+
+def program_line(channel, version, text):
+    """A line the program printed: `line` (protocol 2, a recording), else `log`."""
+    if version >= LINE_PROTOCOL:
+        channel.notify('line', {'text': text})
+    else:
+        channel.log(text)
 
 
 class Program:
@@ -100,7 +116,7 @@ class Program:
 
 
 class Session:
-    """The editor's session (CyberiadaPro session protocol 1) of the console
+    """The editor's session (CyberiadaPro session protocol 1 or 2) of the console
     program built from a diagram."""
 
     def __init__(self, args):
@@ -108,6 +124,7 @@ class Session:
         self.tick = args.tick
         self.channel = Channel()
         self.generator = None
+        self.protocol = 1
         self.argv = None               # the session command of the program
         self.end = None
         self.workdir = None
@@ -159,6 +176,7 @@ class Session:
         ident = message.get('id')
         params = message.get('params') if isinstance(message.get('params'), dict) else {}
         if method == 'initialize':
+            self.protocol = protocol(params)
             self.initialize(ident)
         elif method == 'control':
             self.control(params)
@@ -265,7 +283,7 @@ class Session:
             elif line.startswith('unknown event: '):
                 self.channel.log(line, 'warning')
             else:
-                self.channel.log(line)
+                program_line(self.channel, self.protocol, line)
         if current is not None:
             rows.append(self.row(current))
         self.fired = unique(self.fired + fired)

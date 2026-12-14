@@ -65,7 +65,16 @@ Added:
   the macros of `cyb_config.h`;
 - the lines `@<id> 1`, `@<id> 0` of the console and the emulator press and
   release a button instance; the console prints `LED <id> <level>` and the
-  changed rows of a display, `LCD <row> |<text>|`.
+  changed rows of a display, `LCD <row> |<text>|`;
+- the build line: `CYB_BUILD` of `cyb_config.h` (the diagram in its project,
+  the git commit, `+` when changed), printed as `# cyberiada <CYB_BUILD>` by the
+  serial port at the start and on the input line `?`, by the console and the
+  emulator on `?` only;
+- `python3 -m hsmc monitor` and the plugin action Monitor the controller...:
+  the lines of a board through its serial port (pyserial) and the events sent
+  to it, an observed session of CyberiadaPro;
+- the session and the monitor send the lines of the program as `line` to an
+  editor of the session protocol 2 (the recordings of CyberiadaPro).
 
 Changed:
 - the plugin has the same actions on every platform, their texts naming none;
@@ -89,6 +98,7 @@ Changed:
   about the events no component raises;
 - the Debian package describes the micro:bit platform and suggests its tools:
   `gcc-arm-none-eabi`, `libnewlib-arm-none-eabi`, `qemu-system-arm`, `udisks2`;
+  it recommends `python3-serial` for the monitor;
 - a sketch name starts with a letter, a digit or `_`, 63 characters at most;
 - the warnings of the generator name the diagram element (selected in the
   editor) by the state names; a transition without a guard before others is

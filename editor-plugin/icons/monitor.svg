@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect x="20" y="36" width="216" height="184" rx="12" style="fill:#999999;stroke:#000000;stroke-width:9"/>
+  <path d="M 52,80 H 156 M 52,120 H 124 M 52,160 H 108" style="fill:none;stroke:#2f6f9f;stroke-width:16;stroke-linecap:round"/>
+  <text x="184" y="196" style="font-family:Ubuntu,sans-serif;font-weight:bold;font-size:80px;text-anchor:middle;fill:#000000">C</text>
+</svg>

@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "cyb_board.h"
+#include "cyb_config.h"
 #include "cyb_nrf51.h"
 #include "cyb_serial.h"
 #include "cyb_timer.h"
@@ -109,6 +110,11 @@ static void write_text(const char *s)
     cyb_serial_write(s, strlen(s));
 }
 
+static void print_build(void)
+{
+    write_text("# cyberiada " CYB_BUILD "\n");
+}
+
 static void on_error(CybHsm *const me, int code)
 {
     (void)me;
@@ -147,6 +153,10 @@ void cyb_serial_init(void)
     NVIC_ClearPendingIRQ(UART0_IRQn);
     NVIC_EnableIRQ(UART0_IRQn);
     NRF_UART0->TASKS_STARTRX = 1;
+#ifndef CYB_EMULATOR
+    /* the emulator prints it on ? only: a scenario output stays the same */
+    print_build();
+#endif
 }
 
 void cyb_serial_fault(const char *text)
@@ -196,6 +206,10 @@ static void handle(char *text)
         return;
     }
 #endif
+    if (strcmp(text, "?") == 0) {
+        print_build();
+        return;
+    }
     CybSignal sig = sm_signal_by_name(text);
     if (sig == CYB_EMPTY_SIG) {
         write_text("unknown event: ");

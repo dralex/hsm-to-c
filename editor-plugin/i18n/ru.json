@@ -1,6 +1,6 @@
 {
   "HSM to C": "C на ПРИМС",
-  "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the console or the emulator of its platform: a scenario, or step by step with the states marked. Makes new projects: a folder with a diagram for the platform and a git repository. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.": "Проверяет код C в диаграмме ПРИМС, генерирует по ней программу на C для платформы (Arduino Uno, BBC micro:bit v1, консоль Linux), собирает её, загружает в контроллер, экспортирует как скетч Arduino IDE и запускает любую диаграмму на C в консоли или на эмуляторе её платформы: по сценарию или по шагам с отметкой состояний. Создаёт новые проекты: папку с диаграммой для платформы и репозиторием git. Для работы нужны модули hsm-to-c, hsmd и CyberiadaML в установке Python, с которой работает плагин.",
+  "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the console or the emulator of its platform: a scenario, or step by step with the states marked. Monitors a controller through its serial port. Makes new projects: a folder with a diagram for the platform and a git repository. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.": "Проверяет код C в диаграмме ПРИМС, генерирует по ней программу на C для платформы (Arduino Uno, BBC micro:bit v1, консоль Linux), собирает её, загружает в контроллер, экспортирует как скетч Arduino IDE и запускает любую диаграмму на C в консоли или на эмуляторе её платформы: по сценарию или по шагам с отметкой состояний. Наблюдает за контроллером через его последовательный порт. Создаёт новые проекты: папку с диаграммой для платформы и репозиторием git. Для работы нужны модули hsm-to-c, hsmd и CyberiadaML в установке Python, с которой работает плагин.",
   "State machine": "Машина состояний",
   "The state machine of the program; empty: the first one": "Машина состояний программы; пусто — первая",
   "Program directory": "Каталог программы",
@@ -24,6 +24,7 @@
   "Write the sketch of the diagram for the Arduino IDE, the libraries it needs copied into it": "Записать скетч по диаграмме для Arduino IDE, скопировав в него нужные библиотеки",
   "Run a scenario...": "Выполнить сценарий...",
   "Run step by step...": "Выполнить по шагам...",
+  "Monitor the controller...": "Наблюдать за контроллером...",
   "Set platform/ in CGML_META of the diagram": "Укажите platform/ в CGML_META диаграммы",
   "New project...": "Новый проект...",
   "Make a folder with a diagram for the platform and a git repository, and open the diagram": "Создать папку с диаграммой для платформы и репозиторием git и открыть диаграмму",
@@ -38,5 +39,6 @@
   "Build the program and upload it to the controller": "Собрать программу и загрузить её в контроллер",
   "Build the program, run it on this computer or the emulator of the controller and feed it the scenario": "Собрать программу, запустить её на этом компьютере или на эмуляторе контроллера и подать ей сценарий",
   "Run the diagram step by step on this computer or the emulator of the controller; the editor marks the active states and the fired transitions": "Выполнить диаграмму по шагам на этом компьютере или на эмуляторе контроллера; редактор отмечает активные состояния и сработавшие переходы",
+  "Show the lines the controller prints and send it events through its serial port; needs pyserial (python3-serial)": "Показывать строки, которые печатает контроллер, и посылать ему события через его последовательный порт; нужен pyserial (python3-serial)",
   "Only the diagrams of the Arduino boards open in the Arduino IDE": "В Arduino IDE открываются только диаграммы для плат Arduino"
 }

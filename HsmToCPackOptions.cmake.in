@@ -22,7 +22,7 @@ toolchain, the micro:bit by the packaged ARM toolchain and run on QEMU. Includes
 the plugin of CyberiadaPro, the Cyberiada state machine editor.")
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "python3 (>= 3.8), python3-hsm-dispatcher (>= 0.2.2), hsm-dispatcher-c (>= 0.1.0), python3-libcyberiadamlpp (>= 1.0.7) | python3-cyberiadaml (>= 1.8.0)")
 # the Arduino Uno toolchain of the Ubuntu packages; arduino-cli is not packaged before 26.04
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "gcc, make, gcc-avr, avr-libc, avrdude, arduino-core-avr | arduino-core")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "gcc, make, gcc-avr, avr-libc, avrdude, arduino-core-avr | arduino-core, python3-serial")
 # the micro:bit: the ARM toolchain, QEMU of its emulator, udisks2 mounting its drive
 set(CPACK_DEBIAN_PACKAGE_SUGGESTS "arduino-cli, gcc-arm-none-eabi, libnewlib-arm-none-eabi, qemu-system-arm, udisks2")
 set(CPACK_DEBIAN_PACKAGE_ENHANCES "cyberiada-pro")

@@ -3,7 +3,7 @@
   "id": "hsm-to-c",
   "name": "HSM to C",
   "version": "0.1.0",
-  "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the console or the emulator of its platform: a scenario, or step by step with the states marked. Makes new projects: a folder with a diagram for the platform and a git repository. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
+  "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the console or the emulator of its platform: a scenario, or step by step with the states marked. Monitors a controller through its serial port. Makes new projects: a folder with a diagram for the platform and a git repository. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
   "interpreter": "python3",
   "env": {
     "PYTHONUTF8": "1"
@@ -456,6 +456,48 @@
         "parameters": [
           "main",
           "tick"
+        ]
+      },
+      {
+        "id": "monitor",
+        "label": "Monitor the controller...",
+        "icon": "icons/monitor.svg",
+        "toolbar": true,
+        "save": true,
+        "meta": {
+          "platformLanguage": "C"
+        },
+        "when": [
+          "sm",
+          "!fa",
+          "meta:platformLanguage=C",
+          "meta:platform"
+        ],
+        "reason": "Set platform/ in CGML_META of the diagram",
+        "description": "Show the lines the controller prints and send it events through its serial port; needs pyserial (python3-serial)",
+        "argv": [
+          "-m",
+          "hsmc",
+          "monitor",
+          "${document}",
+          {
+            "if": "port",
+            "argv": [
+              "--port",
+              "${param:port}"
+            ]
+          },
+          {
+            "if": "main",
+            "argv": [
+              "--main",
+              "${param:main}"
+            ]
+          }
+        ],
+        "parameters": [
+          "main",
+          "port"
         ]
       }
     ]

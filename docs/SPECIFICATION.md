@@ -1,8 +1,8 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.10 (2026-12-14), the corrections of the part drivers before the code (see
-Changes from 0.9); 0.9 (2026-12-13), the part drivers and their instances, the board, the
-constants, the build line and the monitor: specified, not implemented
+Document version: 0.10 (2026-12-14), the corrections made with the code (see Changes from
+0.9); 0.9 (2026-12-13), the part drivers and their instances, the board, the constants, the
+build line and the monitor
 
 The interfaces of the framework: the commands, the new project, the HAL
 description files, the components of a diagram, the templates, the generated files, the platform HAL and the diagrams it accepts.
@@ -174,8 +174,9 @@ finished`; a failed build is `state finished` with the compiler findings in
 
 `hsmc monitor DIAGRAM` relays the serial port of a board running the program of
 the diagram, an `observed` session: the port is `port` of the diagram or the
-one the upload detects, the speed `baud` of its `serial` (`CGML_COMPONENT
-serial`) or the default.
+one board of the platform found by its USB ids (as the upload by make finds
+it), else the one USB serial converter; the speed is `baud` of its `serial`
+(`CGML_COMPONENT serial`) or the default, 115200.
 
 | The editor | The monitor | The board |
 |---|---|---|
@@ -183,11 +184,14 @@ serial`) or the default.
 | `event {name}` | writes the name as a line | dispatches the event |
 | `shutdown` | closes the port, replies `{}` | |
 
-Every line of the board is a `line` (session protocol 2) or a `log`; a lost port
-is `state finished` with the reason in a `log`. The Arduino Uno resets when the
-port opens and prints the build line by itself; `?` asks the micro:bit, which
-does not. The monitor needs pyserial (`python3-serial`); without it the action
-is greyed out, naming the package.
+The first `state` is `running` with the port and its speed in `text`. Every line
+of the board is a `line` (session protocol 2) or a `log`; a lost port, or one
+that cannot be opened, is `state finished` with the reason in a `log`. The
+Arduino Uno resets when the port opens and prints the build line by itself; `?`
+asks the micro:bit, which does not. `initialize` is refused (the error -32603)
+for a platform without a board (the console), a program without the serial
+port and without pyserial (`python3-serial`), naming the package: the editor
+has no condition for a Python module, so the action is not greyed out.
 
 ## The New Project
 
@@ -724,13 +728,15 @@ a collision. Every block of the diagram is preceded by
 `#line 1 "<diagram>#<element id>.<block>"` (`entry`, `exit`, `guard`,
 `action`) and followed by the `#line` of `sm.c`.
 
-`CYB_BUILD` of `cyb_config.h` is the build: `"<diagram file> <commit>"`, the
-commit `git rev-parse HEAD` of the work tree of the diagram, followed by `+`
-when the diagram or a file of its project (the folder of its `CYBERIADA.md`)
-differs from it; `"<diagram file> unknown"` outside git. The serial module
-prints `# cyberiada <CYB_BUILD>` after its initialization and on the input
-line `?`, so a recording knows the program it reads. The console prints it on `?` only: the
-output of a scenario stays the same from commit to commit.
+`CYB_BUILD` of `cyb_config.h` is the build: `"<diagram> <commit>"`, the path
+of the diagram from its project (the folder of the nearest `CYBERIADA.md` in
+the work tree, else the top of the work tree) and the commit `git rev-parse
+HEAD`, followed by `+` when a tracked file of the project differs from it or
+the diagram is not tracked; `"<file name> unknown"` outside git. The serial
+module prints `# cyberiada <CYB_BUILD>` after its initialization and on the
+input line `?`, so a recording knows the program it reads. The console and the
+micro:bit emulator print it on `?` only: the output of a scenario stays the
+same from commit to commit. The Arduino Uno prints it from the flash.
 
 ## The Platform HAL
 
@@ -942,6 +948,7 @@ The input is read in lines (CR, LF or CR LF; 63 characters, the rest cut):
 | Line | Meaning |
 |---|---|
 | `NAME` | dispatch the event of `sm.h` |
+| `?` | prints the build line `# cyberiada <CYB_BUILD>`, printed at the start too |
 | `# ...`, empty | ignored |
 
 An unknown name prints `unknown event: NAME`. The receiver fills a ring of 128
@@ -1179,6 +1186,7 @@ lacks driven by the input and shown in the output:
 | `@ACCEL <x> <y> <z>` | the acceleration of the next samples, mg (0 at the start) |
 | `@MAG <x> <y> <z>` | the magnetic field of the next samples, nT, north east down |
 | `@RADIO <group> <hex>` | a packet received (the bytes after the header of the DAL), the signal -50 dBm |
+| `?` | prints the build line, not printed at the start |
 | `# ...`, empty | ignored |
 | EOT (`0x04`) | the end of the input |
 
@@ -1280,7 +1288,9 @@ Found while writing the code and rewriting the programs of the course and hsm-bo
 | a built-in instance in every program | in a program that uses or declares it: `led13` leaves the pin 13 free otherwise |
 | the driver field `config` | `config` optional, `state` (the run-time data), `input` (the `@` lines); `cyb_<type>_ids[]`, `cyb_parts_input()` |
 | the project driver `dfplayer-mini` of hsm-box | `speaker`: the box plays its melodies on a speaker |
-| the build line at the start on every platform | on `?` only on the console |
+| the build line at the start on every platform | on `?` only on the console and the micro:bit emulator |
+| `<diagram file>` in `CYB_BUILD` | the path of the diagram in its project (`CYBERIADA.md`) or work tree |
+| the monitor greyed out without pyserial | `initialize` refused, naming the package: the editor has no condition for a Python module |
 | no object for an instance the diagram does not call | an object for every instance: a project component calls the parts |
 | | `flush()` of `lcd1602-i2c`: the rows shown before a blocking action |
 

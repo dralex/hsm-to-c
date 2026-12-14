@@ -30,7 +30,9 @@ import tempfile
 
 import testenv
 from hsmc import arduino  # pylint: disable=wrong-import-order
+from hsmc import monitor  # pylint: disable=wrong-import-order
 from hsmc import platform as places  # pylint: disable=wrong-import-order
+from hsmc import revision  # pylint: disable=wrong-import-order
 from hsmc.manifest import ManifestError  # pylint: disable=wrong-import-order
 
 GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
@@ -55,6 +57,7 @@ with open(os.environ['FAKE_ARDUINO_LOG'], 'a') as log:
 '''
 CH340 = ('1a86', '7523', 'QinHeng USB Serial')
 UNO_USB = ('2341', '0043', 'Arduino (www.arduino.cc)')
+MICROBIT_USB = ('0d28', '0204', 'ARM DAPLink CMSIS-DAP')
 
 
 def ports(*items, usb=()):
@@ -219,6 +222,90 @@ def test_detect_sysfs(work):
     return None
 
 
+def test_monitor_port(work):
+    """The monitor finds the serial port of the board of the diagram's platform."""
+    platform = places.load_platform('MicrobitV1', [])
+    ids = monitor.usb_ids(platform)
+    cases = [([('ttyACM0', UNO_USB), ('ttyACM1', MICROBIT_USB)], '/dev/ttyACM1', None),
+             ([('ttyUSB0', CH340)], '/dev/ttyUSB0', None),
+             ([('ttyACM0', MICROBIT_USB), ('ttyACM1', MICROBIT_USB)], None,
+              'several MicrobitV1 boards are connected (/dev/ttyACM0, /dev/ttyACM1)'),
+             ([('ttyS0', None)], None, 'no MicrobitV1 is connected; the serial ports: none')]
+    for devices, port, error in cases:
+        sysfs = fake_sysfs(work, devices)
+        try:
+            got = monitor.find_port(platform, ids, sysfs=sysfs)
+        except ManifestError as e:
+            if error is None or error not in str(e):
+                return '{}: {}'.format(devices, e)
+            continue
+        if got != port:
+            return '{}: {}'.format(devices, got)
+    if monitor.usb_ids(places.load_platform('LinuxConsole', [])) is not None:
+        return 'the console has a board'
+    return None
+
+
+def git(folder, *args):
+    return subprocess.run(['git', '-C', folder, '-c', 'user.name=hsm-to-c',
+                           '-c', 'user.email=hsm-to-c@localhost'] + list(args),
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_build_line(work):
+    """? prints CYB_BUILD: the diagram in its project (CYBERIADA.md), the commit,
+    + when a tracked file of the project changed."""
+    folder = os.path.join(work, 'line')
+    os.makedirs(folder)
+    diagram = shutil.copy(os.path.join(GRAPHS, 'basic.graphml'), folder)
+    question = os.path.join(folder, 'build.in')
+    with open(question, 'w', encoding='utf-8') as f:
+        f.write('?\n')
+    result = hsmc(['build', '--platform', 'LinuxConsole', '--out', os.path.join(work, 'program'),
+                   '--run', '--input', question, diagram], stdin=subprocess.DEVNULL)
+    expected = '> ?\n# cyberiada {}\n'.format(revision.build_id(diagram))
+    if result.returncode != 0 or expected not in result.stdout:
+        return 'exit {}\n{}{}'.format(result.returncode, result.stdout, result.stderr)
+    if shutil.which('git') is None:
+        return None
+    repo = os.path.join(work, 'repo')
+    project = os.path.join(repo, 'voltmeter')
+    os.makedirs(os.path.join(project, 'prog'))
+    diagram = shutil.copy(os.path.join(GRAPHS, 'basic.graphml'), os.path.join(project, 'prog'))
+    marker = os.path.join(project, revision.PROJECT_FILE)
+    other = os.path.join(repo, 'README.md')
+    for path in (marker, other):
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write('# text\n')
+    git(work, 'init', '-q', repo)
+    git(repo, 'add', '-A')
+    git(repo, 'commit', '-qm', 'one')
+    commit = git(repo, 'rev-parse', 'HEAD')
+    fresh = os.path.join(project, 'prog', 'fresh.graphml')
+    steps = [(None, None, 'prog/basic.graphml ' + commit),
+             (other, None, 'prog/basic.graphml ' + commit),
+             (marker, None, 'prog/basic.graphml {}+'.format(commit)),
+             (None, fresh, 'prog/fresh.graphml {}+'.format(commit))]
+    for changed, path, expected in steps:
+        if changed is not None:
+            with open(changed, 'a', encoding='utf-8') as f:
+                f.write('changed\n')
+        if path is not None:
+            git(repo, 'checkout', '--', '.')
+            shutil.copy(diagram, path)
+        got = revision.build_id(path or diagram)
+        if got != expected:
+            return 'expected {}, got {}'.format(expected, got)
+    os.remove(fresh)
+    git(repo, 'rm', '-q', marker)
+    git(repo, 'commit', '-qm', 'two')
+    expected = 'voltmeter/prog/basic.graphml ' + git(repo, 'rev-parse', 'HEAD')
+    got = revision.build_id(diagram)
+    if got != expected:
+        return 'without the project: expected {}, got {}'.format(expected, got)
+    return None
+
+
 def test_upload(work):
     env, log = fake_arduino(work)
     port = device_file(work, 'ttyACM7')
@@ -323,6 +410,7 @@ def main():
         for name, case in [('diagnostics', test_diagnostics), ('input', test_input),
                            ('upload here', test_upload_here),
                            ('detect', test_detect), ('detect sysfs', test_detect_sysfs),
+                           ('monitor port', test_monitor_port), ('build line', test_build_line),
                            ('upload', test_upload), ('upload make', test_upload_make),
                            ('no toolchain', test_no_toolchain), ('port access', test_port_access),
                            ('missing tool', test_missing_tool)]:

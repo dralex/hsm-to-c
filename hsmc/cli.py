@@ -247,13 +247,19 @@ def session(argv=None):
     return served.run(argv)
 
 
+def monitor(argv=None):
+    from hsmc import monitor as watched  # pylint: disable=import-outside-toplevel
+    return watched.run(argv)
+
+
 def new(argv=None):
     from hsmc import project  # pylint: disable=import-outside-toplevel
     return project.run(argv)
 
 
 COMMANDS = {'gencode': gencode, 'build': build, 'export': export, 'check': check,
-            'new': new, 'plugin': plugin, 'session': session}
+            'new': new, 'plugin': plugin, 'session': session,
+            'monitor': monitor}
 
 
 def main(argv=None):

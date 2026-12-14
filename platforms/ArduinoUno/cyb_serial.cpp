@@ -32,10 +32,17 @@
 static char line[LINE_SIZE];
 static size_t line_length;
 
+/* The build line, from the flash: a recording knows the program it reads */
+static void print_build(void)
+{
+    Serial.print(F("# cyberiada " CYB_BUILD "\n"));
+}
+
 void cyb_serial_init(void)
 {
     Serial.begin(CYB_SERIAL_BAUD);
     line_length = 0;
+    print_build();
 }
 
 static void handle(char *text)
@@ -48,6 +55,10 @@ static void handle(char *text)
         text++;
     }
     if (*text == '\0' || *text == '#') {
+        return;
+    }
+    if (strcmp(text, "?") == 0) {
+        print_build();
         return;
     }
     CybSignal sig = sm_signal_by_name(text);

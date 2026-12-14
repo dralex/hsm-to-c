@@ -20,11 +20,14 @@
 #
 #  -----------------------------------------------------------------------------
 
+import importlib.util
 import json
 import os
+import select
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 import testenv
@@ -35,12 +38,16 @@ MICROBIT = os.path.join(testenv.TEST_DIR, 'microbit')
 HEART = 'DISPLAY .#.#./#####/#####/.###./..#..'
 BOX = os.path.join(os.path.dirname(testenv.REPOSITORY), 'hsm-box', 'diagrams', 'hsm-box.graphml')
 TIMEOUT = 120
+# the board side of a pty: how long to wait for a line of the monitor
+BOARD_WAIT_S = 10
+RELAY_WAIT_S = 1
+WAIT_STEP_S = 0.1
 
 
-def session(diagram, messages, tick=None):
+def session(diagram, messages, tick=None, version=1):
     """The messages of the session, one script piped in."""
     lines = [json.dumps(dict(m, jsonrpc='2.0')) for m in
-             [{'id': 1, 'method': 'initialize', 'params': {'session': 1}}] + messages +
+             [{'id': 1, 'method': 'initialize', 'params': {'session': version}}] + messages +
              [{'id': 2, 'method': 'shutdown'}]]
     argv = [sys.executable, '-m', 'hsmc', 'session', diagram]
     if tick is not None:
@@ -127,6 +134,112 @@ def test_timer():
     if code != 0 or history != expected or last['status'] != 'finished' \
        or last['active'] != ['n2'] or 'elapsed at 2500' not in logs:
         return 'exit {}\n{}'.format(code, '\n'.join(map(str, replies)))
+    return None
+
+
+def test_lines():
+    """The session protocol 2: the lines of the program are `line`, not `log`."""
+    code, replies = session(os.path.join(GRAPHS, 'timer.graphml'),
+                            [step('time'), step('time'), step('time')], tick=1000, version=2)
+    lines = [l['text'] for l in kinds(replies, 'line')]
+    logs = [l['text'] for l in kinds(replies, 'log')]
+    if code != 0 or 'elapsed at 2500' not in lines or 'elapsed at 2500' in logs:
+        return 'exit {}\n{}'.format(code, '\n'.join(map(str, replies)))
+    return None
+
+
+def monitor(diagram, messages=(), args=(), env=None):
+    """The messages of a monitor refusing to start, one script piped in."""
+    lines = [json.dumps(dict(m, jsonrpc='2.0')) for m in
+             [{'id': 1, 'method': 'initialize', 'params': {'session': 2}}] + list(messages) +
+             [{'id': 2, 'method': 'shutdown'}]]
+    result = subprocess.run([sys.executable, '-m', 'hsmc', 'monitor', diagram] + list(args),
+                            input='\n'.join(lines) + '\n', capture_output=True, text=True,
+                            timeout=TIMEOUT, env=env, check=False)
+    return result.returncode, [json.loads(line) for line in result.stdout.splitlines()]
+
+
+def test_monitor_refused():
+    """No board on the console, no serial port in the program, no pyserial."""
+    shadow = tempfile.mkdtemp(prefix='hsmc-noserial-')
+    try:
+        os.makedirs(os.path.join(shadow, 'serial'))
+        with open(os.path.join(shadow, 'serial', '__init__.py'), 'w', encoding='utf-8') as f:
+            f.write("raise ImportError('hidden by the test')\n")
+        hidden = dict(os.environ, PYTHONPATH=os.pathsep.join(
+            [shadow, os.environ.get('PYTHONPATH', '')]))
+        cases = [(os.path.join(GRAPHS, 'basic.graphml'), [], None, 'no board to monitor'),
+                 (os.path.join(GRAPHS, 'timer.graphml'), ['--platform', 'ArduinoUno'], None,
+                  'does not use the serial port'),
+                 (os.path.join(GRAPHS, 'components_uno.graphml'), [], hidden, 'python3-serial')]
+        for diagram, args, env, text in cases:
+            code, replies = monitor(diagram, args=args, env=env)
+            error = replies[0].get('error', {}) if replies else {}
+            if code != 1 or error.get('code') != -32603 or text not in error.get('message', ''):
+                return '{}: exit {} {}'.format(os.path.basename(diagram), code, replies)
+    finally:
+        shutil.rmtree(shadow)
+    return None
+
+
+def board_line(master):
+    """A line the monitor wrote to the board."""
+    data = b''
+    end = time.monotonic() + BOARD_WAIT_S
+    while time.monotonic() < end and not data.endswith(b'\n'):
+        ready, _, _ = select.select([master], [], [], WAIT_STEP_S)
+        if ready:
+            data += os.read(master, 1)
+    return data.decode('utf-8', errors='replace')
+
+
+def relay(version, lose):
+    """The monitor on a pty: ? out, the board lines in, an event out; the
+    board end of the pty closed first when lose."""
+    master, slave = os.openpty()
+    process = subprocess.Popen([sys.executable, '-m', 'hsmc', 'monitor',
+                                os.path.join(GRAPHS, 'components_uno.graphml'),
+                                '--port', os.ttyname(slave)],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    def send(message):
+        process.stdin.write(json.dumps(dict(message, jsonrpc='2.0')) + '\n')
+        process.stdin.flush()
+    try:
+        send({'id': 1, 'method': 'initialize', 'params': {'session': version}})
+        asked = board_line(master)
+        os.write(master, b'# cyberiada test 1234\r\n12;34\n')
+        time.sleep(RELAY_WAIT_S)
+        send(event('GO'))
+        posted = board_line(master)
+        if lose:
+            os.close(master)
+            time.sleep(RELAY_WAIT_S)
+        send({'id': 2, 'method': 'shutdown'})
+        out, _ = process.communicate(timeout=TIMEOUT)
+    finally:
+        os.close(slave)
+        if not lose:
+            os.close(master)
+    return asked, posted, process.returncode, [json.loads(line) for line in out.splitlines()]
+
+
+def test_monitor_relay():
+    if importlib.util.find_spec('serial') is None:
+        print('skip monitor relay: pyserial is not installed')
+        return None
+    for version, lose, kind in [(2, True, 'line'), (1, False, 'log')]:
+        asked, posted, code, replies = relay(version, lose)
+        texts = [p['text'] for p in kinds(replies, kind)]
+        states = [(s['status'], s.get('text', '')) for s in kinds(replies, 'state')]
+        model = replies[0].get('result', {}) if replies else {}
+        finished = [s for s in states if s[0] == 'finished']
+        if code != 0 or asked != '?\n' or posted != 'GO\n' or model.get('kind') != 'observed' \
+           or texts[:2] != ['# cyberiada test 1234', '12;34'] \
+           or not states or not states[0][1].endswith('at 9600 baud') \
+           or (lose and not finished[0][1].startswith('the port is lost')) \
+           or (not lose and finished) or replies[-1].get('result') != {}:
+            return 'protocol {}: exit {} {!r} {!r}\n{}'.format(
+                version, code, asked, posted, '\n'.join(map(str, replies)))
     return None
 
 
@@ -219,10 +332,13 @@ def test_microbit():
 
 def main():
     failed = 0
-    for name, case in [('basic', test_basic), ('queue', test_queue), ('timer', test_timer), ('hsm-box', test_box),
+    for name, case in [('basic', test_basic), ('queue', test_queue), ('timer', test_timer),
+                       ('lines', test_lines), ('hsm-box', test_box),
                        ('micro:bit', test_microbit), ('run', test_run),
                        ('refused', test_refused),
-                       ('build failed', test_build_failed)]:
+                       ('build failed', test_build_failed),
+                       ('monitor refused', test_monitor_refused),
+                       ('monitor relay', test_monitor_relay)]:
         problem = case()
         if problem:
             print('FAIL {}: {}'.format(name, problem))
