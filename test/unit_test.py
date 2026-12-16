@@ -685,7 +685,8 @@ def test_new_project(work):
         if generator.warnings:
             return 'the warnings of {}: {}'.format(ident, generator.warnings)
         with open(os.path.join(folder, name, '.gitignore'), encoding='utf-8') as f:
-            if f.read() != 'build/\narduino/\n':
+            exported = ident == 'ArduinoUno'
+            if f.read() != 'build/\n' + ('arduino/\n' if exported else ''):
                 return 'the .gitignore'
         git = shutil.which('git') is not None
         if os.path.isdir(os.path.join(folder, name, '.git')) != git or ('initialized' in notice) != git:

@@ -140,6 +140,12 @@ def installer():
            or installed['env'].get('PYTHONPATH') != REPOSITORY:
             print('FAIL install: {} {}'.format(folder, heads))
             return 1
+        # the platforms the descriptor names for the projects of the editor
+        brought = [os.path.join(folder, name, ident, 'platform.json')
+                   for name in installed.get('platforms', []) for ident in places.platforms()]
+        if not brought or not all(os.path.isfile(path) for path in brought):
+            print('FAIL install: the platforms {}'.format(brought))
+            return 1
         if plugin.install(directory) != folder:
             print('FAIL install twice')
             return 1

@@ -376,5 +376,6 @@
             "builtins": {"buttonA": "buttonA", "buttonB": "buttonB", "matrix": "display",
                          "accelerometer": "motion", "compass": "motion", "radio": "radio",
                          "temperature": "sensors"}},
-  "types": {"int": 32, "long": 32, "pointer": 32}
+  "types": {"int": 32, "long": 32, "pointer": 32},
+  "ignore": ["build/"]
 }

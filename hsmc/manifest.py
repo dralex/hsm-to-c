@@ -42,7 +42,8 @@ IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'na
                   'description', 'initializationParameters')
 PLATFORM_FIELDS = ('id', 'language', 'description', 'files', 'templates', 'build', 'upload',
                    'run', 'session', 'toolchains', 'arduino', 'drive', 'display', 'inputEvents',
-                   'runEnd', 'runOn', 'components', 'drivers', 'instances', 'board', 'types')
+                   'runEnd', 'runOn', 'components', 'drivers', 'instances', 'board', 'types',
+                   'ignore')
 TOOLCHAIN_FIELDS = ('id', 'requires', 'env', 'probe', 'install', 'templates', 'build', 'upload',
                     'run', 'session', 'runRequires', 'runInstall')
 PROBE_FIELDS = ('argv', 'output', 'anyFile')
@@ -488,6 +489,8 @@ class Platform:
         for key in ('board', 'types'):
             if not isinstance(data.get(key, {}), dict):
                 raise ManifestError("{}, {}: an object expected".format(path, key))
+        # what the tools write beside a diagram: the .gitignore of a new project
+        self.ignore = _strings(data.get('ignore', ['build/']), path + ', ignore')
 
 
 def load_project(path, platform, warnings):

@@ -1,6 +1,7 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.10 (2026-12-14), the corrections made with the code (see Changes from
+Document version: 0.11 (2026-12-16), the platforms brought to the editor (`platforms` of the
+plugin, `ignore`); 0.10 (2026-12-14), the corrections made with the code (see Changes from
 0.9); 0.9 (2026-12-13), the part drivers and their instances, the board, the constants, the
 build line and the monitor
 
@@ -141,6 +142,11 @@ greyed out by a missing program: the log names the packages to install.
 (see `--run`): a micro:bit diagram on its emulator, an Arduino Uno one or one
 without `platform/` on the console. The tools they lack are named in the log.
 
+`platforms` of the descriptor brings the descriptions of the platforms (`platforms/<ID>/platform.json`
+of the plugin folder, copied there by the installation) to the projects of the editor: its checks,
+its implicit architectures and its platform lists read the modules, the drivers, the built-in
+instances, the board and `ignore`. The editor finds the project HAL as `--project` does by default.
+
 ### The Session
 
 `hsmc session` builds the program of the run (see `--run`) into a temporary
@@ -198,7 +204,7 @@ has no condition for a Python module, so the action is not greyed out.
 ```
 FOLDER/NAME/
   NAME.graphml     the diagram
-  .gitignore       build/, arduino/: the program and the export of the plugin
+  .gitignore       `ignore` of the platform: build/, arduino/ (the Uno, the export)
   .git/            when git is found
 ```
 
@@ -283,7 +289,9 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   `{"usbSerial": "serial"}`), `pins` (a number of the HAL that differs from
   the element's);
 * `types` - the bits of the C types for the checks of CyberiadaPro
-  (`{"int": 16, "long": 32, "pointer": 16}`).
+  (`{"int": 16, "long": 32, "pointer": 16}`);
+* `ignore` - the folders the tools write beside a diagram, the lines of `.gitignore` of
+  a new project, of `hsmc-new` and of CyberiadaPro; `["build/"]` by default.
 
 ### The Toolchains
 

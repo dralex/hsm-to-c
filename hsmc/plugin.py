@@ -31,6 +31,9 @@ import sys
 PLUGIN_ID = 'hsm-to-c'
 DESCRIPTOR = 'plugin.json'
 SOURCE_DIR = 'editor-plugin'
+# the platform descriptions the editor reads, in the plugin and in the source tree
+PLATFORM_DIR = 'platforms'
+PLATFORM_FILE = 'platform.json'
 SHARE = ('share', 'cyberiada-pro', 'plugins', PLUGIN_ID)
 EDITOR_FOLDER = ('Cyberiada', 'CyberiadaPro', 'plugins')
 # the source tree of this tool, when it runs from one
@@ -84,6 +87,16 @@ def pinned(descriptor, executable):
     return descriptor
 
 
+def copy_platforms(origin, folder):
+    """The descriptions of the platforms without their sources, as an installation
+    of the plugin has them."""
+    for ident in sorted(os.listdir(origin)):
+        path = os.path.join(origin, ident, PLATFORM_FILE)
+        if os.path.isfile(path):
+            os.makedirs(os.path.join(folder, ident))
+            shutil.copy(path, os.path.join(folder, ident))
+
+
 def install(target=None, executable=None):
     """Copy the plugin into target/hsm-to-c (the user plugin folder of the
     editor by default), replacing an earlier copy; return the directory."""
@@ -104,6 +117,9 @@ def install(target=None, executable=None):
         if os.path.lexists(folder):
             shutil.rmtree(folder)
         shutil.copytree(origin, folder)
+        if origin == os.path.join(SOURCE_TREE, SOURCE_DIR):
+            copy_platforms(os.path.join(SOURCE_TREE, PLATFORM_DIR),
+                           os.path.join(folder, PLATFORM_DIR))
         with open(os.path.join(folder, DESCRIPTOR), 'w', encoding='utf-8') as file:
             json.dump(descriptor, file, ensure_ascii=False, indent=2)
             file.write('\n')

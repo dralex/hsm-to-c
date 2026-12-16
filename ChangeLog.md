@@ -75,7 +75,10 @@ Added:
   the lines of a board through its serial port (pyserial) and the events sent
   to it, an observed session of CyberiadaPro;
 - the session and the monitor send the lines of the program as `line` to an
-  editor of the session protocol 2 (the recordings of CyberiadaPro).
+  editor of the session protocol 2 (the recordings of CyberiadaPro);
+- the plugin brings the descriptions of the platforms to the projects of
+  CyberiadaPro (`platforms`); the platform field `ignore`, the `.gitignore` of a
+  new project.
 
 Changed:
 - the plugin has the same actions on every platform, their texts naming none;

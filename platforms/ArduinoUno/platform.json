@@ -207,5 +207,6 @@
     "led13": {"type": "led", "pin": 13}
   },
   "board": {"element": "arduino-uno-r3", "builtins": {"led13": "led13", "usbSerial": "serial"}},
-  "types": {"int": 16, "long": 32, "pointer": 16}
+  "types": {"int": 16, "long": 32, "pointer": 16},
+  "ignore": ["build/", "arduino/"]
 }

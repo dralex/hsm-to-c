@@ -38,8 +38,6 @@ DIAGRAM_EXTENSION = '.graphml'
 STATE_NAME = 'State'
 # the empty comment: CyberiadaML reads no comment without a text
 EMPTY_BODY = ' '
-# the program directory and the IDE export of the editor plugin
-GITIGNORE = 'build/\narduino/\n'
 # not in a folder name on any system, Windows being the strictest
 FORBIDDEN = '/\\:*?"<>|'
 
@@ -116,6 +114,7 @@ def create(folder, name, platform=DEFAULT_PLATFORM):
     if platform not in known:
         raise ProjectError("unknown platform '{}'; the platforms: {}".format(
             platform, ', '.join(known)))
+    ignore = places.load_platform(platform, []).ignore
     project = os.path.abspath(os.path.join(folder, name))
     made = not os.path.exists(project)
     if not made and (not os.path.isdir(project) or os.listdir(project)):
@@ -125,7 +124,7 @@ def create(folder, name, platform=DEFAULT_PLATFORM):
         os.makedirs(project, exist_ok=True)
         write_diagram(diagram, name, platform)
         with open(os.path.join(project, '.gitignore'), 'w', encoding='utf-8') as out:
-            out.write(GITIGNORE)
+            out.write(''.join(line + '\n' for line in ignore))
     except Exception as e:  # pylint: disable=broad-except
         # OSError or the error of the CyberiadaML module: nothing is left behind
         if made:

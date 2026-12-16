@@ -60,6 +60,10 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/editor-plugin/i18n/ru.json
         DESTINATION ${PLUGIN_INSTALL_DIR}/i18n)
 install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/editor-plugin/icons
         DESTINATION ${PLUGIN_INSTALL_DIR})
+# the descriptions of the platforms, for the projects of the editor
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/platforms
+        DESTINATION ${PLUGIN_INSTALL_DIR}
+        FILES_MATCHING PATTERN "platform.json")
 
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/ChangeLog.md
               ${CMAKE_CURRENT_SOURCE_DIR}/README.md

@@ -111,6 +111,9 @@ packages = ["hsmc"]
     "platforms/LinuxConsole/platform.json",
 ]
 "share/cyberiada-pro/plugins/hsm-to-c" = ["editor-plugin/plugin.json"]
+"share/cyberiada-pro/plugins/hsm-to-c/platforms/ArduinoUno" = ["platforms/ArduinoUno/platform.json"]
+"share/cyberiada-pro/plugins/hsm-to-c/platforms/MicrobitV1" = ["platforms/MicrobitV1/platform.json"]
+"share/cyberiada-pro/plugins/hsm-to-c/platforms/LinuxConsole" = ["platforms/LinuxConsole/platform.json"]
 "share/cyberiada-pro/plugins/hsm-to-c/i18n" = ["editor-plugin/i18n/ru.json"]
 "share/cyberiada-pro/plugins/hsm-to-c/icons" = [
     "editor-plugin/icons/build.svg", "editor-plugin/icons/check.svg",
