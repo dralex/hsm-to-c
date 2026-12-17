@@ -10,15 +10,15 @@ readme = "README.md"
 requires-python = ">=3.8"
 authors = [{name = "Alexey Fedoseev", email = "aleksey@fedoseev.net"}]
 dependencies = ["hsm-dispatcher-py>=0.2.2"]
-
-[project.optional-dependencies]
-# the monitor of a board: its serial port
-monitor = ["pyserial"]
 classifiers = [
     "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
     "Programming Language :: Python :: 3",
     "Programming Language :: C",
 ]
+
+[project.optional-dependencies]
+# the monitor of a board: its serial port
+monitor = ["pyserial"]
 
 # the CyberiadaML module of libcyberiadamlpp-py and the C dispatcher sources
 # (hsm-dispatcher-c) are required as well; both come from their own source
