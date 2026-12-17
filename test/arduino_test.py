@@ -25,9 +25,9 @@
 by each installed toolchain: arduino-cli with the arduino:avr core (with all
 the warnings), make with the Ubuntu packages (avr-gcc, avr-libc, avrdude, the
 core of ARDUINO_DIR). A warning in the files of a test diagram fails the test.
-The hsm-box diagram beside this repository is built too when its libraries
-(LCD_I2C) are installed. Without any toolchain the test is skipped (77), each
-toolchain telling why it is missing."""
+The hsm-box diagram beside this repository is built too; a diagram whose
+libraries (LCD_I2C) are not installed is skipped. Without any toolchain the
+test is skipped (77), each toolchain telling why it is missing."""
 
 import glob
 import os
@@ -38,6 +38,7 @@ import sys
 import tempfile
 
 import testenv
+from hsmc import arduino  # pylint: disable=wrong-import-order
 from hsmc import platform as places  # pylint: disable=wrong-import-order
 from hsmc.gencode import Generator, GeneratorError  # pylint: disable=wrong-import-order
 
@@ -84,10 +85,14 @@ def test(diagram, workdir, toolchain, strict):
     name = os.path.splitext(os.path.basename(diagram))[0]
     outdir = os.path.join(workdir, toolchain, name)
     try:
-        Generator(diagram, platform=PLATFORM)
+        generator = Generator(diagram, platform=PLATFORM)
     except GeneratorError:
         return None, None            # the refused ones are the diagrams test's business
     if strict and toolchain == ARDUINO_CLI:
+        # the direct compile does not check the libraries, as hsmc build does
+        missing = arduino.missing_libraries(generator.libraries())
+        if missing:
+            return None, '{}{}: {}'.format(NOT_BUILT, NO_LIBRARIES, ', '.join(missing))
         code, output = compile_cli(diagram, outdir)
     else:
         code, output = build(diagram, outdir, toolchain)
