@@ -1,6 +1,7 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.9 (2026-12-14), the corrections before the code (D31-D34); 0.8
+Document version: 0.10 (2026-12-17), the wiring of a part and the scenario of a session (D35, D36);
+0.9 (2026-12-14), the corrections before the code (D31-D34); 0.8
 (2026-12-13), the part instances (D28-D32)
 
 The framework turns a Hierarchical State Machine (HSM) diagram, stored in the
@@ -75,6 +76,8 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D32 | the build of a program | `CYB_BUILD` (the diagram and its commit, `+` when modified) printed by the serial module at the start and on `?` (the console on `?` only, so the outputs of the scenarios stay the same): a recording of CyberiadaPro is bound to the model it was taken with; `hsmc monitor` relays the port as an `observed` session |
 | D33 | the display of a part | `lcd1602-i2c` takes the display API of the course (`print(row, col, text)`, `fixed(...)`, the rows shown once a pass): tested by the course, a screen drawn by several calls shows at once; hsm-box draws its screens with it in the `Global Initialization` of its diagram (the user, Dec 14) |
 | D34 | the data of an instance | the generator writes the configuration (`config`), the run-time data (`state`) and the ids of every driver with instances into `cyb_parts.c`: the drivers keep no fixed limits; the `@<id>` lines of a console reach the driver by `cyb_parts_input()` |
+| D35 | the active level of a part | the driver says which wiring gives which value (`wiring`), the editor finds it in the architecture and writes it into the diagram: the generator still reads the diagram only, a new driver needs no change of the editor |
+| D36 | the recording of a simulator | the scenario is the stream of the `run` session: one protocol for the board and the simulator, the lines of the program as `line`; the one-shot `scenario` mixes them with the log of the build |
 
 ## The model
 

@@ -1,6 +1,8 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.11 (2026-12-16), the platforms brought to the editor (`platforms` of the
+Document version: 0.12 (2026-12-17), the value of a driver parameter given by the wiring (`wiring`,
+several `port`s), the scenario of a session and the sources of the recordings (`record`),
+specified; 0.11 (2026-12-16), the platforms brought to the editor (`platforms` of the
 plugin, `ignore`); 0.10 (2026-12-14), the corrections made with the code (see Changes from
 0.9); 0.9 (2026-12-13), the part drivers and their instances, the board, the constants, the
 build line and the monitor
@@ -147,6 +149,9 @@ of the plugin folder, copied there by the installation) to the projects of the e
 its implicit architectures and its platform lists read the modules, the drivers, the built-in
 instances, the board and `ignore`. The editor finds the project HAL as `--project` does by default.
 
+Two session actions are the sources of the recordings of the editor (`record` of the descriptor):
+`monitor` the `device`, `run` the `simulator`, given a scenario as its stream.
+
 ### The Session
 
 `hsmc session` builds the program of the run (see `--run`) into a temporary
@@ -158,11 +163,13 @@ CyberiadaPro) and to the program in lines:
 
 | The editor | The session | The program |
 |---|---|---|
-| `initialize` | replies the model `{kind: driven, steps: [event, time], speeds: [1, 10, 0], events: <the signals of sm.h>}`, builds, starts | |
+| `initialize` | replies the model `{kind: driven, steps: [event, time], speeds: [1, 10, 0], events: <the signals of sm.h>, stream: true}`, builds, starts | `?` to an editor of the protocol 2: the build line is the first `line` |
+| `input {path}`, `input {text}` | reads a scenario (the `.in` of `scenario`), replies its lines as `items`, starts the program again; a file that cannot be read is the error -32602 | |
 | `event {name}` | queues the event; the `state` with the queue follows unless another message comes within 0.1 s (a step sent with the event reports both) | |
 | `control step event` | the next queued event, else `+tick` until a time event comes | `NAME`, `+tick` |
 | `control step time` | one tick | `+tick` |
 | `control run`, `pause` | the queued events and the ticks, paced by the speed; stops | |
+| `control run` with a scenario | its lines in their order, `+N` paced by the speed, up to the last one; then the `state` `paused` with `position` at the end | the lines |
 | `control restart` | starts the program again, the queue empty, the clock at 0 | |
 | `shutdown` | stops the program, replies `{}` | |
 
@@ -578,7 +585,9 @@ own.
     "parameters": {"pin": {"type": "int", "port": "1"},
                    "longMs": {"type": "unsigned long", "default": 1500},
                    "stableMs": {"type": "unsigned long", "default": 20},
-                   "activeHigh": {"type": [0, 1], "default": 0}},
+                   "activeHigh": {"type": [0, 1], "default": 0,
+                                  "wiring": [{"ground": "2", "value": 0},
+                                             {"power": "2", "value": 1}]}},
     "events": {"DOWN": {}, "UP": {}, "CLICK": {}, "LONG": {}},
     "methods": {"pressed": {"returns": "int", "call": "cyb_button_pressed(${index})"}}
   }
@@ -596,12 +605,30 @@ own.
 * `input` - a console or an emulator: the function `(unsigned index, long value)` the line
   `@<id> <value>` calls for an instance (a button pressed or released);
 * `parameters` - as of a module, per instance, without `macro`; `port` - the port of the
-  element whose board pin gives the value (the sync of CyberiadaPro); `shared` - several
+  element whose board pin gives the value (the sync of CyberiadaPro), or the list of the ports the
+  pin may be on, the first connected one taken (`["anode", "cathode"]`); `wiring` - the value the
+  wiring gives, below; `shared` - several
   instances may have one value (the pins of an I2C bus);
 * `events` - the events of an instance, in capitals, raised as `<id>.<EVENT>`;
 * `methods` - the functions of an instance: `returns` (`void` by default), `parameters` (as
   of a module's methods, their names the arguments), `call` - the C call, `${index}` the index
   of the instance in its table, `${<parameter>}` the value of its parameter.
+
+`wiring` is a list of rows, each with a `value` of the parameter and its conditions: `pin`,
+`power` or `ground` with the port of the element that is on a board pin, on a supply or on the
+ground, directly or behind a resistor. The first row whose every condition holds gives the value;
+when none does, the parameter keeps the line of the diagram or its default:
+
+```json
+"led": {"parameters": {"pin": {"type": "int", "port": ["anode", "cathode"]},
+                       "activeLow": {"type": [0, 1], "default": 0,
+                                     "wiring": [{"pin": "anode", "value": 0},
+                                                {"pin": "cathode", "value": 1}]}}}
+```
+
+The generator reads the diagram only: `port` and `wiring` are for CyberiadaPro, which writes the
+values into the diagram. hsmc checks their form: a port is a name, a row has a `value` of the type of
+the parameter and at least one condition, else the description is refused.
 
 The code generated for the instances `ok` (`button`) and `in15` (`pin`):
 
@@ -636,8 +663,8 @@ The drivers of the platforms:
 
 | Driver | Parameters | Events | Methods | Platforms |
 |---|---|---|---|---|
-| `button` | `pin` (port `1`), `longMs` (1500), `stableMs` (20), `activeHigh` (0) | `DOWN`, `UP`, `CLICK` (released, not long), `LONG` (once while held `longMs`, no click follows) | `pressed()` | all |
-| `led` | `pin` (port `anode`), `activeLow` (0) | | `on()`, `off()`, `toggle()`, `set(value)` | all |
+| `button` | `pin` (port `1`), `longMs` (1500), `stableMs` (20), `activeHigh` (0; 1 with the port `2` on a supply) | `DOWN`, `UP`, `CLICK` (released, not long), `LONG` (once while held `longMs`, no click follows) | `pressed()` | all |
+| `led` | `pin` (port `anode` or `cathode`), `activeLow` (0; 1 with the cathode on the pin) | | `on()`, `off()`, `toggle()`, `set(value)` | all |
 | `pin` | `pin` (port `1`) | | `read()`, `write(value)`, `pull(mode)`, `analog_read()`, `analog_write(value)` | all |
 | `lcd1602-i2c` | `address` (`0x27`, `0x3F`) | | `clear()`, `print(row, col, text)`, `fixed(row, col, width, value, decimals)`, `flush()`, `backlight(on)` | ArduinoUno, LinuxConsole |
 
