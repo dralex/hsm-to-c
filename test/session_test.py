@@ -23,6 +23,7 @@
 import importlib.util
 import json
 import os
+import re
 import select
 import shutil
 import subprocess
@@ -144,6 +145,86 @@ def test_lines():
     lines = [l['text'] for l in kinds(replies, 'line')]
     logs = [l['text'] for l in kinds(replies, 'log')]
     if code != 0 or 'elapsed at 2500' not in lines or 'elapsed at 2500' in logs:
+        return 'exit {}\n{}'.format(code, '\n'.join(map(str, replies)))
+    return None
+
+
+def stream(params):
+    return {'id': 3, 'method': 'input', 'params': params}
+
+
+def play(speed):
+    return {'method': 'control', 'params': {'command': 'run', 'speed': speed}}
+
+
+def live(diagram, messages, version=2, end='paused'):
+    """The messages up to the end of the run, then those of the shutdown."""
+    process = subprocess.Popen([sys.executable, '-m', 'hsmc', 'session', diagram],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def send(message):
+        process.stdin.write(json.dumps(dict(message, jsonrpc='2.0')) + '\n')
+        process.stdin.flush()
+
+    send({'id': 1, 'method': 'initialize', 'params': {'session': version}})
+    for message in messages:
+        send(message)
+    replies = []
+    running = False
+    for line in process.stdout:
+        replies.append(json.loads(line))
+        if replies[-1].get('method') == 'state':
+            status = replies[-1]['params']['status']
+            if running and status == end:
+                break
+            running = running or status == 'running'
+    send({'id': 2, 'method': 'shutdown'})
+    process.stdin.close()
+    replies += [json.loads(line) for line in process.stdout]
+    return process.wait(timeout=TIMEOUT), replies
+
+
+def test_scenario():
+    """A run of a scenario prints the lines of the scenario action and stops at
+    its end; the build line is the first; a paced run prints the same."""
+    diagram = os.path.join(GRAPHS, 'components.graphml')
+    scenario = os.path.join(GRAPHS, 'components.in')
+    with open(scenario, encoding='utf-8') as f:
+        text = f.read()
+    items = [line for line in text.splitlines() if line and not line.startswith('#')]
+    with open(os.path.join(GRAPHS, 'components.txt'), encoding='utf-8') as f:
+        expected = [line for line in f.read().splitlines()
+                    if not line.startswith(('> ', 'ENTER ', 'EXIT ', 'EVENT '))]
+    for params, speed in [({'path': scenario}, 0), ({'text': text}, 10)]:
+        code, replies = live(diagram, [stream(params), play(speed)])
+        reply = [i for i, r in enumerate(replies) if r.get('id') == 3][0]
+        lines = [l['text'] for l in kinds(replies[reply:], 'line')]
+        states = kinds(replies, 'state')
+        rows = [h['event'] for h in kinds(replies, 'history') if h['origin'] == 'input']
+        if code != 0 or not replies[0]['result'].get('stream') \
+           or [i['event'] for i in replies[reply]['result']['items']] != items \
+           or not lines or not re.match(r'# cyberiada \S*components.graphml \S+$', lines[0]) \
+           or lines[1:] != expected or rows != items \
+           or states[-1]['position'] != len(items):
+            return 'speed {}: exit {} {}\n{}'.format(speed, code, expected,
+                                                     '\n'.join(map(str, replies)))
+    return None
+
+
+def test_scenario_steps():
+    """A step takes the next line; a file that is not there is refused."""
+    code, replies = session(os.path.join(GRAPHS, 'basic.graphml'), [
+        stream({'path': os.path.join(GRAPHS, 'missing.in')}),
+        stream({'text': '# a comment\nGO\n\n+50\nNOBODY\n'}),
+        step('event'), step('event'), step('event')])
+    answers = [r for r in replies if r.get('id') == 3]
+    history = [(h['event'], h['origin'], h.get('outcome')) for h in kinds(replies, 'history')]
+    last = kinds(replies, 'state')[-1]
+    if code != 0 or answers[0].get('error', {}).get('code') != -32602 \
+       or [i['event'] for i in answers[1]['result']['items']] != ['GO', '+50', 'NOBODY'] \
+       or history != [('GO', 'input', 'fired'), ('+50', 'input', None),
+                      ('NOBODY', 'input', 'dropped')] \
+       or (last['position'], last['time']) != (3, 0.05):
         return 'exit {}\n{}'.format(code, '\n'.join(map(str, replies)))
     return None
 
@@ -333,7 +414,8 @@ def test_microbit():
 def main():
     failed = 0
     for name, case in [('basic', test_basic), ('queue', test_queue), ('timer', test_timer),
-                       ('lines', test_lines), ('hsm-box', test_box),
+                       ('lines', test_lines), ('scenario', test_scenario),
+                       ('scenario steps', test_scenario_steps), ('hsm-box', test_box),
                        ('micro:bit', test_microbit), ('run', test_run),
                        ('refused', test_refused),
                        ('build failed', test_build_failed),

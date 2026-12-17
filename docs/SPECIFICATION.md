@@ -1,8 +1,7 @@
 # The HSM-to-C Framework Interface Specification
 
 Document version: 0.12 (2026-12-17), the value of a driver parameter given by the wiring (`wiring`,
-several `port`s), implemented; the scenario of a session and the sources of the recordings
-(`record`), specified; 0.11 (2026-12-16), the platforms brought to the editor (`platforms` of the
+several `port`s), the scenario of a session and the sources of the recordings (`record`); 0.11 (2026-12-16), the platforms brought to the editor (`platforms` of the
 plugin, `ignore`); 0.10 (2026-12-14), the corrections made with the code (see Changes from
 0.9); 0.9 (2026-12-13), the part drivers and their instances, the board, the constants, the
 build line and the monitor
@@ -166,17 +165,17 @@ CyberiadaPro) and to the program in lines:
 | `initialize` | replies the model `{kind: driven, steps: [event, time], speeds: [1, 10, 0], events: <the signals of sm.h>, stream: true}`, builds, starts | `?` to an editor of the protocol 2: the build line is the first `line` |
 | `input {path}`, `input {text}` | reads a scenario (the `.in` of `scenario`), replies its lines as `items`, starts the program again; a file that cannot be read is the error -32602 | |
 | `event {name}` | queues the event; the `state` with the queue follows unless another message comes within 0.1 s (a step sent with the event reports both) | |
-| `control step event` | the next queued event, else `+tick` until a time event comes | `NAME`, `+tick` |
+| `control step event` | the next queued event, else the next line of the scenario, else `+tick` until a time event comes | `NAME`, the line, `+tick` |
 | `control step time` | one tick | `+tick` |
 | `control run`, `pause` | the queued events and the ticks, paced by the speed; stops | |
-| `control run` with a scenario | its lines in their order, `+N` paced by the speed, up to the last one; then the `state` `paused` with `position` at the end | the lines |
-| `control restart` | starts the program again, the queue empty, the clock at 0 | |
+| `control run` with a scenario | its lines in their order, a `+N` line sent whole when the speed lets its time come (the same output at any speed), up to the last one; then the `state` `paused` with `position` at the end | the lines |
+| `control restart` | starts the program again, the queue empty, the clock at 0, the scenario from its first line | |
 | `shutdown` | stops the program, replies `{}` | |
 
 From the trace of the program it sends `state` (`active`: the entered and not
 left states, outermost first; `fired`; `time`; `queue`), a `history` row per
-handled event (`origin` `user` or `model` for a time event, `outcome` `fired`
-or `dropped`), and the other lines of the program as `line` to an editor of
+handled event (`origin` `user`, `input` for a line of the scenario or `model` for a time event, `outcome`
+`fired` or `dropped`, none for a `+N` or `@` line that fires nothing), and the other lines of the program as `line` to an editor of
 the session protocol 2 (the recordings of CyberiadaPro), as `log` to an
 earlier one (`ERROR` lines as `log` at the level `error`). The end of the
 program (a final state, a terminate, the end of its input) is `state

@@ -424,6 +424,7 @@
       {
         "id": "run",
         "label": "Run step by step...",
+        "record": "simulator",
         "icon": "icons/run.svg",
         "toolbar": true,
         "save": true,
@@ -464,6 +465,7 @@
       {
         "id": "monitor",
         "label": "Monitor the controller...",
+        "record": "device",
         "icon": "icons/monitor.svg",
         "toolbar": true,
         "save": true,

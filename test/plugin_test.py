@@ -227,6 +227,10 @@ def commands():
         if unknown or (action.get('outdir') and action['outdir'] not in params):
             print('FAIL descriptor {}: {}'.format(action['id'], unknown or action['outdir']))
             return 1
+    sources = {a['record']: a['id'] for a in all_actions(data) if 'record' in a}
+    if sources != {'simulator': 'run', 'device': 'monitor'}:
+        print('FAIL descriptor record: {}'.format(sources))
+        return 1
     choices = [p for p in data['parameters'] if p['id'] == 'platform'][0]['choices']
     if choices != places.platforms():
         print('FAIL descriptor platform: {} for {}'.format(choices, places.platforms()))

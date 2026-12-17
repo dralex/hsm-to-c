@@ -81,7 +81,10 @@ Added:
   new project;
 - the active level of the parts by their wiring (`wiring` of a driver parameter),
   the pin of an LED on its anode or its cathode (a list of `port`): CyberiadaPro
-  writes them into the diagram.
+  writes them into the diagram;
+- a scenario is the stream of the session `run` (`input`): its lines stepped, or run
+  to the last one; the actions `run` and `monitor` are the sources of the
+  recordings of CyberiadaPro (`record`).
 
 Changed:
 - the plugin has the same actions on every platform, their texts naming none;

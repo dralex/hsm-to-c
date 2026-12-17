@@ -22,6 +22,7 @@
 
 import os
 import queue
+import re
 import shutil
 import subprocess
 import sys
@@ -50,8 +51,16 @@ MS_IN_SECOND = 1000.0
 PAUSED, RUNNING, WAITING, FINISHED = 'paused', 'running', 'waiting', 'finished'
 ERROR_INTERNAL = -32603
 ERROR_UNKNOWN_METHOD = -32601
+ERROR_INVALID_PARAMS = -32602
 # the session protocol of CyberiadaPro that takes the lines of a program as `line`
 LINE_PROTOCOL = 2
+# asks the program for its build line
+BUILD_QUERY = '?'
+# a line of a scenario that advances the clock
+ADVANCE = re.compile(r'\+(\d+)$')
+COMMENT = '#'
+# a line of a scenario that drives a device of the simulation, no event
+DEVICE = '@'
 
 
 def protocol(params):
@@ -66,6 +75,12 @@ def program_line(channel, version, text):
         channel.notify('line', {'text': text})
     else:
         channel.log(text)
+
+
+def scenario_lines(text):
+    """The lines of a scenario sent to the program: no comments, no empty ones."""
+    lines = [line.strip() for line in text.splitlines()]
+    return [line for line in lines if line and not line.startswith(COMMENT)]
 
 
 class Program:
@@ -131,6 +146,8 @@ class Session:
         self.program = None
         self.broken = None             # the reason the program cannot run
         self.queue = []
+        self.scenario = None           # the lines of the scenario given as the stream
+        self.position = 0              # the next of them
         self.raw_active = []           # the ids entered and not left, in their order
         self.fired = []
         self.status = PAUSED
@@ -182,6 +199,8 @@ class Session:
             self.control(params)
         elif method == 'event':
             self.post(params)
+        elif method == 'input':
+            self.load(ident, params)
         elif method == 'shutdown':
             self.channel.reply(ident, {})
             self.done = True
@@ -201,7 +220,7 @@ class Session:
         self.channel.reply(ident, {'kind': 'driven',
                                    'controls': ['step', 'run', 'pause', 'restart'],
                                    'steps': ['event', 'time'], 'speeds': SPEEDS,
-                                   'events': list(self.generator.signals)})
+                                   'events': list(self.generator.signals), 'stream': True})
         for warning in self.generator.warnings:
             self.channel.log(warning, 'warning')
         self.build()
@@ -248,11 +267,40 @@ class Session:
 
     def start(self):
         self.queue = []
+        self.position = 0
         self.raw_active = []
         self.fired = []
         self.status = PAUSED
         self.program = Program(self.argv, self.end)
-        self.absorb(self.program.read())
+        lines = self.program.read()
+        if self.protocol >= LINE_PROTOCOL:
+            # the build line goes first, as a board prints it
+            lines = self.program.send(BUILD_QUERY) + lines
+        self.absorb(lines)
+
+    def restart(self):
+        self.running = False
+        if self.broken is None:
+            if self.program is not None:
+                self.program.stop()
+            self.start()
+        self.report([])
+
+    def load(self, ident, params):
+        """The scenario of the stream; the program starts again with it."""
+        path = params.get('path')
+        text = params.get('text')
+        if isinstance(path, str):
+            try:
+                with open(path, encoding='utf-8') as source:
+                    text = source.read()
+            except (OSError, UnicodeDecodeError) as e:
+                self.channel.reply_error(ident, ERROR_INVALID_PARAMS,
+                                         'the scenario cannot be read: {}'.format(e))
+                return
+        self.scenario = scenario_lines(text if isinstance(text, str) else '')
+        self.channel.reply(ident, {'items': [{'event': line} for line in self.scenario]})
+        self.restart()
 
     # ------------------------------------------------------------------------
     # the trace
@@ -290,10 +338,13 @@ class Session:
         return rows
 
     def row(self, current):
-        return {'event': current['event'], 'time': self.program.time_ms / MS_IN_SECOND,
-                'origin': current['origin'],
-                'outcome': 'fired' if current['fired'] else 'dropped',
-                'fired': unique(current['fired'])}
+        row = {'event': current['event'], 'time': self.program.time_ms / MS_IN_SECOND,
+               'origin': current['origin'], 'fired': unique(current['fired'])}
+        if current['fired']:
+            row['outcome'] = 'fired'
+        elif not (ADVANCE.match(current['event']) or current['event'].startswith(DEVICE)):
+            row['outcome'] = 'dropped'
+        return row
 
     def report(self, rows, throttled=False):
         self.posted = False
@@ -307,6 +358,8 @@ class Session:
                   'active': unique(element(i) for i in self.raw_active),
                   'fired': self.fired, 'queue': list(self.queue),
                   'time': (self.program.time_ms if self.program else 0) / MS_IN_SECOND}
+        if self.scenario is not None:
+            params['position'] = self.position
         if self.broken is not None:
             params['text'] = self.broken
         elif self.program is not None and self.program.ended:
@@ -323,12 +376,7 @@ class Session:
     def control(self, params):
         command = params.get('command')
         if command == 'restart':
-            self.running = False
-            if self.broken is None:
-                if self.program is not None:
-                    self.program.stop()
-                self.start()
-            self.report([])
+            self.restart()
         elif command == 'pause':
             self.running = False
             self.status = PAUSED
@@ -359,13 +407,34 @@ class Session:
         name = self.queue.pop(0)
         return self.absorb(self.program.send(name), name, 'user')
 
+    def remains(self):
+        """The scenario has not ended."""
+        return self.position < len(self.scenario or [])
+
+    def send_scenario(self):
+        """The next line of the scenario."""
+        line = self.scenario[self.position]
+        self.position += 1
+        return self.absorb(self.program.send(line), line, 'input')
+
+    def next_advance(self):
+        """The ms the next step of a run advances the clock by; a +N line goes whole,
+        so the program prints the same at any speed."""
+        if not self.remains():
+            return self.tick
+        step = ADVANCE.match(self.scenario[self.position])
+        return int(step.group(1)) if step else 0
+
     def step_time(self):
         return self.absorb(self.program.send('+{}'.format(self.tick)))
 
     def step_event(self):
-        """The next queued event; else the clock goes on until a time event."""
+        """The next queued event, else the next line of the scenario; else the clock
+        goes on until a time event."""
         if self.queue:
             return self.send_queued()
+        if self.remains():
+            return self.send_scenario()
         for _ in range(IDLE_TICKS):
             rows = self.step_time()
             if rows or not self.runnable():
@@ -384,10 +453,18 @@ class Session:
         if self.speed > 0:
             # the virtual clock follows the wall clock times the speed
             allowed = self.run_virtual + (time.monotonic() - self.run_wall) * self.speed
-            due = (self.program.time_ms + self.tick) / MS_IN_SECOND
+            due = (self.program.time_ms + self.next_advance()) / MS_IN_SECOND
             if due > allowed:
                 time.sleep(min(WAIT_SLICE_S, (due - allowed) / self.speed))
                 return
+        if self.remains():
+            rows = self.send_scenario()
+            if not self.remains():
+                # a run stops at the end of the scenario
+                self.running = False
+                self.status = PAUSED
+            self.report(rows, throttled=self.running and self.runnable())
+            return
         rows = self.step_time()
         if rows:
             self.idle = 0
