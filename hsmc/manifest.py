@@ -33,7 +33,11 @@ FLAG_FIELDS = ('optional', 'inputEvents')
 FUNCTION_FIELD = 'initializationFunction'
 PARAMETERS_FIELD = 'parameters'
 PARAMETER_FIELDS = ('macro', 'type', 'default', 'optional', 'name', 'description')
-DRIVER_PARAMETER_FIELDS = ('type', 'default', 'optional', 'port', 'shared', 'name', 'description')
+DRIVER_PARAMETER_FIELDS = ('type', 'default', 'optional', 'port', 'wiring', 'shared', 'name',
+                           'description')
+# the conditions of a wiring row: the port on a board pin, on a supply, on the ground
+WIRING_CONDITIONS = ('pin', 'power', 'ground')
+WIRING_FIELDS = ('value',) + WIRING_CONDITIONS
 DRIVER_FIELDS = LIST_FIELDS + (FUNCTION_FIELD, PARAMETERS_FIELD, 'config', 'state', 'input',
                                'events', 'methods', 'name', 'description')
 METHOD_FIELDS = ('returns', 'parameters', 'call', 'description')
@@ -122,6 +126,16 @@ def _parameter_type(ctype, where):
     return ' '.join(ctype.split()), None
 
 
+def _ports(port, where):
+    """The ports the pin of a parameter may be on, in the order of the choice."""
+    if port is None:
+        return []
+    ports = port if isinstance(port, list) else [port]
+    if not ports or not all(isinstance(p, str) and p for p in ports):
+        raise ManifestError("{}: the name of a port or a list of them expected".format(where))
+    return list(ports)
+
+
 class Parameter:
     """A compile-time parameter of a component (a macro of cyb_config.h) or of
     an instance of a driver (a field of its configuration)."""
@@ -135,9 +149,9 @@ class Parameter:
         if driver:
             if not C_IDENTIFIER.match(name):
                 raise ManifestError("{}: the name is not a C identifier".format(where))
-            # the port of the element whose board pin gives the value; several instances
+            # the ports of the element whose board pin gives the value; several instances
             # may share a value of a shared one (a bus)
-            self.port = data.get('port')
+            self.ports = _ports(data.get('port'), where + ', port')
             self.shared = _flag(data, 'shared', where)
         elif not isinstance(self.macro, str) or not C_IDENTIFIER.match(self.macro):
             raise ManifestError("{}: the macro is not a C identifier".format(where))
@@ -148,8 +162,35 @@ class Parameter:
             if self.choices is not None and self.default not in self.choices:
                 raise ManifestError("{}: the default {} is not one of the values".format(
                     where, self.default))
+        # read by CyberiadaPro only, checked here: the author of a HAL runs this tool
+        self.wiring = self._wiring(data.get('wiring', []), where + ', wiring', warnings)
         self.optional = _flag(data, 'optional', where)
         self.description = data.get('description', '')
+
+    def _wiring(self, rows, where, warnings):
+        """The values the wiring of a part gives: (value, {condition: port}) by rows."""
+        if not isinstance(rows, list):
+            raise ManifestError("{}: a list of rows expected".format(where))
+        result = []
+        for number, row in enumerate(rows, 1):
+            here = "{}, row {}".format(where, number)
+            if not isinstance(row, dict):
+                raise ManifestError("{}: an object expected".format(here))
+            _unknown(row, WIRING_FIELDS, here, warnings)
+            if 'value' not in row:
+                raise ManifestError("{}: no value".format(here))
+            value = _value_text(row['value'], here + ', value')
+            if self.choices is not None and value not in self.choices:
+                raise ManifestError("{}: the value {} is not one of the values".format(here, value))
+            conditions = {key: row[key] for key in WIRING_CONDITIONS if key in row}
+            if not conditions:
+                raise ManifestError("{}: no condition ({})".format(
+                    here, ', '.join(WIRING_CONDITIONS)))
+            for key, port in conditions.items():
+                if not isinstance(port, str) or not port:
+                    raise ManifestError("{}, {}: the name of a port expected".format(here, key))
+            result.append((value, conditions))
+        return result
 
     def c_text(self, value):
         """The value as the text of the macro."""

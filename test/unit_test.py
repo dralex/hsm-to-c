@@ -87,6 +87,36 @@ def test_fill():
     return raises(lambda: fill('${nothing}', {}), GeneratorError, 'unknown placeholder')
 
 
+def wiring_cases(hal, project):
+    """The ports of a pin, the values the wiring gives; their form."""
+    path = os.path.join(hal, 'wiring.json')
+    parameters = {'pin': {'type': 'int', 'port': ['a', 'k']},
+                  'low': {'type': [0, 1], 'default': 0,
+                          'wiring': [{'pin': 'a', 'value': 0}, {'pin': 'k', 'value': 1}]}}
+    project = dict(project, drivers={'lamp': {'parameters': parameters}})
+    write(path, json.dumps(project))
+    got = load_project(path, PLATFORM, [])[1][0].parameters
+    if got['pin'].ports != ['a', 'k'] or got['low'].ports != [] or got['pin'].wiring != [] or \
+       got['low'].wiring != [('0', {'pin': 'a'}), ('1', {'pin': 'k'})]:
+        return 'the wiring: {} {}'.format(got['pin'].ports, got['low'].wiring)
+    for wrong, words in [({'port': 1}, 'the name of a port or a list'),
+                         ({'port': []}, 'the name of a port or a list'),
+                         ({'wiring': {}}, 'a list of rows'),
+                         ({'wiring': [1]}, 'row 1: an object'),
+                         ({'wiring': [{'pin': 'a'}]}, 'row 1: no value'),
+                         ({'wiring': [{'value': 0}]}, 'no condition (pin, power, ground)'),
+                         ({'wiring': [{'pin': 'a', 'value': 0}, {'pin': 2, 'value': 1}]},
+                          'row 2, pin: the name of a port'),
+                         ({'type': [0, 1], 'wiring': [{'pin': 'a', 'value': 2}]},
+                          'the value 2 is not one of')]:
+        project['drivers'] = {'lamp': {'parameters': {'low': wrong}}}
+        write(path, json.dumps(project))
+        problem = raises(lambda: load_project(path, PLATFORM, []), ManifestError, words)
+        if problem:
+            return '{}: {}'.format(wrong, problem)
+    return None
+
+
 def test_project(work):
     warnings = []
     hal = os.path.join(work, 'hal')
@@ -111,6 +141,9 @@ def test_project(work):
        [(m.name, m.returns, m.parameters) for m in bell.methods] != [('ring', 'void',
                                                                       [('ms', 'int')])]:
         return 'the driver: {}'.format(vars(bell) if bell else None)
+    problem = wiring_cases(hal, good)
+    if problem:
+        return problem
     bad_driver = {'config': 'B', 'events': {'pin': {}}, 'parameters': {'pin': {'type': 'int'}}}
     cases = [({'components': {'k': {'buildFiles': ['none.c']}}}, 'no file'),
              ({'drivers': {'b': dict(bad_driver)}}, 'pin'),

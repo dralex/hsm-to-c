@@ -78,7 +78,10 @@ Added:
   editor of the session protocol 2 (the recordings of CyberiadaPro);
 - the plugin brings the descriptions of the platforms to the projects of
   CyberiadaPro (`platforms`); the platform field `ignore`, the `.gitignore` of a
-  new project.
+  new project;
+- the active level of the parts by their wiring (`wiring` of a driver parameter),
+  the pin of an LED on its anode or its cathode (a list of `port`): CyberiadaPro
+  writes them into the diagram.
 
 Changed:
 - the plugin has the same actions on every platform, their texts naming none;

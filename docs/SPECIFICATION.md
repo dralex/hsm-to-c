@@ -1,8 +1,8 @@
 # The HSM-to-C Framework Interface Specification
 
 Document version: 0.12 (2026-12-17), the value of a driver parameter given by the wiring (`wiring`,
-several `port`s), the scenario of a session and the sources of the recordings (`record`),
-specified; 0.11 (2026-12-16), the platforms brought to the editor (`platforms` of the
+several `port`s), implemented; the scenario of a session and the sources of the recordings
+(`record`), specified; 0.11 (2026-12-16), the platforms brought to the editor (`platforms` of the
 plugin, `ignore`); 0.10 (2026-12-14), the corrections made with the code (see Changes from
 0.9); 0.9 (2026-12-13), the part drivers and their instances, the board, the constants, the
 build line and the monitor

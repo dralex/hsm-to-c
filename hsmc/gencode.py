@@ -466,7 +466,7 @@ class Generator:
                         continue
                     raise GeneratorError("{}: the component '{}' needs the parameter '{}'".format(
                         where, instance.id, name), instance.element)
-                if parameter.port is None:
+                if not parameter.ports:
                     continue
                 other = ports.get(value)
                 if other is not None and not (parameter.shared and other[1]):
