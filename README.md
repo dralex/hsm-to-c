@@ -83,10 +83,8 @@ fired transitions marked on the canvas. Monitor the controller... shows the
 lines the board prints and sends it the events (pyserial). The platform is `platform/` of the
 diagram, set in the properties view of the editor and shown in its window
 title; the state machine is chosen from a list (CyberiadaPro with the plugin
-API 0.18). New project... makes a folder with a diagram for the chosen
-platform (an initial pseudostate, a state, an empty Global Initialization
-comment) and a git repository, and opens the diagram (CyberiadaPro with the
-plugin API 0.17).
+API 0.18). The projects of the editor are made by its own New Project..., with
+the platforms the plugin brings; `hsmc-new` makes one on the command line.
 `python3 -m hsmc plugin [DIR]` copies it into the user plugin folder of the
 editor (or into DIR), bound to the Python that runs the command; restart the
 editor afterwards.

@@ -33,12 +33,9 @@ Added:
 - `hsmc-export`: the Arduino IDE sketch, the installed libraries copied into
   its `src/`; the plugin action Export for the Arduino IDE, the parameter
   Toolchain;
-- `hsmc-new` and the plugin action New project...: a folder with the diagram
-  of a platform (an initial pseudostate, a state, an empty Global
-  Initialization comment), `.gitignore` and a git repository, the diagram
-  opened in the editor by the result `open` (CyberiadaPro plugin API 0.17; an
-  editor before v1.0-pre5 rejects the plugin); the platform is a parameter of
-  this action only;
+- `hsmc-new`: a folder with the diagram of a platform (an initial pseudostate,
+  a state, an empty Global Initialization comment), `.gitignore` and a git
+  repository; a command only, CyberiadaPro makes the projects of the editor;
 - the component fields `optional` (in a program only when its diagram, its
   Init Scripts or a component that is not optional names its functions or
   events) and `inputEvents` (delivers any event by its name: no warning about

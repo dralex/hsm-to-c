@@ -141,7 +141,7 @@ def run(argv=None):
     parser.add_argument('--platform', metavar='ID', default=DEFAULT_PLATFORM,
                         help='the platform of the diagram; {} by default'.format(DEFAULT_PLATFORM))
     parser.add_argument('--open', metavar='FILE',
-                        help='write the path of the diagram into FILE too (the editor)')
+                        help='write the path of the diagram into FILE too')
     parser.add_argument('folder', help='the folder of the project folder, created when missing')
     parser.add_argument('name', help='the name of the project, its folder and its diagram')
     args = parser.parse_args(argv)
