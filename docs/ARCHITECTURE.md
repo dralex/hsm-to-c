@@ -1,6 +1,7 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.10 (2026-12-17), the wiring of a part and the scenario of a session (D35, D36);
+Document version: 0.11 (2026-12-18), the new project left to the command line, the plugin without it (D20,
+D22); 0.10 (2026-12-17), the wiring of a part and the scenario of a session (D35, D36);
 0.9 (2026-12-14), the corrections before the code (D31-D34); 0.8
 (2026-12-13), the part instances (D28-D32)
 
@@ -61,9 +62,9 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D17 | the micro:bit display | pictures as C strings (`#` on, `.` off) and characters as images (`"♥"`): one font for the symbols, the scrolling and the animations |
 | D18 | the micro:bit modules | idle unless the diagram uses their events (`sm_signal_used`) or calls them |
 | D19 | the micro:bit test bench | the emulator build runs the console scenarios through the UART in `qemu-system-arm -M microbit` |
-| D20 | the platform of a diagram | `platform/` of `CGML_META` alone; the plugin actions on a diagram have no platform parameter (the command line keeps `--platform`), New project writes the one chosen |
+| D20 | the platform of a diagram | `platform/` of `CGML_META` alone; the plugin actions on a diagram have no platform parameter (the command line keeps `--platform`), `hsmc-new` writes the one given to it |
 | D21 | the scenario and the session | on the platform when it runs its programs (the console, the micro:bit emulator), else on its `runOn` platform (Arduino Uno: the console with the console HAL of the project) |
-| D22 | the new project | a folder `<name>` with `<name>.graphml` and `.gitignore`, a git repository when git is found; the diagram written by the CyberiadaML module hsmd reads with; the editor opens it by the `open` result (plugin API 0.17) |
+| D22 | the new project | a folder `<name>` with `<name>.graphml` and `.gitignore`, a git repository when git is found; the diagram written by the CyberiadaML module hsmd reads with; a command only: CyberiadaPro makes the projects of the editor itself (New Project...), with the platforms the plugin brings |
 | D23 | the Arduino Uno modules | the serial port and the pins with the functions of the micro:bit (the buttons became instances, D31); `optional` components: in a program only when its diagram uses them (2 KB of RAM); the console has the same modules, driven by the `@` lines of the micro:bit emulator |
 | D24 | the plugin on every platform | the same actions, the texts naming no platform; `port` and `toolchain` kept per diagram (a diagram has one platform); `main` a list of the machines, the current one first (plugin API 0.18); upload on the console builds the program and names it |
 | D25 | the parameters of a component | compile-time: `parameters` of the HAL description (the macro, the type or the choices, the default), set by `CGML_COMPONENT <type>` of the diagram (PNST 1044, 10.3), the id is the type (singleton modules, as `hsm_robot_ros_generator`); the generated `cyb_config.h` defines every parameter of the program before the `#ifndef` defaults of the HAL; the initialization functions take no arguments; the modules stay singletons, the parts are instances (D28) |
@@ -442,8 +443,8 @@ decides what they do, and the window title of the editor shows it:
 
 ```
  blink.graphml (ArduinoUno) - CyberiadaPro
- [new] [check] [generate] [build] [upload] [run]          the same buttons
-                                      |
+ [check] [generate] [build] [upload] [run]                the same buttons
+                                |
  platform/       upload                                 the port, the toolchain
  ArduinoUno      arduino-cli or make (avrdude), the port   kept per diagram
  MicrobitV1      a copy of the .hex to the drive MICROBIT
@@ -474,20 +475,20 @@ A scenario and a session run where the platform runs its programs (D21):
                           builds the program once                +------------------------+
 ```
 
-New project makes a project and the editor opens its diagram with the path
-(D22), so Save writes into the project:
+A project is made by `hsmc-new` on the command line or by CyberiadaPro itself, the
+plugin has no action for it (D22); both take the platform from its description:
 
 ```
- CyberiadaPro                    hsmc new                              the disk
- New project...                  +-------------------------------+
- +--------------------------+    | the name, the platform, the   |
- | Folder   [~/work    ][..]|    |   folder checked              |
- | Name     [blink         ]| -> | the diagram (CyberiadaML)     | --> blink/blink.graphml
- | Platform [ArduinoUno   v]|    | .gitignore                    | --> blink/.gitignore
- +--------------------------+    | git init, when git is found   | --> blink/.git/
-              ^                  | the diagram path -> ${open}   |
-              | result "open"    +---------------|---------------+
-              +--------- the editor opens the listed diagram in a tab
+ the command line                hsmc-new                              the disk
+ hsmc-new --platform P           +-------------------------------+
+          FOLDER blink --------> | the name, the platform, the   |
+                                 |   folder checked              |
+ platforms/P/platform.json       | the diagram (CyberiadaML)     | --> blink/blink.graphml
+   ignore ---------------------> | .gitignore                    | --> blink/.gitignore
+     |                           | git init, when git is found   | --> blink/.git/
+     | brought by the plugin     +-------------------------------+
+     v
+ CyberiadaPro, New Project...  CYBERIADA.md, the architecture, the program, the data, git
 ```
 
 The trace hooks of the generated code carry the element identifiers, so the

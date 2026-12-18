@@ -1,6 +1,7 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.12 (2026-12-17), the value of a driver parameter given by the wiring (`wiring`,
+Document version: 0.13 (2026-12-18), the plugin without the action `new`, `hsmc-new` on the command line only;
+0.12 (2026-12-17), the value of a driver parameter given by the wiring (`wiring`,
 several `port`s), the scenario of a session and the sources of the recordings (`record`); 0.11 (2026-12-16), the platforms brought to the editor (`platforms` of the
 plugin, `ignore`); 0.10 (2026-12-14), the corrections made with the code (see Changes from
 0.9); 0.9 (2026-12-13), the part drivers and their instances, the board, the constants, the
@@ -73,7 +74,7 @@ being the identifier of the diagram element when it is known.
 
 `hsmc-new` makes the project `FOLDER/NAME` for the platform `--platform`
 (`ArduinoUno` by default; see The New Project) and prints the path of its
-diagram; `--open FILE` also writes the path to FILE in UTF-8, for the editor.
+diagram; `--open FILE` also writes the path to FILE in UTF-8, for a program that runs it.
 
 The exit status is 0 on success, 1 when the diagram is refused or the build,
 the upload, the export or the check fails, or the project cannot be made, 2 on a wrong command line, 3 when no
@@ -99,7 +100,7 @@ serves the editor's session (below) on the standard input and output.
 
 `editor-plugin/plugin.json` (plugin API 1, session protocol 1 or 2), the actions for
 the diagrams with a state machine and `platformLanguage/ C` (the editor fills
-it in when it is missing), and New project for any diagram tab:
+it in when it is missing):
 
 | Action | Result | Command (`python3 -m hsmc ...`) | Also |
 |---|---|---|---|
@@ -111,7 +112,6 @@ it in when it is missing), and New project for any diagram tab:
 | `scenario` | log | `build DIAGRAM --out <run dir>/program --run --input <file>` | `make` |
 | `run` (session) | log | `session DIAGRAM --tick <tick>` | `make` |
 | `monitor` (session) | log | `monitor DIAGRAM [--port <port>]` | `platform/` set, pyserial |
-| `new` | open | `new <folder> <name> --platform <platform> --open <file>` | editor 0.17 |
 
 The platform is `platform/` of the diagram, set in the properties view of the
 editor; the actions that need it are greyed out without it, naming the key.
@@ -121,16 +121,11 @@ current one first; a line edit, empty for the first, before the plugin API
 (`arduino-cli`, `make`; empty: the first installed) and `port` (the serial
 port, the micro:bit drive; empty: detected) of build and upload, both of the
 document, `ide` (the folder of the export,
-`${document_dir}/arduino`), `tick` (the step of the session clock, 100 ms),
-`scenario` (a `.in` file of the document), and of New project `folder` (kept),
-`name` and `platform` (the platforms of the framework, kept; `ArduinoUno` at
-first).
+`${document_dir}/arduino`), `tick` (the step of the session clock, 100 ms) and
+`scenario` (a `.in` file of the document).
 
-`new` (New project...) opens the diagram of the new project in the editor,
-which an editor before the plugin API 0.17 cannot: there the action is greyed
-out, and an editor before v1.0-pre5 rejects the whole plugin for the unknown
-result. A name that is taken or not a folder name fails the run with one line,
-nothing written and nothing opened.
+The plugin makes no projects: New Project... of CyberiadaPro does, with the
+platforms the plugin brings (`platforms`, below).
 
 The actions are the same on every platform and their labels and tooltips name
 none (D24); the window title of the editor names the platform. `build`,
@@ -207,6 +202,8 @@ has no condition for a Python module, so the action is not greyed out.
 
 ## The New Project
 
+`hsmc-new [--platform PLATFORM] FOLDER NAME` makes:
+
 ```
 FOLDER/NAME/
   NAME.graphml     the diagram
@@ -218,7 +215,7 @@ FOLDER/NAME/
   and no control characters; the program name is made of it as of any diagram
   file name (see `${sketch}`).
 * `FOLDER` is created when missing; `FOLDER/NAME` may exist only as an empty
-  folder.
+  folder. A name refused or taken fails with one line, nothing written.
 * `PLATFORM` is one of the platforms found (see The Platform).
 * `git init` runs when `git` is found; without it, or when it fails, a notice
   is printed and the project stays without a repository. Nothing is committed.
