@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.12 (2026-12-19), the events of a diagram (D37); 0.11 (2026-12-18), the new project left to the command line, the plugin without it (D20,
+Document version: 0.13 (2026-12-19), the modules as objects, the timer parts (D38); 0.12 (2026-12-19), the events of a diagram (D37); 0.11 (2026-12-18), the new project left to the command line, the plugin without it (D20,
 D22); 0.10 (2026-12-17), the wiring of a part and the scenario of a session (D35, D36);
 0.9 (2026-12-14), the corrections before the code (D31-D34); 0.8
 (2026-12-13), the part instances (D28-D32)
@@ -43,12 +43,12 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 
 | No | Topic | Decision |
 |---|---|---|
-| D1 | the HAL in the text of the diagram | plain C calls and bare event names for the modules; the parts are instances with their events and methods (D28) |
+| D1 | the HAL in the text of the diagram | bare event names for the modules; the parts are instances with their events and methods (D28), the modules objects of their methods (D38) |
 | D2 | the HAL description | JSON files of the project and of the platform, the fields of the lapki-compiler `Component` |
 | D3 | the events | the HAL dispatches them itself from the loop context; the generator polls nothing |
-| D4 | the time events | the timer module of the platform HAL |
+| D4 | the time events | the clock module of the platform HAL and its timer parts (D38) |
 | D5 | the signals | the generated `sm.h`: the enum of all signals and the instance `the_sm` |
-| D6 | the names of the time events | `TIME_TICK`, `TIME_TICK_1S`, `TIME_TICK_1M`, `TIME_TICK_1H` (as `hsm-to-python`), the one-shot `TIMER_ELAPSED` |
+| D6 | the names of the time events | `TIME_TICK`, `TIME_TICK_1S`, `TIME_TICK_1M`, `TIME_TICK_1H` (as `hsm-to-python`); `<id>.ELAPSED` of a timer part (D38) |
 | D7 | the language | the machine in C; the HAL headers are a C interface, the bodies may be C++ |
 | D8 | the build | Linux: a Makefile; Arduino Uno: an arduino-cli sketch and a Makefile of the Ubuntu packages, both generated |
 | D9 | the entry point | generated from a template of the platform; no application layer |
@@ -70,7 +70,7 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D25 | the parameters of a component | compile-time: `parameters` of the HAL description (the macro, the type or the choices, the default), set by `CGML_COMPONENT <type>` of the diagram (PNST 1044, 10.3), the id is the type (singleton modules, as `hsm_robot_ros_generator`); the generated `cyb_config.h` defines every parameter of the program before the `#ifndef` defaults of the HAL; the initialization functions take no arguments; the modules stay singletons, the parts are instances (D28) |
 | D26 | the target of the parameters | `platform/` of the diagram: built on its `runOn` platform (the console) it keeps the parameters the console has and leaves out the others; another `--platform` is a new target |
 | D27 | a project component of a platform name | both stay, each by its rules (a platform module may need another: the console needs its buttons); a `CGML_COMPONENT` of the name sets the project one (the buttons of a device, not the board buttons on the same pins); a new platform module breaks no project |
-| D28 | the parts are instances | a part of the target system (a button, a LED, a named pin) is `CGML_COMPONENT <id>` with `type/ <driver>`: one element of the architecture of CyberiadaPro is one instance, `ok.CLICK` reads the same on every platform; the board's services (timer, serial, radio, display) stay modules; replaces the singleton `buttons` with `pinOk` and `KEY_OK` of a project, which named the box in the platform's terms |
+| D28 | the parts are instances | a part of the target system (a button, a LED, a named pin) is `CGML_COMPONENT <id>` with `type/ <driver>`: one element of the architecture of CyberiadaPro is one instance, `ok.CLICK` reads the same on every platform; the board's services (the clock, serial, radio, display) stay modules; replaces the singleton `buttons` with `pinOk` and `KEY_OK` of a project, which named the box in the platform's terms |
 | D29 | the methods of an instance | `ok.pressed()` as PNST 1044 writes it: a `static const` object of generated functions per instance, plain C99; gcc `-O2` calls the function directly and keeps no object (checked on x86, `in15.analog_read()` becomes `hal_pin_analog_read(15)`); no rewriting of the action texts, no second call style |
 | D30 | the events of an instance | `<id>.<EVENT>` with the event in capitals is the signal `<id>_<EVENT>_SIG`; the drivers raise them by the signals of their configuration tables, so the RAM is the state a driver keeps per part |
 | D31 | the built-in devices | instances named by the platform (micro:bit `buttonA`, `buttonB`, Uno `led13`), so `buttonA.CLICK` builds for the micro:bit and for an Uno with a part `buttonA`; one is in a program that uses or declares it, so `led13` leaves the pin 13 free otherwise; the singleton buttons and `BUTTON_*` are removed, not deprecated: the examples, the course and hsm-box are rewritten (the user, Dec 13) |
@@ -80,6 +80,7 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D35 | the active level of a part | the driver says which wiring gives which value (`wiring`), the editor finds it in the architecture and writes it into the diagram: the generator still reads the diagram only, a new driver needs no change of the editor |
 | D36 | the recording of a simulator | the scenario is the stream of the `run` session: one protocol for the board and the simulator, the lines of the program as `line`; the one-shot `scenario` mixes them with the log of the build |
 | D37 | the events of a diagram | a trigger is an event a module, a driver or a project component raises, or one typed in that `events/` of the module reading the input lists (`CGML_COMPONENT serial` on every platform, the console's being its standard input); any other refuses the diagram, naming the nearest event: a misspelt `TIMER_TICK_1S` no longer waits for the serial port in silence |
+| D38 | the objects of the modules | a module is an object as a part is: `serial.print_int(x)`, `clock.now()`, `display.scroll(text, 0)`; a method maps to the C of the HAL by its `call`, the form of the drivers; the `hal_` functions are the layer the drivers and the components are written on, shown by neither the editors nor the tables of the HAL, still callable (the user, Dec 19). The one-shot timer becomes the part type `timer` with no element (`software`), as many as declared: `blink.every(500)`, `blink.ELAPSED`, as the `Timer` of Lapki; the ticks and the time stay a module, `clock`, its events keep their names; `hal_timer_*` and `TIMER_ELAPSED` are gone, the diagrams rewritten (the user, Dec 19) |
 
 ## The model
 
@@ -95,7 +96,7 @@ elements of the component comments, for the findings.
 
 The HAL is the C code the diagram calls and the code that raises the events.
 It comes in two parts described by the same JSON format: the platform HAL,
-shipped with the framework (the timer; the serial port and the pins of the
+shipped with the framework (the clock; the serial port and the pins of the
 boards; the console of the Linux platform; the drivers of the part types), and
 the project HAL (a service or a part type of a particular device).
 
@@ -105,8 +106,8 @@ the project HAL (a service or a part type of a particular device).
  | components:             |      | id, language, templates,    |
  |   buttons: importFiles, |      | build, upload, run commands |
  |     buildFiles, init,   |      | components:                 |
- |     loopActions,        |      |   timer: ... TIME_TICK_1S,  |
- |     signals: KEY_OK ... |      |          TIMER_ELAPSED      |
+ |     loopActions,        |      |   clock: ... TIME_TICK_1S,  |
+ |     signals: KEY_OK ... |      |          methods: now       |
  +-------------------------+      +-----------------------------+
               |                                  |
               +------------ hsmc.manifest -------+
@@ -114,11 +115,23 @@ the project HAL (a service or a part type of a particular device).
              includes, files, init calls, loop calls, signal names
 ```
 
+The diagram calls objects; the C below them is the HAL the drivers and the components are
+written on:
+
+```
+ the diagram     serial.print_int(x)   clock.now()     blink.every(500)          ok.pressed()
+                         |                  |                  |                        |
+ cyb_parts.h     the object of a module (a "call"   the object of an instance (a "call"
+                 of its methods)                    of the driver, ${index})
+                         v                  v                  v                        v
+ the C of HAL    hal_print_int(x)      hal_time()      cyb_timer_every(0, 500)   cyb_button_pressed(0)
+```
+
 A component lists the headers the machine includes, the files copied into the
 program, the initialization function, the functions called in every pass of
-the loop, the events it raises and, for the documentation and the editors, the
-functions the diagram may call. An `optional` component is left out of a
-program whose diagram names none of its functions and events; a component with
+the loop, the events it raises and the methods of its object (D38). An `optional` component
+is left out of a program whose diagram names neither its object, its C functions nor its
+events; a component with
 `inputEvents` dispatches the events typed in by their names, those no component raises
 listed in `events/` of its declaration (D37). The platform components come first, then the
 project components, each file in its own order; a `CGML_COMPONENT` of a name
@@ -140,8 +153,10 @@ read by the argument-free initialization function and the module code.
  code:     Button button1 = Button(2);         cyb_parts.c:  {.pin = 2, .CLICK = ok_CLICK_SIG, ...}
            button1.init() in setup()           entry file:   cyb_button_init();
  calls:    button1.clicked, LED1.on()          the diagram:  ok.CLICK, ok.pressed(), led13.on()
+ timer:    Timer timer1; timer1.start(1000)    CGML_COMPONENT blink  type/ timer
+           timer1.timeout (polled each loop)   blink.every(1000), blink.ELAPSED (by the clock)
 
- a module (a service: serial, timer) keeps the macros: CGML_COMPONENT serial  baud/ 9600
+ a module (a service: serial, clock) keeps the macros: CGML_COMPONENT serial  baud/ 9600
                                                        -> #define CYB_SERIAL_BAUD 9600UL
 ```
 
@@ -185,7 +200,7 @@ completion and returns. The HAL that detects an event dispatches it at once:
  |             |         |                |         | dispatch      |        |               |
  +-------------+         +----------------+         +---------------+        +---------------+
                                  ^                                                   |
-                                 +------------------ hal_*() calls ------------------+
+                                 +------------- serial.print(), hal_*() -------------+
 ```
 
 The generator emits no event checks; the components only name their events,
@@ -208,8 +223,8 @@ One C function per state, in the style of the dispatcher (M. Samek):
 ```
  diagram                                sm.c
  Setup                                  static CybState state_Setup(void *const me, const CybEvt *const e)
-   entry/ hal_led_light(0, 0);          {   switch (e->sig) {
-   KEY_LEFT [time_mode > 60]/               case CYB_ENTRY_SIG: hal_led_light(0, 0); return CYB_HANDLED();
+   entry/ led13.off();                  {   switch (e->sig) {
+   KEY_LEFT [time_mode > 60]/               case CYB_ENTRY_SIG: led13.off(); return CYB_HANDLED();
      time_mode -= 60;                       case KEY_LEFT_SIG:  if (time_mode > 60) {
  Setup --KEY_OK/--> Game                                            time_mode -= 60; return CYB_HANDLED(); }
                                                                 break;
@@ -345,7 +360,7 @@ calls of newlib and the registers it uses.
 ```
   main.c                         HAL modules (loop actions)            interrupts (flags, pins)
  +---------------------+        +-----------------------------+       +------------------------+
- | board, HAL init     |        | timer   ms -> TIME_TICK...  | <---- | TIMER0  1 ms tick      |
+ | board, HAL init     |        | clock   ms -> TIME_TICK...  | <---- | TIMER0  1 ms tick      |
  | sm_init()           |        | serial  lines -> events     | <---- | UART0   RX ring        |
  | for (;;) {          | -call> | button buttonA, buttonB     |       |                        |
  |   loop actions      |        | display scroll, animate     | ----> | TIMER2  rows 1-3       |
@@ -354,7 +369,7 @@ calls of newlib and the registers it uses.
  | }                   |        | radio   frames -> event     | <---- | RADIO   frame received |
  +---------------------+        +-----------------------------+       +------------------------+
                                        |  SIGNAL_DISPATCH                 ^
-                                       v                                  | hal_*() calls
+                                       v                                  | display.show() ...
                                  dispatcher, sm.c  -----------------------+
 ```
 
@@ -366,11 +381,11 @@ not polled, the radio is off, the touch pins are free.
 The display keeps one image of 25 bits. Every way to show something ends in it:
 
 ```
- hal_display_show(".#.#." "#####" ...)  -- picture --+
- hal_display_symbol("♥")                -- font -----+--> image (25 bits) --> TIMER2: 3 rows x 9 columns,
- hal_display_image(v), _pixel(x, y, on) -------------+         ^              the 5x5 map, the brightness
- hal_display_scroll("I ♥ U", ms)  -- loop: a column a step ----+
- hal_display_animate("↑→↓←", ms)  -- loop: a glyph a frame ----+--> DISPLAY_DONE at the end
+ display.show(".#.#." "#####" ...)     -- picture --+
+ display.symbol("♥")                    -- font -----+--> image (25 bits) --> TIMER2: 3 rows x 9 columns,
+ display.image(v), .pixel(x, y, on) -----------------+         ^              the 5x5 map, the brightness
+ display.scroll("I ♥ U", ms)      -- loop: a column a step ----+
+ display.animate("↑→↓←", ms)      -- loop: a glyph a frame ----+--> DISPLAY_DONE at the end
 ```
 
 The font holds ASCII, Cyrillic, mathematical signs, arrows and symbols. Its

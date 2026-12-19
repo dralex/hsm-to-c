@@ -63,8 +63,8 @@ IDE. The export copies the installed libraries into the sketch, so the IDE
 Uno.
 
 The micro:bit platform (`platform/ MicrobitV1`) brings the HAL of the board:
-the timer, the USB serial port, the buttons `buttonA` and `buttonB`, the 5x5 display with its font of
-symbols (`hal_display_symbol("♥")`, pictures as `"#"`/`"."` strings), the
+the clock, the USB serial port, the buttons `buttonA` and `buttonB`, the 5x5 display with its font of
+symbols (`display.symbol("♥")`, pictures as `"#"`/`"."` strings), the
 pins, the temperature, the motion sensor of both boards and the radio of
 MakeCode. Its upload copies the `.hex` to the drive of the board; its
 emulator build runs the program on `qemu-system-arm -M microbit`, the devices

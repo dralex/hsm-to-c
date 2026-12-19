@@ -1,6 +1,8 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.14 (2026-12-19), an event no component raises refuses the diagram, the
+Document version: 0.15 (2026-12-19), the modules as objects (`serial.print()`) over the C of
+the HAL, the timer parts and the module `clock` instead of the module `timer` (see Changes
+from 0.14); 0.14 (2026-12-19), an event no component raises refuses the diagram, the
 events typed in are listed in `events/` of `CGML_COMPONENT serial` on every platform (`inputEvents`
 of the serial module of the console, not of the platform); 0.13 (2026-12-18), the plugin without the action `new`, `hsmc-new` on the command line only;
 0.12 (2026-12-17), the value of a driver parameter given by the wiring (`wiring`,
@@ -252,7 +254,7 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
   "upload": null,
   "run": ["${dir}/${sketch}"],
-  "components": {"timer": {}, "console": {}, "serial": {"inputEvents": true}}
+  "components": {"clock": {}, "console": {}, "serial": {"inputEvents": true}}
 }
 ```
 
@@ -436,14 +438,14 @@ directory; a project without the file uses the platform HAL only.
 {
   "platform": "ArduinoUno",
   "components": {
-    "clock": {
-      "importFiles": ["clock.h"],
-      "buildFiles": ["include/clock.h", "ArduinoUno/clock.cpp"],
-      "initializationFunction": "hal_clock_init",
-      "loopActions": ["hal_clock_scan"],
+    "alarm": {
+      "importFiles": ["alarm.h"],
+      "buildFiles": ["include/alarm.h", "ArduinoUno/alarm.cpp"],
+      "initializationFunction": "alarm_init",
+      "loopActions": ["alarm_scan"],
       "signals": {"ALARM": {"description": "the time of the alarm has come"}},
-      "methods": {"hal_clock_seconds": {"parameters": []}},
-      "parameters": {"alarmHour": {"macro": "CLOCK_ALARM_HOUR", "type": "int", "default": 7,
+      "methods": {"seconds": {"returns": "long", "call": "alarm_seconds()"}},
+      "parameters": {"alarmHour": {"macro": "ALARM_HOUR", "type": "int", "default": 7,
                                    "description": "the hour of the alarm"}},
       "libraries": ["RTClib"]
     }
@@ -461,8 +463,10 @@ The fields of a component, all optional:
 * `loopActions` - called in every pass of the loop, in this order;
 * `signals` - the events the component dispatches, C identifiers, unique
   among all components; the value may carry a `description`;
-* `methods` - the functions the diagram may call: the documentation and the
-  editors, not checked by the generator;
+* `methods` - the methods of the object of the component, by their names: `returns`,
+  `parameters` and `call` as of a driver (see The Part Drivers), without placeholders; the
+  diagram calls `<component>.<method>(...)`, `alarm.seconds()` is `alarm_seconds()`. A method
+  without `call` is a C function the diagram calls by its name, for the editors only;
 * `libraries` - the Arduino libraries the sources need, by their names;
   `hsmc-build` checks them with `arduino-cli lib list` for the toolchain
   `arduino-cli` and finds them on disk for `make` and the export;
@@ -472,10 +476,11 @@ The fields of a component, all optional:
   typed in that no component raises are listed in `events/` of its declaration
   (see The Components of a Diagram);
 * `optional` - `true` when the component is in the program only if the program
-  uses it: the diagram names one of its methods or signals (the events, the
-  actions, the guards, the `Global Initialization` and `Loop` comments), or the
-  files of the `Init Scripts` comment or of the components that are not
-  optional name one of its methods. A component left out adds no
+  uses it: the diagram names its object, one of its signals or a C function of its
+  methods (the events, the actions, the guards, the `Global Initialization` and `Loop`
+  comments: `serial.print()`, `hal_print()`), or the files of the `Init Scripts` comment or of
+  the components that are not optional name a C function of its methods. A component left
+  out adds no
   file, call, header or signal; its library is not needed;
 * `parameters` - the compile-time parameters of the component, set by the
   diagram (see The Components of a Diagram), by their names:
@@ -492,13 +497,18 @@ The fields of a component, all optional:
 A project HAL may have `drivers` too (see The Part Drivers): a part type the
 platform lacks, as the speaker of hsm-box.
 
+The C functions the calls name (`hal_print_int()`, `cyb_button_pressed()`) are the C of the
+HAL: the drivers, the components and the files of `Init Scripts` are written on it. A diagram
+may call them too; the editors and the tables of The Platform HAL show the objects.
+
 The lapki-compiler fields `constructorParameters`, `variables`, `singletone`,
 `img`, `name`, `description` are accepted and ignored; other fields give a
 warning. `platform` of a project file must name the platform it is used for.
 The platform components come first, then the project components, each in the
 order of its file. A project component may have the name of a platform
 component: both are in the program by their rules, a `CGML_COMPONENT` of the
-name sets the project one.
+name sets the project one, their methods make one object (a method of both is the
+project one's).
 
 ## The Components of a Diagram
 
@@ -514,6 +524,9 @@ CGML_COMPONENT ok             an instance of the driver button: its id, its para
 type/ button                  cyb_parts.c   {.pin = 7, ..., .CLICK = ok_CLICK_SIG, ...}
 name/ Кнопка запуска игры     the events ok.CLICK, ok.LONG ...; the methods ok.pressed()
 pin/ 7
+
+CGML_COMPONENT blink          a timer part (a driver without an element): blink.every(500),
+type/ timer                   blink.stop(); the event blink.ELAPSED
 
 CGML_COMPONENT constants      the constants of the program, any C identifiers
 type/ constants               cyb_config.h  #define K_UV_DEFAULT 4883L
@@ -562,6 +575,7 @@ Refused, the component comment named as the element:
 | `'<type>' is neither a component nor a driver of <target>` | no module and no driver of the type on the target |
 | `the component '<id>' has the type '<type>': the identifier is the type` | a module declared under another id (`CGML_COMPONENT btn` with `type/ serial`) |
 | `'<id>' is not a C identifier` | the id of an instance or the name of a constant |
+| `'<id>' is the name of a module of <target>` | an instance named as a module (`CGML_COMPONENT clock` with `type/ timer`) |
 | `'<id>' is declared twice` | two declarations of one id |
 | `'<id>' reads no events: events/ of <modules>` | `events/` of a module without `inputEvents` |
 | `'<id>': the event '<name>' is not a C identifier` | a listed event |
@@ -619,6 +633,8 @@ own.
   wiring gives, below; `shared` - several
   instances may have one value (the pins of an I2C bus);
 * `events` - the events of an instance, in capitals, raised as `<id>.<EVENT>`;
+* `software` - `true` for a part that is no element of the architecture (`timer`): CyberiadaPro
+  leaves it out of the sync and of the checks of the architectures;
 * `methods` - the functions of an instance: `returns` (`void` by default), `parameters` (as
   of a module's methods, their names the arguments), `call` - the C call, `${index}` the index
   of the instance in its table, `${<parameter>}` the value of its parameter.
@@ -655,6 +671,8 @@ static inline int ok_pressed(void) { return cyb_button_pressed(0); }
 static const struct { int (*pressed)(void); } ok = {ok_pressed};
 static inline int in15_analog_read(void) { return hal_pin_analog_read(15); }
 static const struct { int (*read)(void); /* ... */ int (*analog_read)(void); } in15 = {/* ... */};
+static inline unsigned long clock_now(void) { return hal_time(); }
+static const struct { unsigned long (*now)(void); } clock = {clock_now};
 ```
 
 * the driver reads `cyb_<type>_config[]`, `cyb_<type>_state[]` and `cyb_<type>_count` (`-` of
@@ -663,6 +681,8 @@ static const struct { int (*read)(void); /* ... */ int (*analog_read)(void); } i
   lines of a console, 0 for a name of no instance with `input`;
 * the calls of the instances count as uses of the modules they name: a program with a `pin`
   instance has the module `pins`;
+* a module of the program with a method of `call` has its object too, named as the module
+  (`clock` above); an instance is not named as a module of the target;
 * an action calls a method as written: `ok.pressed()`, `in15.analog_read()`; the object of an
   instance holds the generated functions, the compiler calls them directly and keeps no
   object (gcc `-O2`); every instance of the program has its object, so a component of the
@@ -676,11 +696,12 @@ The drivers of the platforms:
 | `led` | `pin` (port `anode` or `cathode`), `activeLow` (0; 1 with the cathode on the pin) | | `on()`, `off()`, `toggle()`, `set(value)` | all |
 | `pin` | `pin` (port `1`) | | `read()`, `write(value)`, `pull(mode)`, `analog_read()`, `analog_write(value)` | all |
 | `lcd1602-i2c` | `address` (`0x27`, `0x3F`) | | `clear()`, `print(row, col, text)`, `fixed(row, col, width, value, decimals)`, `flush()`, `backlight(on)` | ArduinoUno, LinuxConsole |
+| `timer` (`software`) | | `ELAPSED` | `start(ms)`, `every(ms)`, `stop()`, `left()` (see Timer Parts) | all |
 
 A button is wired to the ground with the internal pull-up, or with `activeHigh/ 1` to the
 supply with an external pull-down (hsm-box); a level counts when it has held `stableMs`, so a
 button held at the start is down after that time; on a release `UP` comes first, then
-`CLICK`. The functions of the pins modules stay for the raw use (`hal_pin_analog_read(0)`).
+`CLICK`. The pins module keeps the use by number (`pins.analog_read(0)`).
 
 The display `lcd1602-i2c` (the LCD_I2C library on the Uno) keeps the text of its 2 rows of 16
 characters: `print` writes from the column, the rest of the text cut; `fixed` writes
@@ -734,7 +755,7 @@ an error.
 | `sm.c` | the state handlers, the convention code of the diagram |
 | `hsm.h`, `hsm.c` | the dispatcher |
 | `cyb_config.h` | the parameters of the components of the program, the constants, the build |
-| `cyb_parts.h`, `cyb_parts.c` | the instances: the configurations of the drivers, the objects of the methods |
+| `cyb_parts.h`, `cyb_parts.c` | the instances: the configurations of the drivers; the objects of the instances and of the modules |
 | the platform `files`, the `buildFiles` | the HAL |
 | the template outputs | the entry file, the build files of the toolchains |
 
@@ -790,7 +811,7 @@ the same name for the same meaning on every platform:
 
 | Platform | Component | Parameter | Macro | Type | Default | Meaning |
 |---|---|---|---|---|---|---|
-| all | `timer` | `tickMs` | `CYB_TICK_MS` | unsigned long | 100 | the period of `TIME_TICK`, ms |
+| all | `clock` | `tickMs` | `CYB_TICK_MS` | unsigned long | 100 | the period of `TIME_TICK`, ms |
 | `ArduinoUno` | `serial` | `baud` | `CYB_SERIAL_BAUD` | unsigned long | 115200 | the speed of the port, baud |
 | `MicrobitV1` | `display` | `scrollMs` | `CYB_SCROLL_MS` | unsigned long | 120 | the default step of a scroll, ms |
 | `MicrobitV1` | `display` | `scrollSize` | `CYB_SCROLL_SIZE` | unsigned | 64 | the bytes of a scrolled text with its end |
@@ -799,33 +820,50 @@ the same name for the same meaning on every platform:
 | `MicrobitV1` | `motion` | `compassSpanNt` | `CYB_COMPASS_SPAN_NT` | long | 30000 | the span of every axis of the magnetometer before the heading, nT |
 | `MicrobitV1` | `radio` | `queue` | `CYB_RADIO_QUEUE` | unsigned | 4 | the packets waiting for the loop |
 
-### Timer Module
+### Clock Module
 
-All platforms, `cyb_timer.h`.
+All platforms, `cyb_clock.h`.
 
-* `cyb_timer_init()` - the initialization function;
-* `cyb_timer_update()` - the loop action: dispatches the due events;
-* `hal_timer_start(unsigned long ms)` - starts the one-shot timer, restarts a
-  running one;
-* `hal_timer_stop()` - stops the timer, `TIMER_ELAPSED` is not raised;
-* `hal_timer_left()` - the milliseconds left, 0 when the timer is stopped;
-* `hal_time()` - the milliseconds since the start of the program.
+* `cyb_clock_init()` - the initialization function;
+* `cyb_clock_update()` - the loop action: dispatches the due events;
+* `clock.now()` - the milliseconds since the start of the program.
 
 Events, in this order when several fall due together:
 
 * `TIME_TICK` - every `CYB_TICK_MS` (100) ms;
 * `TIME_TICK_1S`, `TIME_TICK_1M`, `TIME_TICK_1H` - every second, minute, hour;
-* `TIMER_ELAPSED` - once, when the started timer runs out.
+* `<id>.ELAPSED` of the timer parts, in the order of their declarations.
 
-The micro:bit counts the milliseconds of TIMER0; `unsigned long` wraps after
+A pass of the loop dispatches an event once, a late one in the next pass: the periods keep
+their phase. The micro:bit counts the milliseconds of TIMER0; `unsigned long` wraps after
 49 days, the periods survive the wrap. Its emulator build has the virtual clock
 of the Linux console.
 
-The Linux module adds `cyb_timer_advance(unsigned long ms)`, which moves the
+The Linux module adds `cyb_clock_advance(unsigned long ms)`, which moves the
 virtual clock and dispatches every event falling due on the way, in the time
-order, and `cyb_timer_realtime(int on)`, which switches to the wall clock. It
+order, and `cyb_clock_realtime(int on)`, which switches to the wall clock. It
 traces the time events the machine uses before dispatching them and
 dispatches nothing after the machine has finished.
+
+### Timer Parts
+
+The driver `timer` of every platform, `cyb_timer.h`: a part with no element (`software`), as
+many as the program declares, as the `Timer` of a Lapki platform.
+
+```
+CGML_COMPONENT blink          blink.every(500)    blink.ELAPSED every 500 ms
+type/ timer                   blink.start(3000)   blink.ELAPSED once, 3 s later
+```
+
+| Method | Does |
+|---|---|
+| `start(unsigned long ms)` | `ELAPSED` once, `ms` later; restarts a running timer |
+| `every(unsigned long ms)` | `ELAPSED` every `ms`, the first `ms` later; 0 is `start(0)` |
+| `stop()` | no `ELAPSED` until started again |
+| `left()` | the milliseconds to the next `ELAPSED`, 0 when stopped |
+
+The driver gives the clock its timers at its initialization (`cyb_clock_attach()`): the
+clock dispatches their events with its own, in the time order on the virtual clock.
 
 ### Console Module
 
@@ -845,8 +883,8 @@ The input lines:
 | `NAME` | dispatch the event, echoed as `> NAME` |
 | `+N` | advance the virtual clock by N ms, echoed as `> +N` |
 | `@<id> 1`, `@<id> 0` | press, release the button instance `<id>` (`@buttonA 1`): the `input` of its driver |
-| `@PIN <pin> <level>` | the level `hal_pin_read()` gives (0 at the start) |
-| `@ANALOG <pin> <value>` | the value `hal_pin_analog_read()` gives (0 at the start) |
+| `@PIN <pin> <level>` | the level `pins.read()` gives (0 at the start) |
+| `@ANALOG <pin> <value>` | the value `pins.analog_read()` gives (0 at the start) |
 | `?` | prints the build line `# cyberiada <CYB_BUILD>` |
 | `# ...`, empty | ignored |
 
@@ -865,9 +903,9 @@ lines on the virtual clock, so a level counts after `+20`. The outputs:
 
 | Line | When |
 |---|---|
-| `PIN <pin> <level>` | `hal_pin_write()` |
-| `PWM <pin> <value>` | `hal_pin_analog_write()` |
-| `REF DEFAULT`, `REF INTERNAL` | `hal_analog_reference()` |
+| `PIN <pin> <level>` | `pins.write()` |
+| `PWM <pin> <value>` | `pins.analog_write()` |
+| `REF DEFAULT`, `REF INTERNAL` | `pins.analog_reference()` |
 | `LED <id> <level>` | a `led` instance changes |
 | `LCD <row> \|<16 characters>\|` | a row of the `lcd1602-i2c` instance changes; `LCD <id> <row> ...` when the program has several |
 
@@ -879,19 +917,19 @@ and the name of the state, `CYB_TRACE_FIRE(id)` when a transition is taken (the
 transition, the state of an internal one, a choice passed). Arduino Uno defines
 them empty, the micro:bit too unless it is built with `TRACE=1` or for the
 emulator: then it prints the lines of the console on its serial port. The
-Linux console defines `CYB_TRACE_EVENT(name)` for its timer too and prints:
+Linux console defines `CYB_TRACE_EVENT(name)` for its clock too and prints:
 
 | Line | `--session` | When |
 |---|---|---|
 | `ENTER <state>` | `ENTER <id>` | a state is entered |
 | `EXIT <state>` | `EXIT <id>` | a state is left |
 | | `FIRE <id>` | a transition is taken |
-| `EVENT <name>` | `EVENT <name>` | a time event the machine uses is dispatched |
+| `EVENT <name>` | `EVENT <name>` | a time event the machine uses is dispatched (`TIME_TICK_1S`, `blink.ELAPSED`) |
 | `ERROR <text>` | `ERROR <text>` | the dispatcher reported a broken contract: `too deep`, `no true branch` |
 
 ## The Arduino Uno HAL
 
-The serial port and the pins of the board, with the functions of the micro:bit
+The serial port and the pins of the board, with the methods of the micro:bit
 modules, the drivers `button`, `led`, `pin`, `lcd1602-i2c` and the built-in
 instance `led13`: a diagram using only the modules and the drivers of both
 builds for both boards. The two modules are `optional`: a program has the RAM
@@ -903,11 +941,11 @@ bytes of the 2 KB of RAM).
 `cyb_serial.h`. The USB serial port of the board (`Serial` of the Arduino core,
 D0 and D1) at 115200 baud (`baud`), 8N1.
 
-| Function | Does |
+| Method | Does |
 |---|---|
-| `hal_print(const char *s)` | prints the text |
-| `hal_print_int(long v)` | prints the number in decimal |
-| `hal_println(const char *s)` | prints the text and a line end |
+| `serial.print(const char *s)` | prints the text |
+| `serial.print_int(long v)` | prints the number in decimal |
+| `serial.println(const char *s)` | prints the text and a line end |
 
 The input lines are those of the micro:bit: `NAME` dispatches the event
 (`ok.CLICK` too), `?` prints the build line, `#` and empty lines are ignored,
@@ -922,17 +960,17 @@ buffer of the core (64 bytes) is full.
 `cyb_pins.h`. The pins are the numbers of the Arduino core: D0-D13 are 0-13,
 A0-A5 are 14-19; the analog functions take A0-A5 as 0-5 too.
 
-| Function | Does |
+| Method | Does |
 |---|---|
-| `hal_pin_write(int pin, int value)` | an output, 0 or 1 |
-| `hal_pin_read(int pin)` | an input, 0 or 1 |
-| `hal_pin_pull(int pin, int pull)` | `CYB_PULL_UP` or `CYB_PULL_NONE` for the input; `CYB_PULL_DOWN` is none: the chip has no pull-down |
-| `hal_pin_analog_read(int pin)` | 0..1023 of the reference on A0-A5; -1 on the others |
-| `hal_pin_analog_write(int pin, int value)` | PWM 0..1023 on 3, 5, 6, 9, 10, 11; -1 on the others |
-| `hal_analog_reference(int ref)` | the reference of the analog inputs: `CYB_REF_DEFAULT` (the supply, 5 V), `CYB_REF_INTERNAL` (1.1 V) |
+| `pins.write(int pin, int value)` | an output, 0 or 1 |
+| `pins.read(int pin)` | an input, 0 or 1 |
+| `pins.pull(int pin, int pull)` | `CYB_PULL_UP` or `CYB_PULL_NONE` for the input; `CYB_PULL_DOWN` is none: the chip has no pull-down |
+| `pins.analog_read(int pin)` | 0..1023 of the reference on A0-A5; -1 on the others |
+| `pins.analog_write(int pin, int value)` | PWM 0..1023 on 3, 5, 6, 9, 10, 11; -1 on the others |
+| `pins.analog_reference(int ref)` | the reference of the analog inputs: `CYB_REF_DEFAULT` (the supply, 5 V), `CYB_REF_INTERNAL` (1.1 V) |
 
 A pin outside 0-19 is ignored and read as 0. The reference is switched by the
-next `hal_pin_analog_read()`; the readings of the following milliseconds are
+next `pins.analog_read()`; the readings of the following milliseconds are
 off while the capacitor of AREF charges.
 
 ## The micro:bit HAL
@@ -963,7 +1001,7 @@ The peripherals:
 | Peripheral | Module | Use |
 |---|---|---|
 | CLOCK | board | the 16 MHz crystal |
-| TIMER0 | timer | the 1 ms tick |
+| TIMER0 | clock | the 1 ms tick |
 | TIMER1, GPIOTE 0-2, PPI 0-5 | pins | PWM on up to 3 pins, the tone |
 | TIMER2 | display | the rows of the matrix |
 | UART0 | serial | the USB serial port of the interface chip |
@@ -983,11 +1021,11 @@ time limit.
 `cyb_serial.h`. UART0 at 115200 baud, 8N1, TX P0.24, RX P0.25: the USB serial
 port of the interface chip (`/dev/ttyACM0`).
 
-| Function | Does |
+| Method | Does |
 |---|---|
-| `hal_print(const char *s)` | prints the text |
-| `hal_print_int(long v)` | prints the number in decimal |
-| `hal_println(const char *s)` | prints the text and a line end |
+| `serial.print(const char *s)` | prints the text |
+| `serial.print_int(long v)` | prints the number in decimal |
+| `serial.println(const char *s)` | prints the text and a line end |
 
 The input is read in lines (CR, LF or CR LF; 63 characters, the rest cut):
 
@@ -1015,29 +1053,29 @@ in a guard tells it).
 lights a row every 3 ms (a frame of 9 ms). `x` is the column (0-4 from the left), `y` the row
 (0-4 from the top).
 
-| Function | Does |
+| Method | Does |
 |---|---|
-| `hal_display_show(const char *picture)` | shows the picture |
-| `hal_display_symbol(const char *ch)` | shows the glyph of the first character (UTF-8); `""` clears |
-| `hal_display_scroll(const char *text, unsigned long step_ms)` | scrolls the text to the left, a column a step (0: `CYB_SCROLL_MS`, 120); `DISPLAY_DONE` when the last column has left |
-| `hal_display_animate(const char *symbols, unsigned long frame_ms)` | shows the glyphs one after another, a frame each; `DISPLAY_DONE` after the last, which stays |
-| `hal_display_number(long n)` | one character shown, longer numbers scrolled |
-| `hal_display_image(CybImage image)` | shows the image |
-| `hal_display_pixel(int x, int y, int on)`, `hal_display_get_pixel(int x, int y)` | sets, reads a pixel; outside the matrix ignored, 0 |
-| `hal_display_clear()` | all pixels off |
-| `hal_display_stop()` | ends the scrolling or the animation, the image stays, no `DISPLAY_DONE` |
-| `hal_display_brightness(int level)` | 0 (dark) to 9 (the default), the whole matrix |
-| `hal_display_off()`, `hal_display_on()` | frees the column pins for the edge (P3, P4, P6, P7, P9, P10), takes them back |
-| `CybImage hal_image(const char *picture)` | the image of the picture |
-| `CybImage hal_image_symbol(const char *ch)` | the image of the glyph |
-| `CybImage hal_image_shift(CybImage image, int dx, int dy)` | the image moved right by `dx`, down by `dy`, the freed pixels off |
+| `display.show(const char *picture)` | shows the picture |
+| `display.symbol(const char *ch)` | shows the glyph of the first character (UTF-8); `""` clears |
+| `display.scroll(const char *text, unsigned long step_ms)` | scrolls the text to the left, a column a step (0: `CYB_SCROLL_MS`, 120); `DISPLAY_DONE` when the last column has left |
+| `display.animate(const char *symbols, unsigned long frame_ms)` | shows the glyphs one after another, a frame each; `DISPLAY_DONE` after the last, which stays |
+| `display.number(long n)` | one character shown, longer numbers scrolled |
+| `display.image(CybImage image)` | shows the image |
+| `display.pixel(int x, int y, int on)`, `display.get_pixel(int x, int y)` | sets, reads a pixel; outside the matrix ignored, 0 |
+| `display.clear()` | all pixels off |
+| `display.stop()` | ends the scrolling or the animation, the image stays, no `DISPLAY_DONE` |
+| `display.brightness(int level)` | 0 (dark) to 9 (the default), the whole matrix |
+| `display.off()`, `display.on()` | frees the column pins for the edge (P3, P4, P6, P7, P9, P10), takes them back |
+| `CybImage display.image_of(const char *picture)` | the image of the picture |
+| `CybImage display.image_symbol(const char *ch)` | the image of the glyph |
+| `CybImage display.image_shift(CybImage image, int dx, int dy)` | the image moved right by `dx`, down by `dy`, the freed pixels off |
 
 A picture is a C string of the pixels row by row: `#` on, `.` off; spaces,
 `:` and line ends are skipped; adjacent literals join, so a picture may be
 drawn in five lines:
 
 ```c
-hal_display_show(".#.#."
+display.show(".#.#."
                  "#####"
                  "#####"
                  ".###."
@@ -1099,22 +1137,22 @@ All the characters are of the Unicode BMP, so every editor font shows them.
 | GPIO | 3 | 2 | 1 | 4 | 5 | 17 | 12 | 11 | 18 | 10 | 6 | 26 | 20 | 23 | 22 | 21 | 16 | 0 | 30 |
 | also | AIN4 | AIN3 | AIN2 | AIN5, col 1 | AIN6, col 2 | button A | col 9 | col 8 | | col 7 | AIN7, col 3 | button B | | | | | | SCL | SDA |
 
-| Function | Does |
+| Method | Does |
 |---|---|
-| `hal_pin_write(int pin, int value)` | an output, 0 or 1 |
-| `hal_pin_read(int pin)` | an input, 0 or 1 |
-| `hal_pin_pull(int pin, int pull)` | `CYB_PULL_NONE`, `CYB_PULL_UP`, `CYB_PULL_DOWN` for the input |
-| `hal_pin_analog_read(int pin)` | 0..1023 of the reference on P0-P4, P10; -1 on the others |
-| `hal_analog_reference(int ref)` | the reference of the analog inputs: `CYB_REF_DEFAULT` (the supply), `CYB_REF_INTERNAL` (1.2 V) |
-| `hal_pin_analog_write(int pin, int value)` | PWM 0..1023 of a 20 ms period; 3 pins at most, -1 for a fourth |
-| `hal_pin_servo(int pin, int degrees)` | a servo pulse of 0.5-2.5 ms for 0-180 degrees; -1 as above |
-| `hal_pin_tone(int pin, unsigned long hz, unsigned long ms)` | a square wave; `TONE_DONE` after `ms` (0: until stopped) |
-| `hal_pin_tone_stop()` | ends the tone, no `TONE_DONE` |
+| `pins.write(int pin, int value)` | an output, 0 or 1 |
+| `pins.read(int pin)` | an input, 0 or 1 |
+| `pins.pull(int pin, int pull)` | `CYB_PULL_NONE`, `CYB_PULL_UP`, `CYB_PULL_DOWN` for the input |
+| `pins.analog_read(int pin)` | 0..1023 of the reference on P0-P4, P10; -1 on the others |
+| `pins.analog_reference(int ref)` | the reference of the analog inputs: `CYB_REF_DEFAULT` (the supply), `CYB_REF_INTERNAL` (1.2 V) |
+| `pins.analog_write(int pin, int value)` | PWM 0..1023 of a 20 ms period; 3 pins at most, -1 for a fourth |
+| `pins.servo(int pin, int degrees)` | a servo pulse of 0.5-2.5 ms for 0-180 degrees; -1 as above |
+| `pins.tone(int pin, unsigned long hz, unsigned long ms)` | a square wave; `TONE_DONE` after `ms` (0: until stopped) |
+| `pins.tone_stop()` | ends the tone, no `TONE_DONE` |
 
 The tone and the PWM share TIMER1: the PWM outputs pause while a tone plays.
-A pin of the display columns works after `hal_display_off()`.
+A pin of the display columns works after `display.off()`.
 
-The reference applies from the next `hal_pin_analog_read()`, at once (no
+The reference applies from the next `pins.analog_read()`, at once (no
 capacitor to charge): `CYB_REF_DEFAULT` compares a third of the input with a
 third of the supply, 0..VDD; `CYB_REF_INTERNAL` compares the input, unscaled,
 with the 1.2 V band gap, 0..1.2 V. The names are those of Arduino Uno.
@@ -1131,8 +1169,8 @@ and the pin was not given another use.
 
 `cyb_sensors.h`.
 
-* `int hal_temperature(void)` - the chip temperature, degrees Celsius;
-* `long hal_random(long min, long max)` - a uniform number of `min..max`
+* `int sensors.temperature(void)` - the chip temperature, degrees Celsius;
+* `long sensors.random(long min, long max)` - a uniform number of `min..max`
   (the bounds in any order), seeded by the random generator of the chip.
 
 ### Motion Module
@@ -1155,12 +1193,12 @@ mg) are those of MakeCode and the DAL on both boards.
 
 | Function | Gives |
 |---|---|
-| `hal_accel_x()`, `hal_accel_y()`, `hal_accel_z()` | the acceleration, mg |
-| `hal_accel_strength()` | its magnitude, mg |
-| `hal_pitch()`, `hal_roll()` | degrees, -180..180 |
-| `hal_compass_heading()` | 0..359 degrees from the magnetic north, tilt compensated; -1 until calibrated |
-| `hal_compass_calibrated()`, `hal_compass_reset()` | 1 when every axis has spanned enough while the board was turned around; forget the calibration |
-| `hal_motion_chip()` | `"MMA8653+MAG3110"`, `"LSM303AGR"` or `"none"`; `"emulator"` in the emulator |
+| `motion.accel_x()`, `motion.accel_y()`, `motion.accel_z()` | the acceleration, mg |
+| `motion.accel_strength()` | its magnitude, mg |
+| `motion.pitch()`, `motion.roll()` | degrees, -180..180 |
+| `motion.compass_heading()` | 0..359 degrees from the magnetic north, tilt compensated; -1 until calibrated |
+| `motion.compass_calibrated()`, `motion.compass_reset()` | 1 when every axis has spanned enough while the board was turned around; forget the calibration |
+| `motion.chip()` | `"MMA8653+MAG3110"`, `"LSM303AGR"` or `"none"`; `"emulator"` in the emulator |
 
 Without a sensor the values are 0, the heading -1 and no gesture comes.
 
@@ -1191,21 +1229,21 @@ the version 1, the group, the protocol 1 and up to 29 bytes:
 
 | Type | Data | Sent by |
 |---|---|---|
-| 0 number | int32 LE | `hal_radio_send_number(long v)` |
-| 1 value | int32 LE, the name length, the name (8 bytes) | `hal_radio_send_value(const char *name, long v)` |
-| 2 string | the length, up to 19 bytes | `hal_radio_send_string(const char *s)` |
+| 0 number | int32 LE | `radio.send_number(long v)` |
+| 1 value | int32 LE, the name length, the name (8 bytes) | `radio.send_value(const char *name, long v)` |
+| 2 string | the length, up to 19 bytes | `radio.send_string(const char *s)` |
 | 4 double, 5 double value | float64 LE (, the name) | received only, the number cut to an integer |
 
 The other types are ignored.
 
-| Function | Does |
+| Method | Does |
 |---|---|
-| `hal_radio_group(int g)` | the group, 0..255 (0 at the start) |
-| `hal_radio_power(int level)` | 0..7: -30, -20, -16, -12, -8, -4, 0, +4 dBm (6 at the start) |
-| `hal_radio_off()` | stops the receiver; any call above starts it again |
-| `hal_radio_type()` | `CYB_RADIO_NUMBER`, `CYB_RADIO_VALUE`, `CYB_RADIO_STRING` of the packet received |
-| `hal_radio_number()`, `hal_radio_string()`, `hal_radio_name()` | its number, its string (`""` for a number or a value), the name of a value |
-| `hal_radio_rssi()`, `hal_radio_sender()`, `hal_radio_time()` | its signal, dBm; the serial and the time of the sender |
+| `radio.group(int g)` | the group, 0..255 (0 at the start) |
+| `radio.power(int level)` | 0..7: -30, -20, -16, -12, -8, -4, 0, +4 dBm (6 at the start) |
+| `radio.off()` | stops the receiver; any call above starts it again |
+| `radio.type()` | `CYB_RADIO_NUMBER`, `CYB_RADIO_VALUE`, `CYB_RADIO_STRING` of the packet received |
+| `radio.number()`, `radio.string()`, `radio.name()` | its number, its string (`""` for a number or a value), the name of a value |
+| `radio.rssi()`, `radio.sender()`, `radio.time()` | its signal, dBm; the serial and the time of the sender |
 
 The receiver starts at the start when the diagram uses `RADIO_RECEIVED`, else
 with the first call. A packet of the group is queued (4 at most, newer ones are
@@ -1215,7 +1253,7 @@ a millisecond in the action.
 
 ### The Emulator Build
 
-`make emulator` defines `CYB_EMULATOR`: the virtual clock of the Linux timer,
+`make emulator` defines `CYB_EMULATOR`: the virtual clock of the Linux clock,
 the trace on, the serial input of the Linux console, and the devices QEMU
 lacks driven by the input and shown in the output:
 
@@ -1224,11 +1262,11 @@ lacks driven by the input and shown in the output:
 | `NAME` | dispatch the event, echoed as `> NAME` |
 | `+N` | advance the clock by N ms, a millisecond a pass of the loop as on the board (the next line after them), echoed as `> +N` |
 | `@<id> 1`, `@<id> 0` | press, release the button instance `<id>` (`@buttonA 1`) |
-| `@PIN <pin> <level>` | the level `hal_pin_read()` gives (0 at the start) |
+| `@PIN <pin> <level>` | the level `pins.read()` gives (0 at the start) |
 | `@TOUCH <pad> 1`, `@TOUCH <pad> 0` | touch, release the pad P0-P2 |
-| `@ANALOG <pin> <value>` | the value `hal_pin_analog_read()` gives (0 at the start) |
+| `@ANALOG <pin> <value>` | the value `pins.analog_read()` gives (0 at the start) |
 | `@TEMP <celsius>` | the temperature (20 at the start) |
-| `@SEED <n>` | the seed of `hal_random()` (1 at the start) |
+| `@SEED <n>` | the seed of `sensors.random()` (1 at the start) |
 | `@ACCEL <x> <y> <z>` | the acceleration of the next samples, mg (0 at the start) |
 | `@MAG <x> <y> <z>` | the magnetic field of the next samples, nT, north east down |
 | `@RADIO <group> <hex>` | a packet received (the bytes after the header of the DAL), the signal -50 dBm |
@@ -1242,9 +1280,9 @@ The `@` lines are echoed as the others; an unknown one prints `unknown input:
 | Line | When |
 |---|---|
 | `DISPLAY <row>/<row>/<row>/<row>/<row>` | the image changes; `#` on, `.` off |
-| `PIN <pin> <level>` | `hal_pin_write()` |
+| `PIN <pin> <level>` | `pins.write()` |
 | `PWM <pin> <value>`, `SERVO <pin> <degrees>` | a PWM channel is set |
-| `REF DEFAULT`, `REF INTERNAL` | `hal_analog_reference()` |
+| `REF DEFAULT`, `REF INTERNAL` | `pins.analog_reference()` |
 | `TONE <pin> <hz> <ms>`, `TONE <pin> off` | a tone starts, ends |
 | `RADIO <group> <hex>` | a packet is sent (the bytes after the header of the DAL) |
 
@@ -1265,7 +1303,7 @@ The parts the emulator cannot show are checked on the boards (v1.3 and v1.5):
 3. display: a picture, `♥`, `"Привет ♥"` scrolled, an arrow animation,
    brightness 0-9, no flicker or ghost pixels;
 4. buttons: down and up at once, clicks, long at 1.5 s, both pressed together;
-5. timer: `TIME_TICK_1S` against a stopwatch over 10 minutes (within 0.1 %);
+5. clock: `TIME_TICK_1S` against a stopwatch over 10 minutes (within 0.1 %);
 6. pins: an LED on P0, a potentiometer on P1, PWM, a servo, a tone, the
    touched pads;
 7. sensors: the temperature, random numbers;
@@ -1277,8 +1315,8 @@ The parts the emulator cannot show are checked on the boards (v1.3 and v1.5):
 ## The Diagrams
 
 The action text is C: a behaviour is a sequence of statements, a guard an
-expression; the names are the HAL functions, the methods of the instances
-(`ok.pressed()`), the constants, the variables of the `Global Initialization`
+expression; the names are the methods of the modules and of the instances
+(`serial.print()`, `ok.pressed()`), the C of the HAL, the constants, the variables of the `Global Initialization`
 comment and the C library.
 
 Supported:
@@ -1305,6 +1343,10 @@ Refused, with the element named:
   `<transition>: no component raises the event[: <nearest>?][; one typed in is listed in
   events/ of <module>]`, the nearest being an event of the program of a close spelling
   (`TIMER_TICK_1S`: `TIME_TICK_1S?`), the module one with `inputEvents` of the target;
+* a name of 0.14 that is gone, with what replaces it: `<element>: <name> is gone: <use>` for
+  `TIMER_ELAPSED` of a trigger, `hal_timer_start`, `hal_timer_stop`, `hal_timer_left` of the code
+  (`a timer part: CGML_COMPONENT timer, type/ timer; timer.ELAPSED`), `tickMs/` of a
+  `CGML_COMPONENT timer` (`of clock`);
 * a composite state entered without an initial pseudostate;
 * a nesting deeper than `CYB_MAX_DEPTH` (8) of the dispatcher;
 * a wrong component (see The Components of a Diagram).
@@ -1326,6 +1368,26 @@ Warnings:
 A warning about a diagram element names it by the state names
 (`choice in 'Setup' [time_mode == 1] -> '1 minute'`) and gives its identifier
 as `element` of the diagnostics, so the editor selects it on a click.
+
+## Changes from 0.14
+
+The modules are objects as the parts are; the `hal_` functions stay the C of their methods
+(`call`), a diagram may still call them. The diagrams of the framework, the course and
+hsm-box are rewritten:
+
+| 0.14 | 0.15 |
+|---|---|
+| the module `timer`, `tickMs/` | the module `clock` |
+| `hal_time()` | `clock.now()` |
+| `hal_timer_start(ms)`, `hal_timer_stop()`, `hal_timer_left()`, `TIMER_ELAPSED` | a timer part `CGML_COMPONENT timer`, `type/ timer`: `timer.start(ms)`, `timer.stop()`, `timer.left()`, `timer.ELAPSED`; several timers |
+| `hal_print()`, `hal_print_int()`, `hal_println()` | `serial.print()`, `serial.print_int()`, `serial.println()` |
+| `hal_pin_<f>()`, `hal_analog_reference()` | `pins.<f>()`, `pins.analog_reference()` |
+| `hal_display_<f>()`; `hal_image()`, `hal_image_symbol()`, `hal_image_shift()` | `display.<f>()`; `display.image_of()`, `display.image_symbol()`, `display.image_shift()` |
+| `hal_temperature()`, `hal_random()` | `sensors.temperature()`, `sensors.random()` |
+| `hal_accel_<f>()`, `hal_pitch()`, `hal_roll()`, `hal_compass_<f>()`, `hal_motion_chip()` | `motion.accel_<f>()`, `motion.pitch()`, `motion.roll()`, `motion.compass_<f>()`, `motion.chip()` |
+| `hal_radio_<f>()` | `radio.<f>()` |
+| `methods` of a component: the functions by their names | the methods of its object with `call`; one without `call` a function as before |
+| `pictures`, `texts` of `display`: functions | methods: `display.show` |
 
 ## Changes from 0.9
 
