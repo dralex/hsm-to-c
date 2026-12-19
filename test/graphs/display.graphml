@@ -19,6 +19,13 @@
 
 platformLanguage/ C</data>
     </node>
+    <node id="cserialEvents">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_COMPONENT serial</data>
+      <data key="dData">type/ serial
+
+events/ SHOW SAME</data>
+    </node>
     <node id="nDisplay">
       <data key="dNote">formal</data>
       <data key="dName">CGML_COMPONENT display</data>

@@ -42,6 +42,13 @@ transitionOrder/ actionFirst
 
 eventPropagation/ block</data>
     </node>
+    <node id="cserialEvents">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_COMPONENT serial</data>
+      <data key="dData">type/ serial
+
+events/ READ</data>
+    </node>
     <node id="n0">
       <data key="dNote">formal</data>
       <data key="dName">Global Initialization</data>

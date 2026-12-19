@@ -447,7 +447,7 @@ def test_libraries(work):
 
 def test_optional(work):
     """An optional component only when the diagram or a source of a component that
-    is not optional names it; a component with inputEvents."""
+    is not optional names it; a component with inputEvents when declared."""
     project = os.path.join(work, 'optional')
     hal = os.path.join(project, 'hal')
     write(os.path.join(hal, 'log.c'), 'void log_on(void) {}\n')
@@ -466,15 +466,61 @@ def test_optional(work):
     got = [c.name for c in generator.components]
     if got != own + ['log', 'user'] or 'KEY' in generator.signals:
         return 'a method named by a source: {} {}'.format(got, generator.signals)
-    write(os.path.join(hal, 'ArduinoUno.json'), json.dumps({'components': {
+    write(os.path.join(hal, PLATFORM + '.json'), json.dumps({'components': {
         'port': {'optional': True, 'inputEvents': True}}}))
-    generator = Generator(BASIC, platform='ArduinoUno', project=project)
-    if 'port' not in [c.name for c in generator.components] or \
-       any('no component raises' in w for w in generator.warnings):
-        return 'the events no component raises: {}'.format(generator.warnings)
+    if 'port' in [c.name for c in Generator(BASIC, project=project).components]:
+        return 'an undeclared reader of the events typed in'
+    path = os.path.join(work, 'port.graphml')
+    write(path, read(BASIC).replace('CGML_COMPONENT serial', 'CGML_COMPONENT port').replace(
+        'type/ serial', 'type/ port'))
+    generator = Generator(path, project=project)
+    if 'port' not in [c.name for c in generator.components] or 'GO' not in generator.signals:
+        return 'the declared reader: {} {}'.format(generator.signals, generator.warnings)
     path = os.path.join(hal, 'bad.json')
     write(path, json.dumps({'components': {'k': {'optional': 'yes'}}}))
     return raises(lambda: load_project(path, PLATFORM, []), ManifestError, 'true or false')
+
+
+def test_typed_events(work):
+    """An event nothing raises refuses the diagram, the nearest event named; events/ of a
+    module with inputEvents lists the events typed in (D37)."""
+    text = read(BASIC)
+    listed = 'events/ GO TICK RESET STOP'
+
+    def generate(name, diagram, **options):
+        path = os.path.join(work, name + '.graphml')
+        write(path, diagram)
+        return Generator(path, **options)
+
+    generator = generate('typed', text)
+    if generator.signals[-4:] != ['GO', 'TICK', 'RESET', 'STOP'] or generator.warnings:
+        return 'the events typed in: {} {}'.format(generator.signals, generator.warnings)
+    problem = raises(lambda: generate('misspelt', text.replace('TICK [else]/', 'TIME_TIK [else]/')),
+                     GeneratorError, "TIME_TIK [else] -> 'Idle': no component raises the event: "
+                     "TIME_TICK?; one typed in is listed in events/ of serial")
+    if problem:
+        return 'misspelt: ' + problem
+    if 'no transition waits for' not in ' '.join(
+            generate('unused', text.replace(listed, listed + ' EXTRA')).warnings):
+        return 'an event listed, not waited for'
+    uno = text.replace('platform/ LinuxConsole', 'platform/ ArduinoUno')
+    if 'GO' not in generate('uno', uno, platform=PLATFORM).signals or \
+       'serial' not in [c.name for c in generate('uno', uno).components]:
+        return 'the events of an Uno diagram on its console'
+    for name, diagram, words in [
+            ('timer', text.replace('CGML_COMPONENT serial', 'CGML_COMPONENT timer').replace(
+                'type/ serial', 'type/ timer'), "'timer' reads no events: events/ of serial"),
+            ('raised', text.replace(listed, listed + ' TIME_TICK'),
+             "the event 'TIME_TICK' is raised by timer"),
+            ('twice', text.replace(listed, listed + ', GO'), "the event 'GO' is listed twice"),
+            ('dotted', text.replace(listed, listed + ' ok.CLICK'),
+             "the event 'ok.CLICK' is not a C identifier"),
+            ('console', text.replace('CGML_COMPONENT serial', 'CGML_COMPONENT console').replace(
+                'type/ serial', 'type/ console'), "'console' reads no events: events/ of serial")]:
+        problem = raises(lambda n=name, d=diagram: generate(n, d), GeneratorError, words)
+        if problem:
+            return '{}: {}'.format(name, problem)
+    return None
 
 
 def test_uno_modules():
@@ -768,6 +814,7 @@ def main():
                            ('never taken', lambda: test_never_taken(work)), ('names', test_names),
                            ('libraries', lambda: test_libraries(work)),
                            ('optional', lambda: test_optional(work)),
+                           ('typed events', lambda: test_typed_events(work)),
                            ('uno modules', test_uno_modules),
                            ('parameters', lambda: test_parameters(work)),
                            ('parameter defaults', test_parameter_defaults),

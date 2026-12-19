@@ -20,6 +20,7 @@
 #
 #  -----------------------------------------------------------------------------
 
+import difflib
 import os
 import re
 import shutil
@@ -47,6 +48,9 @@ PARTS_HEADER = 'cyb_parts.h'
 PARTS_SOURCE = 'cyb_parts.c'
 CONSTANTS = 'constants'         # the built-in open component of the program constants
 TITLE = 'name'                  # the record of an instance giving its title
+EVENTS = 'events'               # the record of a module listing the events typed in
+EVENT_LIST = re.compile(r'[\s,]+')
+NEAREST_RATIO = 0.8             # the least likeness of the nearest event to a misspelt one
 TOP = '&CybHsm_top'
 ROOT_INITIAL = 'initial_machine'
 TERMINATED = 'sm_terminated'
@@ -342,6 +346,9 @@ class Generator:
         known = {c.name: c for c in targets}  # the project component of a name comes last
         modules, instances, constants = {}, [], []
         self.constants_element = None
+        # the modules reading the events typed in, the events their declarations list
+        self.readers = [c.name for c in known.values() if c.input_events]
+        self.typed = []
         for declaration in self.machine.components:
             element = self.elements.get((declaration.machine, declaration.id))
             where = "{}: the component '{}'".format(self.machine.where(), declaration.id)
@@ -362,19 +369,40 @@ class Generator:
                 self.constants_element = element
                 constants += self.__constants(declaration, element, where)
                 continue
-            for name, value in declaration.parameters.items():
-                parameter = component.parameters.get(name)
-                if parameter is None:
-                    raise GeneratorError("{} has no parameter '{}' on {}".format(
-                        where, name, self.target), element)
-                value = value.strip()
-                if not value or '\n' in value:
-                    raise GeneratorError("{}: {} takes one line".format(where, name), element)
-                if parameter.choices is not None and value not in parameter.choices:
-                    raise GeneratorError("{}: {} is '{}', not one of {}".format(
-                        where, name, value, ', '.join(parameter.choices)), element)
+            self.__module_values(component, declaration, element, where)
             modules[declaration.type] = declaration
         return modules, instances, constants
+
+    def __module_values(self, component, declaration, element, where):
+        """The values of a declared module checked, its events/ taken."""
+        for name, value in declaration.parameters.items():
+            if name == EVENTS:
+                self.__typed_events(component, value, element, where)
+                continue
+            parameter = component.parameters.get(name)
+            if parameter is None:
+                raise GeneratorError("{} has no parameter '{}' on {}".format(
+                    where, name, self.target), element)
+            value = value.strip()
+            if not value or '\n' in value:
+                raise GeneratorError("{}: {} takes one line".format(where, name), element)
+            if parameter.choices is not None and value not in parameter.choices:
+                raise GeneratorError("{}: {} is '{}', not one of {}".format(
+                    where, name, value, ', '.join(parameter.choices)), element)
+
+    def __typed_events(self, component, listed, element, where):
+        """The events/ of a module reading the input: (name, where, element)."""
+        if not component.input_events:
+            raise GeneratorError("{} reads no events{}".format(
+                where, ': events/ of ' + ', '.join(self.readers) if self.readers else ''), element)
+        for name in EVENT_LIST.split(listed.strip()):
+            if not C_IDENTIFIER.match(name):
+                raise GeneratorError("{}: the event '{}' is not a C identifier".format(
+                    where, name), element)
+            if any(name == other for other, _, _ in self.typed):
+                raise GeneratorError("{}: the event '{}' is listed twice".format(where, name),
+                                     element)
+            self.typed.append((name, where, element))
 
     @staticmethod
     def __one_line(where, name, value, element):
@@ -538,11 +566,9 @@ class Generator:
                 with open(path, encoding='utf-8', errors='replace') as source:
                     texts.append(source.read())
         names = set(IDENTIFIER.findall('\n'.join(texts))) | self.names | triggers
-        unraised = triggers - {s for c in components for s in c.signals} - set(self.__events())
         return [c for c in components
                 if not c.optional or self.__declaration(c, declared) is not None
-                or names & (set(c.methods) | set(c.signals))
-                or (c.input_events and unraised)]
+                or names & (set(c.methods) | set(c.signals))]
 
     def __check(self):
         machine = self.machine
@@ -667,7 +693,7 @@ class Generator:
                         component.where, signal))
                 owners[signal] = component
                 names.append(signal)
-        names += self.__events()
+        names += self.__events() + self.__typed_names(owners)
         c_names = {}
         for signal in names:
             other = c_names.setdefault(c_signal(signal), signal)
@@ -677,12 +703,30 @@ class Generator:
         for vertex in self.__vertices():
             for reaction in vertex.reactions:
                 if reaction.trigger and reaction.trigger not in names:
-                    names.append(reaction.trigger)
-                    if not (self.platform.input_events
-                            or any(c.input_events for c in self.components)):
-                        self.warnings.append(Remark("{}: no component raises the event".format(
-                            transition_text(reaction)), self.__element(reaction)))
+                    raise GeneratorError(self.__unraised(reaction, names),
+                                         self.__element(reaction))
         return names
+
+    def __typed_names(self, owners):
+        """The events typed in, none of a component; a warning for one nothing waits for."""
+        for name, where, element in self.typed:
+            if name in owners:
+                raise GeneratorError("{}: the event '{}' is raised by {}".format(
+                    where, name, owners[name].name), element)
+            if name not in self.triggers:
+                self.warnings.append(Remark("{}: no transition waits for the event '{}'".format(
+                    where, name), element))
+        return [name for name, _, _ in self.typed]
+
+    def __unraised(self, reaction, names):
+        """The refusal of an event nothing raises: the nearest event, the reader."""
+        text = "{}: no component raises the event".format(transition_text(reaction))
+        nearest = difflib.get_close_matches(reaction.trigger, names, 1, NEAREST_RATIO)
+        if nearest:
+            text += ": {}?".format(nearest[0])
+        if self.readers:
+            text += "; one typed in is listed in events/ of {}".format(' or '.join(self.readers))
+        return text
 
     def __names(self):
         taken = {ROOT_INITIAL, TERMINATED}

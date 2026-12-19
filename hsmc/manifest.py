@@ -45,8 +45,8 @@ METHOD_FIELDS = ('returns', 'parameters', 'call', 'description')
 IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'name',
                   'description', 'initializationParameters')
 PLATFORM_FIELDS = ('id', 'language', 'description', 'files', 'templates', 'build', 'upload',
-                   'run', 'session', 'toolchains', 'arduino', 'drive', 'display', 'inputEvents',
-                   'runEnd', 'runOn', 'components', 'drivers', 'instances', 'board', 'types',
+                   'run', 'session', 'toolchains', 'arduino', 'drive', 'display', 'runEnd',
+                   'runOn', 'components', 'drivers', 'instances', 'board', 'types',
                    'ignore')
 TOOLCHAIN_FIELDS = ('id', 'requires', 'env', 'probe', 'install', 'templates', 'build', 'upload',
                     'run', 'session', 'runRequires', 'runInstall')
@@ -237,7 +237,7 @@ class Component:
         self.init = data.get(FUNCTION_FIELD)
         # in a program only when it is used
         self.optional = _flag(data, 'optional', where)
-        # delivers any event of the diagram by its name
+        # reads lines and dispatches the events by their names (events/ of a declaration)
         self.input_events = _flag(data, 'inputEvents', where)
         functions = self.loop + ([self.init] if self.init is not None else [])
         for function in functions:
@@ -490,8 +490,6 @@ class Platform:
             raise ManifestError("{}: no id".format(path))
         self.language = data.get('language', 'C')
         self.description = data.get('description', '')
-        # the platform delivers any event of the diagram (a console)
-        self.input_events = bool(data.get('inputEvents', False))
         # the text that ends the input file of a run (an emulator)
         self.run_end = data.get('runEnd')
         if self.run_end is not None and not isinstance(self.run_end, str):

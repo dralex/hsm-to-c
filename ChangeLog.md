@@ -38,8 +38,7 @@ Added:
   repository; a command only, CyberiadaPro makes the projects of the editor;
 - the component fields `optional` (in a program only when its diagram, its
   Init Scripts or a component that is not optional names its functions or
-  events) and `inputEvents` (delivers any event by its name: no warning about
-  the events no component raises);
+  events) and `inputEvents` (dispatches the events typed in by their names);
 - Arduino Uno: the serial port (115200 baud, the events by name) and the pins
   (digital, analog with the 1.1 V reference, PWM), with the functions of the
   micro:bit, optional; the same modules on the Linux console, driven by the
@@ -101,8 +100,10 @@ Changed:
   that runs the diagram;
 - the platform format: `toolchains`, `arduino`, the placeholders `${fqbn}`,
   `${library_dirs}`, `${library_sources}`;
-- the serial port of the micro:bit delivers any event by its name: no warning
-  about the events no component raises;
+- an event no component raises refuses the diagram instead of a warning, naming
+  the nearest event (`TIMER_TICK_1S`: `TIME_TICK_1S?`); the events typed in are
+  listed in `events/` of `CGML_COMPONENT serial` on every platform, the platform
+  field `inputEvents` is gone (the serial module of the console has it);
 - the Debian package describes the micro:bit platform and suggests its tools:
   `gcc-arm-none-eabi`, `libnewlib-arm-none-eabi`, `qemu-system-arm`, `udisks2`;
   it recommends `python3-serial` for the monitor;

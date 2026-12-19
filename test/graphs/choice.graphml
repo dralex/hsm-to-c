@@ -21,6 +21,13 @@ platform/ LinuxConsole
 
 platformLanguage/ C</data>
     </node>
+    <node id="cserialEvents">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_COMPONENT serial</data>
+      <data key="dData">type/ serial
+
+events/ ZERO GO BACK NEXT</data>
+    </node>
     <node id="nInit">
       <data key="dNote">formal</data>
       <data key="dName">Global Initialization</data>
