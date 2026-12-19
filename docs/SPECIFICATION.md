@@ -1,8 +1,8 @@
 # The HSM-to-C Framework Interface Specification
 
 Document version: 0.14 (2026-12-19), an event no component raises refuses the diagram, the
-events typed in are listed in `events/` of the module reading them (`inputEvents` of the
-console module, not of the platform); 0.13 (2026-12-18), the plugin without the action `new`, `hsmc-new` on the command line only;
+events typed in are listed in `events/` of `CGML_COMPONENT serial` on every platform (`inputEvents`
+of the serial module of the console, not of the platform); 0.13 (2026-12-18), the plugin without the action `new`, `hsmc-new` on the command line only;
 0.12 (2026-12-17), the value of a driver parameter given by the wiring (`wiring`,
 several `port`s), the scenario of a session and the sources of the recordings (`record`); 0.11 (2026-12-16), the platforms brought to the editor (`platforms` of the
 plugin, `ignore`); 0.10 (2026-12-14), the corrections made with the code (see Changes from
@@ -252,7 +252,7 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
   "upload": null,
   "run": ["${dir}/${sketch}"],
-  "components": {"timer": {}, "console": {"inputEvents": true}}
+  "components": {"timer": {}, "console": {}, "serial": {"inputEvents": true}}
 }
 ```
 
@@ -467,7 +467,8 @@ The fields of a component, all optional:
   `hsmc-build` checks them with `arduino-cli lib list` for the toolchain
   `arduino-cli` and finds them on disk for `make` and the export;
 * `inputEvents` - `true` when the component reads lines and dispatches the
-  events of the program by their names (a serial port, the console); the events
+  events of the program by their names (a serial port; the console's is its standard
+  input and output); the events
   typed in that no component raises are listed in `events/` of its declaration
   (see The Components of a Diagram);
 * `optional` - `true` when the component is in the program only if the program
@@ -552,8 +553,7 @@ program has the parameters its modules declare, with the values of the
 diagram (a module of the same name and of the same HAL, the platform or the
 project); the others are left out. The instances keep their parameters: the
 console has the drivers of the Arduino Uno. The events of `events/` are read there by the
-module with `inputEvents` of that platform (the console reads `START` of `serial` of an Uno
-diagram).
+module with `inputEvents` of that platform (the serial port of the console).
 
 Refused, the component comment named as the element:
 
@@ -850,8 +850,9 @@ The input lines:
 | `?` | prints the build line `# cyberiada <CYB_BUILD>` |
 | `# ...`, empty | ignored |
 
-A diagram lists the events typed in that no component raises in `events/` of
-`CGML_COMPONENT console` (see The Components of a Diagram). An unknown name prints
+The serial module of the console has `inputEvents`: a diagram lists the events typed in
+that no component raises in `events/` of `CGML_COMPONENT serial`, as on the boards (see The
+Components of a Diagram). An unknown name prints
 `unknown event: NAME` and is skipped, an unknown or malformed `@` line `unknown input: <line>`. With `--session` the lines are not
 echoed and `READY <ms>` (the clock) is printed before every read, so the reader
 knows the step is over.

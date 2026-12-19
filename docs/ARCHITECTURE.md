@@ -79,7 +79,7 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D34 | the data of an instance | the generator writes the configuration (`config`), the run-time data (`state`) and the ids of every driver with instances into `cyb_parts.c`: the drivers keep no fixed limits; the `@<id>` lines of a console reach the driver by `cyb_parts_input()` |
 | D35 | the active level of a part | the driver says which wiring gives which value (`wiring`), the editor finds it in the architecture and writes it into the diagram: the generator still reads the diagram only, a new driver needs no change of the editor |
 | D36 | the recording of a simulator | the scenario is the stream of the `run` session: one protocol for the board and the simulator, the lines of the program as `line`; the one-shot `scenario` mixes them with the log of the build |
-| D37 | the events of a diagram | a trigger is an event a module, a driver or a project component raises, or one typed in that `events/` of the module reading the input lists (`CGML_COMPONENT serial`, `console`); any other refuses the diagram, naming the nearest event: a misspelt `TIMER_TICK_1S` no longer waits for the serial port in silence |
+| D37 | the events of a diagram | a trigger is an event a module, a driver or a project component raises, or one typed in that `events/` of the module reading the input lists (`CGML_COMPONENT serial` on every platform, the console's being its standard input); any other refuses the diagram, naming the nearest event: a misspelt `TIMER_TICK_1S` no longer waits for the serial port in silence |
 
 ## The model
 
