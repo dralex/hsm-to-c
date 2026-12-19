@@ -49,25 +49,25 @@ platformLanguage/ C</data>
     <node id="n1">
       <data key="dName">Listen</data>
       <data key="dData">entry/
-hal_radio_group(1);
-hal_display_symbol(&quot;☺&quot;);
+radio.group(1);
+display.symbol(&quot;☺&quot;);
 
 buttonA.CLICK/
-hal_radio_send_string(&quot;♥&quot;);
+radio.send_string(&quot;♥&quot;);
 
 buttonB.CLICK/
-hal_radio_send_number(hal_random(1, 6));
+radio.send_number(sensors.random(1, 6));
 
 GESTURE_SHAKE/
-hal_radio_send_value(&quot;shake&quot;, hal_accel_strength());
+radio.send_value(&quot;shake&quot;, motion.accel_strength());
 
 RADIO_RECEIVED/
-if (hal_radio_type() == CYB_RADIO_STRING) {
-    hal_display_scroll(hal_radio_string(), 0);
-} else if (hal_radio_type() == CYB_RADIO_NUMBER) {
-    hal_display_number(hal_radio_number());
+if (radio.type() == CYB_RADIO_STRING) {
+    display.scroll(radio.string(), 0);
+} else if (radio.type() == CYB_RADIO_NUMBER) {
+    display.number(radio.number());
 } else {
-    hal_display_symbol(&quot;!&quot;);
+    display.symbol(&quot;!&quot;);
 }
 </data>
       <data key="dGeometry">

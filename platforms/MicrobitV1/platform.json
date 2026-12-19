@@ -15,8 +15,8 @@
   "drive": {"label": "MICROBIT", "marker": "DETAILS.TXT", "file": "${sketch}.hex", "usb": ["0d28:0204"]},
   "display": {
     "glyphs": "glyphs.txt",
-    "pictures": ["hal_display_show", "hal_image"],
-    "texts": ["hal_display_symbol", "hal_image_symbol", "hal_display_scroll", "hal_display_animate"]
+    "pictures": ["display.show", "display.image_of"],
+    "texts": ["display.symbol", "display.image_symbol", "display.scroll", "display.animate"]
   },
   "runEnd": "\u0004",
   "toolchains": [
@@ -35,11 +35,11 @@
     }
   ],
   "components": {
-    "timer": {
-      "importFiles": ["cyb_timer.h"],
-      "buildFiles": ["cyb_timer.h", "cyb_timer.c"],
-      "initializationFunction": "cyb_timer_init",
-      "loopActions": ["cyb_timer_update"],
+    "clock": {
+      "importFiles": ["cyb_clock.h"],
+      "buildFiles": ["cyb_clock.h", "cyb_clock.c"],
+      "initializationFunction": "cyb_clock_init",
+      "loopActions": ["cyb_clock_update"],
       "parameters": {
         "tickMs": {"macro": "CYB_TICK_MS", "type": "unsigned long", "default": 100,
                    "description": "the period of TIME_TICK, ms"}
@@ -48,17 +48,10 @@
         "TIME_TICK": {"description": "every CYB_TICK_MS (100) ms"},
         "TIME_TICK_1S": {"description": "every second"},
         "TIME_TICK_1M": {"description": "every minute"},
-        "TIME_TICK_1H": {"description": "every hour"},
-        "TIMER_ELAPSED": {"description": "the timer started by hal_timer_start() ran out"}
+        "TIME_TICK_1H": {"description": "every hour"}
       },
       "methods": {
-        "hal_timer_start": {
-          "parameters": [{"name": "ms", "type": "unsigned long"}],
-          "description": "start the one-shot timer, restart a running one"
-        },
-        "hal_timer_stop": {"description": "stop the timer, no TIMER_ELAPSED"},
-        "hal_timer_left": {"returns": "unsigned long", "description": "the ms left, 0 when stopped"},
-        "hal_time": {"returns": "unsigned long", "description": "the ms since the start"}
+        "now": {"returns": "unsigned long", "call": "hal_time()", "description": "the ms since the start"}
       }
     },
     "serial": {
@@ -68,12 +61,12 @@
       "initializationFunction": "cyb_serial_init",
       "loopActions": ["cyb_serial_update"],
       "methods": {
-        "hal_print": {
+        "print": {"call": "hal_print(s)",
           "parameters": [{"name": "s", "type": "const char *"}],
           "description": "print the text on the USB serial port"
         },
-        "hal_print_int": {"parameters": [{"name": "v", "type": "long"}], "description": "print the number"},
-        "hal_println": {
+        "print_int": {"call": "hal_print_int(v)", "parameters": [{"name": "v", "type": "long"}], "description": "print the number"},
+        "println": {"call": "hal_println(s)",
           "parameters": [{"name": "s", "type": "const char *"}],
           "description": "print the text and a line end"
         }
@@ -92,31 +85,31 @@
       },
       "signals": {"DISPLAY_DONE": {"description": "a scroll or an animation ended by itself"}},
       "methods": {
-        "hal_display_show": {
+        "show": {"call": "hal_display_show(picture)",
           "parameters": [{"name": "picture", "type": "const char *"}],
           "description": "show the picture: '#' on, '.' off, row by row"
         },
-        "hal_display_symbol": {
+        "symbol": {"call": "hal_display_symbol(ch)",
           "parameters": [{"name": "ch", "type": "const char *"}],
           "description": "show the glyph of the character: \"♥\", \"→\", \"A\""
         },
-        "hal_display_scroll": {
+        "scroll": {"call": "hal_display_scroll(text, step_ms)",
           "parameters": [{"name": "text", "type": "const char *"}, {"name": "step_ms", "type": "unsigned long"}],
           "description": "scroll the text, DISPLAY_DONE at the end"
         },
-        "hal_display_animate": {
+        "animate": {"call": "hal_display_animate(symbols, frame_ms)",
           "parameters": [
             {"name": "symbols", "type": "const char *"},
             {"name": "frame_ms", "type": "unsigned long"}
           ],
           "description": "the glyphs one after another, DISPLAY_DONE after the last"
         },
-        "hal_display_number": {
+        "number": {"call": "hal_display_number(n)",
           "parameters": [{"name": "n", "type": "long"}],
           "description": "one character shown, a longer number scrolled"
         },
-        "hal_display_image": {"parameters": [{"name": "image", "type": "CybImage"}], "description": "show the image"},
-        "hal_display_pixel": {
+        "image": {"call": "hal_display_image(image)", "parameters": [{"name": "image", "type": "CybImage"}], "description": "show the image"},
+        "pixel": {"call": "hal_display_pixel(x, y, on)",
           "parameters": [
             {"name": "x", "type": "int"},
             {"name": "y", "type": "int"},
@@ -124,27 +117,27 @@
           ],
           "description": "set a pixel"
         },
-        "hal_display_get_pixel": {
+        "get_pixel": {"call": "hal_display_get_pixel(x, y)",
           "parameters": [{"name": "x", "type": "int"}, {"name": "y", "type": "int"}],
           "returns": "int",
           "description": "1 when the pixel is on"
         },
-        "hal_display_clear": {"description": "all pixels off"},
-        "hal_display_stop": {"description": "end the scroll or the animation, no DISPLAY_DONE"},
-        "hal_display_brightness": {"parameters": [{"name": "level", "type": "int"}], "description": "0 (dark) to 9"},
-        "hal_display_off": {"description": "free the column pins for the edge connector"},
-        "hal_display_on": {"description": "take the column pins back"},
-        "hal_image": {
+        "clear": {"call": "hal_display_clear()", "description": "all pixels off"},
+        "stop": {"call": "hal_display_stop()", "description": "end the scroll or the animation, no DISPLAY_DONE"},
+        "brightness": {"call": "hal_display_brightness(level)", "parameters": [{"name": "level", "type": "int"}], "description": "0 (dark) to 9"},
+        "off": {"call": "hal_display_off()", "description": "free the column pins for the edge connector"},
+        "on": {"call": "hal_display_on()", "description": "take the column pins back"},
+        "image_of": {"call": "hal_image(picture)",
           "parameters": [{"name": "picture", "type": "const char *"}],
           "returns": "CybImage",
           "description": "the image of the picture"
         },
-        "hal_image_symbol": {
+        "image_symbol": {"call": "hal_image_symbol(ch)",
           "parameters": [{"name": "ch", "type": "const char *"}],
           "returns": "CybImage",
           "description": "the image of the glyph"
         },
-        "hal_image_shift": {
+        "image_shift": {"call": "hal_image_shift(image, dx, dy)",
           "parameters": [
             {"name": "image", "type": "CybImage"},
             {"name": "dx", "type": "int"},
@@ -174,39 +167,39 @@
         "TONE_DONE": {"description": "the tone of hal_pin_tone() has played its time"}
       },
       "methods": {
-        "hal_pin_write": {
+        "write": {"call": "hal_pin_write(pin, value)",
           "parameters": [{"name": "pin", "type": "int"}, {"name": "value", "type": "int"}],
           "description": "an output, 0 or 1"
         },
-        "hal_pin_read": {
+        "read": {"call": "hal_pin_read(pin)",
           "parameters": [{"name": "pin", "type": "int"}],
           "returns": "int",
           "description": "an input, 0 or 1"
         },
-        "hal_pin_pull": {
+        "pull": {"call": "hal_pin_pull(pin, pull)",
           "parameters": [{"name": "pin", "type": "int"}, {"name": "pull", "type": "int"}],
           "description": "CYB_PULL_NONE, CYB_PULL_UP, CYB_PULL_DOWN"
         },
-        "hal_pin_analog_read": {
+        "analog_read": {"call": "hal_pin_analog_read(pin)",
           "parameters": [{"name": "pin", "type": "int"}],
           "returns": "int",
           "description": "0..1023 of the reference on P0-P4, P10; -1 on the others"
         },
-        "hal_analog_reference": {
+        "analog_reference": {"call": "hal_analog_reference(ref)",
           "parameters": [{"name": "ref", "type": "int"}],
           "description": "CYB_REF_DEFAULT (the supply), CYB_REF_INTERNAL (1.2 V band gap)"
         },
-        "hal_pin_analog_write": {
+        "analog_write": {"call": "hal_pin_analog_write(pin, value)",
           "parameters": [{"name": "pin", "type": "int"}, {"name": "value", "type": "int"}],
           "returns": "int",
           "description": "PWM 0..1023, 3 pins at most; -1 for a fourth"
         },
-        "hal_pin_servo": {
+        "servo": {"call": "hal_pin_servo(pin, degrees)",
           "parameters": [{"name": "pin", "type": "int"}, {"name": "degrees", "type": "int"}],
           "returns": "int",
           "description": "a servo pulse for 0-180 degrees"
         },
-        "hal_pin_tone": {
+        "tone": {"call": "hal_pin_tone(pin, hz, ms)",
           "parameters": [
             {"name": "pin", "type": "int"},
             {"name": "hz", "type": "unsigned long"},
@@ -214,7 +207,7 @@
           ],
           "description": "a square wave, TONE_DONE after ms (0: until stopped)"
         },
-        "hal_pin_tone_stop": {"description": "end the tone, no TONE_DONE"}
+        "tone_stop": {"call": "hal_pin_tone_stop()", "description": "end the tone, no TONE_DONE"}
       }
     },
     "sensors": {
@@ -222,8 +215,8 @@
       "buildFiles": ["cyb_sensors.h", "cyb_sensors.c"],
       "initializationFunction": "cyb_sensors_init",
       "methods": {
-        "hal_temperature": {"returns": "int", "description": "the temperature of the chip, degrees Celsius"},
-        "hal_random": {
+        "temperature": {"call": "hal_temperature()", "returns": "int", "description": "the temperature of the chip, degrees Celsius"},
+        "random": {"call": "hal_random(min, max)",
           "parameters": [{"name": "min", "type": "long"}, {"name": "max", "type": "long"}],
           "returns": "long",
           "description": "a uniform number of min..max"
@@ -252,19 +245,19 @@
         "GESTURE_FACE_DOWN": {"description": "the screen down"}
       },
       "methods": {
-        "hal_accel_x": {"returns": "int", "description": "the acceleration along x, mg"},
-        "hal_accel_y": {"returns": "int", "description": "the acceleration along y, mg"},
-        "hal_accel_z": {"returns": "int", "description": "the acceleration along z, mg"},
-        "hal_accel_strength": {"returns": "int", "description": "the magnitude of the acceleration, mg"},
-        "hal_pitch": {"returns": "int", "description": "the pitch, degrees"},
-        "hal_roll": {"returns": "int", "description": "the roll, degrees"},
-        "hal_compass_heading": {
+        "accel_x": {"call": "hal_accel_x()", "returns": "int", "description": "the acceleration along x, mg"},
+        "accel_y": {"call": "hal_accel_y()", "returns": "int", "description": "the acceleration along y, mg"},
+        "accel_z": {"call": "hal_accel_z()", "returns": "int", "description": "the acceleration along z, mg"},
+        "accel_strength": {"call": "hal_accel_strength()", "returns": "int", "description": "the magnitude of the acceleration, mg"},
+        "pitch": {"call": "hal_pitch()", "returns": "int", "description": "the pitch, degrees"},
+        "roll": {"call": "hal_roll()", "returns": "int", "description": "the roll, degrees"},
+        "compass_heading": {"call": "hal_compass_heading()",
           "returns": "int",
           "description": "0..359 degrees from the magnetic north; -1 until calibrated"
         },
-        "hal_compass_calibrated": {"returns": "int", "description": "1 when the board has been turned around enough"},
-        "hal_compass_reset": {"description": "forget the calibration"},
-        "hal_motion_chip": {"returns": "const char *", "description": "the sensor found"}
+        "compass_calibrated": {"call": "hal_compass_calibrated()", "returns": "int", "description": "1 when the board has been turned around enough"},
+        "compass_reset": {"call": "hal_compass_reset()", "description": "forget the calibration"},
+        "chip": {"call": "hal_motion_chip()", "returns": "const char *", "description": "the sensor found"}
       }
     },
     "radio": {
@@ -278,25 +271,25 @@
       },
       "signals": {"RADIO_RECEIVED": {"description": "a packet of the group is received"}},
       "methods": {
-        "hal_radio_group": {"parameters": [{"name": "group", "type": "int"}], "description": "the group, 0..255"},
-        "hal_radio_power": {"parameters": [{"name": "level", "type": "int"}], "description": "0..7: -30 to +4 dBm"},
-        "hal_radio_off": {"description": "stop the receiver"},
-        "hal_radio_send_number": {"parameters": [{"name": "value", "type": "long"}], "description": "send a number"},
-        "hal_radio_send_string": {
+        "group": {"call": "hal_radio_group(group)", "parameters": [{"name": "group", "type": "int"}], "description": "the group, 0..255"},
+        "power": {"call": "hal_radio_power(level)", "parameters": [{"name": "level", "type": "int"}], "description": "0..7: -30 to +4 dBm"},
+        "off": {"call": "hal_radio_off()", "description": "stop the receiver"},
+        "send_number": {"call": "hal_radio_send_number(value)", "parameters": [{"name": "value", "type": "long"}], "description": "send a number"},
+        "send_string": {"call": "hal_radio_send_string(s)",
           "parameters": [{"name": "s", "type": "const char *"}],
           "description": "send a string, 19 bytes at most"
         },
-        "hal_radio_send_value": {
+        "send_value": {"call": "hal_radio_send_value(name, value)",
           "parameters": [{"name": "name", "type": "const char *"}, {"name": "value", "type": "long"}],
           "description": "send a name (8 bytes at most) and a number"
         },
-        "hal_radio_type": {"returns": "int", "description": "CYB_RADIO_NUMBER, CYB_RADIO_VALUE, CYB_RADIO_STRING"},
-        "hal_radio_number": {"returns": "long", "description": "the number of the packet"},
-        "hal_radio_string": {"returns": "const char *", "description": "the string of the packet"},
-        "hal_radio_name": {"returns": "const char *", "description": "the name of a value"},
-        "hal_radio_rssi": {"returns": "int", "description": "the signal strength, dBm"},
-        "hal_radio_sender": {"returns": "long", "description": "the serial of the sender, 0 when not sent"},
-        "hal_radio_time": {"returns": "long", "description": "the time of the sender, ms"}
+        "type": {"call": "hal_radio_type()", "returns": "int", "description": "CYB_RADIO_NUMBER, CYB_RADIO_VALUE, CYB_RADIO_STRING"},
+        "number": {"call": "hal_radio_number()", "returns": "long", "description": "the number of the packet"},
+        "string": {"call": "hal_radio_string()", "returns": "const char *", "description": "the string of the packet"},
+        "name": {"call": "hal_radio_name()", "returns": "const char *", "description": "the name of a value"},
+        "rssi": {"call": "hal_radio_rssi()", "returns": "int", "description": "the signal strength, dBm"},
+        "sender": {"call": "hal_radio_sender()", "returns": "long", "description": "the serial of the sender, 0 when not sent"},
+        "time": {"call": "hal_radio_time()", "returns": "long", "description": "the time of the sender, ms"}
       }
     }
   },
@@ -368,6 +361,25 @@
                         "description": "0..1023 of the reference"},
         "analog_write": {"parameters": [{"name": "value", "type": "int"}], "returns": "int",
                          "call": "hal_pin_analog_write(${pin}, value)", "description": "PWM 0..1023"}
+      }
+    },
+    "timer": {
+      "description": "a timer of the program, no element: ELAPSED once or every period",
+      "software": true,
+      "importFiles": ["cyb_timer.h"],
+      "buildFiles": ["cyb_timer.h", "cyb_timer.c"],
+      "config": "CybTimerConfig",
+      "state": "CybTimerState",
+      "initializationFunction": "cyb_timer_init",
+      "events": {"ELAPSED": {"description": "the time has run out"}},
+      "methods": {
+        "start": {"parameters": [{"name": "ms", "type": "unsigned long"}],
+                  "call": "cyb_timer_start(${index}, ms)", "description": "ELAPSED once, ms later; restarts a running timer"},
+        "every": {"parameters": [{"name": "ms", "type": "unsigned long"}],
+                  "call": "cyb_timer_every(${index}, ms)", "description": "ELAPSED every ms, the first ms later; 0 is start(0)"},
+        "stop": {"call": "cyb_timer_stop(${index})", "description": "no ELAPSED until started again"},
+        "left": {"returns": "unsigned long", "call": "cyb_timer_left(${index})",
+                 "description": "the ms to the next ELAPSED, 0 when stopped"}
       }
     }
   },

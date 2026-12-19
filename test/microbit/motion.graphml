@@ -35,7 +35,7 @@ events/ READ COMPASS RESET</data>
 
 static void gesture(const char *name)
 {
-    printf("%s at %lu\n", name, hal_time());
+    printf("%s at %lu\n", name, clock.now());
 }</data>
     </node>
     <node id="n0">
@@ -44,7 +44,7 @@ static void gesture(const char *name)
     <node id="n1">
       <data key="dName">Watch</data>
       <data key="dData">entry/
-printf("chip %s\n", hal_motion_chip());
+printf("chip %s\n", motion.chip());
 
 GESTURE_SHAKE/
 gesture("shake");
@@ -71,19 +71,19 @@ GESTURE_FACE_DOWN/
 gesture("face down");
 
 READ/
-printf("x %d", hal_accel_x());
-printf(" y %d", hal_accel_y());
-printf(" z %d", hal_accel_z());
-printf(" strength %d", hal_accel_strength());
-printf(" pitch %d", hal_pitch());
-printf(" roll %d\n", hal_roll());
+printf("x %d", motion.accel_x());
+printf(" y %d", motion.accel_y());
+printf(" z %d", motion.accel_z());
+printf(" strength %d", motion.accel_strength());
+printf(" pitch %d", motion.pitch());
+printf(" roll %d\n", motion.roll());
 
 COMPASS/
-printf("calibrated %d", hal_compass_calibrated());
-printf(" heading %d\n", hal_compass_heading());
+printf("calibrated %d", motion.compass_calibrated());
+printf(" heading %d\n", motion.compass_heading());
 
 RESET/
-hal_compass_reset();</data>
+motion.compass_reset();</data>
     </node>
     <edge id="e0" source="n0" target="n1"/>
   </graph>

@@ -1,7 +1,7 @@
 {
   "id": "ArduinoUno",
   "language": "C",
-  "description": "Arduino Uno (ATmega328P): built by arduino-cli or by make with the Ubuntu packages; the timer, the USB serial port, the pins; the drivers of the buttons, the LEDs, the named pins and the LCD 1602",
+  "description": "Arduino Uno (ATmega328P): built by arduino-cli or by make with the Ubuntu packages; the clock, the timers, the USB serial port, the pins; the drivers of the buttons, the LEDs, the named pins and the LCD 1602",
   "files": ["cyb_trace.h"],
   "templates": {"main.ino.in": "${sketch}.ino"},
   "arduino": {"board": "Arduino Uno", "fqbn": "arduino:avr:uno",
@@ -27,11 +27,11 @@
   "run": null,
   "runOn": "LinuxConsole",
   "components": {
-    "timer": {
-      "importFiles": ["cyb_timer.h"],
-      "buildFiles": ["cyb_timer.h", "cyb_timer.c"],
-      "initializationFunction": "cyb_timer_init",
-      "loopActions": ["cyb_timer_update"],
+    "clock": {
+      "importFiles": ["cyb_clock.h"],
+      "buildFiles": ["cyb_clock.h", "cyb_clock.c"],
+      "initializationFunction": "cyb_clock_init",
+      "loopActions": ["cyb_clock_update"],
       "parameters": {
         "tickMs": {"macro": "CYB_TICK_MS", "type": "unsigned long", "default": 100,
                    "description": "the period of TIME_TICK, ms"}
@@ -40,15 +40,10 @@
         "TIME_TICK": {"description": "every CYB_TICK_MS (100) ms"},
         "TIME_TICK_1S": {"description": "every second"},
         "TIME_TICK_1M": {"description": "every minute"},
-        "TIME_TICK_1H": {"description": "every hour"},
-        "TIMER_ELAPSED": {"description": "the timer started by hal_timer_start() ran out"}
+        "TIME_TICK_1H": {"description": "every hour"}
       },
       "methods": {
-        "hal_timer_start": {"parameters": [{"name": "ms", "type": "unsigned long"}],
-                            "description": "start the one-shot timer, restart a running one"},
-        "hal_timer_stop": {"description": "stop the timer, no TIMER_ELAPSED"},
-        "hal_timer_left": {"returns": "unsigned long", "description": "the ms left, 0 when stopped"},
-        "hal_time": {"returns": "unsigned long", "description": "the ms since the start"}
+        "now": {"returns": "unsigned long", "call": "hal_time()", "description": "the ms since the start"}
       }
     },
     "serial": {
@@ -63,12 +58,12 @@
                  "description": "the speed of the port, baud"}
       },
       "methods": {
-        "hal_print": {
+        "print": {"call": "hal_print(s)",
           "parameters": [{"name": "s", "type": "const char *"}],
           "description": "print the text on the USB serial port"
         },
-        "hal_print_int": {"parameters": [{"name": "v", "type": "long"}], "description": "print the number"},
-        "hal_println": {
+        "print_int": {"call": "hal_print_int(v)", "parameters": [{"name": "v", "type": "long"}], "description": "print the number"},
+        "println": {"call": "hal_println(s)",
           "parameters": [{"name": "s", "type": "const char *"}],
           "description": "print the text and a line end"
         }
@@ -79,26 +74,26 @@
       "importFiles": ["cyb_pins.h"],
       "buildFiles": ["cyb_pins.h", "cyb_pins.c"],
       "methods": {
-        "hal_pin_write": {
+        "write": {"call": "hal_pin_write(pin, value)",
           "parameters": [{"name": "pin", "type": "int"}, {"name": "value", "type": "int"}],
           "description": "an output, 0 or 1"
         },
-        "hal_pin_read": {"parameters": [{"name": "pin", "type": "int"}], "returns": "int", "description": "an input, 0 or 1"},
-        "hal_pin_pull": {
+        "read": {"call": "hal_pin_read(pin)", "parameters": [{"name": "pin", "type": "int"}], "returns": "int", "description": "an input, 0 or 1"},
+        "pull": {"call": "hal_pin_pull(pin, pull)",
           "parameters": [{"name": "pin", "type": "int"}, {"name": "pull", "type": "int"}],
           "description": "CYB_PULL_NONE, CYB_PULL_UP; CYB_PULL_DOWN is none"
         },
-        "hal_pin_analog_read": {
+        "analog_read": {"call": "hal_pin_analog_read(pin)",
           "parameters": [{"name": "pin", "type": "int"}],
           "returns": "int",
           "description": "0..1023 of the reference on A0-A5 (0-5 or 14-19); -1 on the others"
         },
-        "hal_pin_analog_write": {
+        "analog_write": {"call": "hal_pin_analog_write(pin, value)",
           "parameters": [{"name": "pin", "type": "int"}, {"name": "value", "type": "int"}],
           "returns": "int",
           "description": "PWM 0..1023 on 3, 5, 6, 9, 10, 11; -1 on the others"
         },
-        "hal_analog_reference": {
+        "analog_reference": {"call": "hal_analog_reference(ref)",
           "parameters": [{"name": "ref", "type": "int"}],
           "description": "CYB_REF_DEFAULT (the supply, 5 V), CYB_REF_INTERNAL (1.1 V)"
         }
@@ -203,6 +198,25 @@
         "backlight": {"parameters": [{"name": "on", "type": "int"}],
                       "call": "cyb_lcd1602_i2c_backlight(${index}, on)",
                       "description": "the backlight on or off"}
+      }
+    },
+    "timer": {
+      "description": "a timer of the program, no element: ELAPSED once or every period",
+      "software": true,
+      "importFiles": ["cyb_timer.h"],
+      "buildFiles": ["cyb_timer.h", "cyb_timer.c"],
+      "config": "CybTimerConfig",
+      "state": "CybTimerState",
+      "initializationFunction": "cyb_timer_init",
+      "events": {"ELAPSED": {"description": "the time has run out"}},
+      "methods": {
+        "start": {"parameters": [{"name": "ms", "type": "unsigned long"}],
+                  "call": "cyb_timer_start(${index}, ms)", "description": "ELAPSED once, ms later; restarts a running timer"},
+        "every": {"parameters": [{"name": "ms", "type": "unsigned long"}],
+                  "call": "cyb_timer_every(${index}, ms)", "description": "ELAPSED every ms, the first ms later; 0 is start(0)"},
+        "stop": {"call": "cyb_timer_stop(${index})", "description": "no ELAPSED until started again"},
+        "left": {"returns": "unsigned long", "call": "cyb_timer_left(${index})",
+                 "description": "the ms to the next ELAPSED, 0 when stopped"}
       }
     }
   },

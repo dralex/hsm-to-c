@@ -321,26 +321,26 @@ def test_display_literals(work):
     problems and their elements."""
     display = places.load_platform('MicrobitV1', []).display
     font = microbit.load(display['glyphs'])
-    found = microbit.literals('hal_display_show(".#.#." \n "\x23#\043#." , 1); hal_image(x);',
+    found = microbit.literals('display.show(".#.#." \n "\x23#\043#." , 1); display.image_of(x);',
                               display['pictures'])
-    if found != [('hal_display_show', b'.#.#.####.')]:
+    if found != [('display.show', b'.#.#.####.')]:
         return 'the literals: {}'.format(found)
-    text = ('hal_display_show("#####" "#####");\nhal_display_show(".#.#. ##### ##### .###. '
-            '..x..");\nhal_display_scroll("Привет ♥ €", 0); hal_display_symbol("\\xE2\\x99");'
-            '\nhal_display_animate(frames, 50);')
+    text = ('display.show("#####" "#####");\ndisplay.show(".#.#. ##### ##### .###. '
+            '..x..");\ndisplay.scroll("Привет ♥ €", 0); display.symbol("\\xE2\\x99");'
+            '\ndisplay.animate(frames, 50);')
     problems = microbit.check(text, display, font)
-    expected = ['hal_display_show: 10 pixels, 25 expected',
-                "hal_display_show: 'x' not a pixel (# or .)",
-                'hal_display_show: 24 pixels, 25 expected',
-                "hal_display_scroll: no glyph for '€' (U+20AC)",
-                'hal_display_symbol: the text is not UTF-8']
+    expected = ['display.show: 10 pixels, 25 expected',
+                "display.show: 'x' not a pixel (# or .)",
+                'display.show: 24 pixels, 25 expected',
+                "display.scroll: no glyph for '€' (U+20AC)",
+                'display.symbol: the text is not UTF-8']
     if problems != expected:
         return 'the problems: {}'.format(problems)
     with open(os.path.join(testenv.TEST_DIR, 'microbit', 'display.graphml'),
               encoding='utf-8') as source:
         diagram = source.read()
     path = os.path.join(work, 'glyph.graphml')
-    write(path, diagram.replace('hal_display_symbol("i");', 'hal_display_symbol("€");'))
+    write(path, diagram.replace('display.symbol("i");', 'display.symbol("€");'))
     remarks = [w for w in Generator(path).warnings if 'U+20AC' in w]
     if len(remarks) != 1 or remarks[0].element != 'n2':
         return 'the remark: {}'.format([(w, getattr(w, 'element', None)) for w in remarks])
@@ -481,6 +481,46 @@ def test_optional(work):
     return raises(lambda: load_project(path, PLATFORM, []), ManifestError, 'true or false')
 
 
+def test_objects(work):
+    """The modules as objects over the C of the HAL, an optional module used by its object or
+    its C, a timer part, the names of 0.14 gone, a part named as a module refused (D38)."""
+    text = read(os.path.join(GRAPHS, 'timer.graphml'))
+    elapsed = 'printf("elapsed at %lu\\n", clock.now());'
+
+    def generate(name, diagram):
+        path = os.path.join(work, name + '.graphml')
+        write(path, diagram)
+        return Generator(path, platform='ArduinoUno')
+
+    generator = generate('objects', text)
+    header = generator.parts_header()
+    if [c.name for c in generator.components] != ['clock'] or \
+       '} clock = {clock_now};' not in header or '#include "cyb_clock.h"' not in header:
+        return 'the module objects:\n' + header
+    if '} timer = {timer_start, timer_every, timer_stop, timer_left};' not in header or \
+       'cyb_timer_every(0, ms);' not in header or \
+       '{.ELAPSED = timer_ELAPSED_SIG},' not in generator.parts_source():
+        return 'the timer part:\n' + header
+    for name, code in [('object', 'serial.println("x");'), ('c', 'hal_println("x");')]:
+        if 'serial' not in [c.name for c in generate(name, text.replace(elapsed, code)).components]:
+            return 'the serial port used by ' + code
+    for name, old, new, words in [
+            ('gone event', 'timer.ELAPSED/', 'TIMER_ELAPSED/',
+             'TIMER_ELAPSED is gone: a timer part: CGML_COMPONENT timer, type/ timer; '
+             'timer.ELAPSED'),
+            ('gone call', 'timer.start(2500);', 'hal_timer_start(2500);',
+             'hal_timer_start is gone: a timer part'),
+            ('gone parameter', 'type/ timer</data>', 'type/ timer\n\ntickMs/ 50</data>',
+             "the component 'timer': tickMs is gone: of clock"),
+            ('module name', 'CGML_COMPONENT timer</data>', 'CGML_COMPONENT clock</data>',
+             "the component 'clock': 'clock' is the name of a module of ArduinoUno")]:
+        problem = raises(lambda o=old, n=new, k=name: generate(k.replace(' ', '_'), text.replace(o, n)),
+                         GeneratorError, words)
+        if problem:
+            return '{}: {}'.format(name, problem)
+    return None
+
+
 def test_typed_events(work):
     """An event nothing raises refuses the diagram, the nearest event named; events/ of a
     module with inputEvents lists the events typed in (D37)."""
@@ -508,10 +548,10 @@ def test_typed_events(work):
        'serial' not in [c.name for c in generate('uno', uno).components]:
         return 'the events of an Uno diagram on its console'
     for name, diagram, words in [
-            ('timer', text.replace('CGML_COMPONENT serial', 'CGML_COMPONENT timer').replace(
-                'type/ serial', 'type/ timer'), "'timer' reads no events: events/ of serial"),
+            ('clock', text.replace('CGML_COMPONENT serial', 'CGML_COMPONENT clock').replace(
+                'type/ serial', 'type/ clock'), "'clock' reads no events: events/ of serial"),
             ('raised', text.replace(listed, listed + ' TIME_TICK'),
-             "the event 'TIME_TICK' is raised by timer"),
+             "the event 'TIME_TICK' is raised by clock"),
             ('twice', text.replace(listed, listed + ', GO'), "the event 'GO' is listed twice"),
             ('dotted', text.replace(listed, listed + ' ok.CLICK'),
              "the event 'ok.CLICK' is not a C identifier"),
@@ -527,16 +567,16 @@ def test_uno_modules():
     """The optional Uno modules in a program only when its diagram uses them."""
     def generate(diagram):
         return Generator(os.path.join(GRAPHS, diagram), platform='ArduinoUno')
-    cases = [('timer.graphml', ['timer'], []),
-             ('buttons.graphml', ['timer'], ['buttonA', 'buttonB', 'lamp']),
-             ('pins.graphml', ['timer', 'serial', 'pins'], []),
-             ('basic.graphml', ['timer', 'serial'], [])]
+    cases = [('timer.graphml', ['clock'], ['timer']),
+             ('buttons.graphml', ['clock'], ['buttonA', 'buttonB', 'lamp']),
+             ('pins.graphml', ['clock', 'serial', 'pins'], []),
+             ('basic.graphml', ['clock', 'serial'], [])]
     for diagram, expected, instances in cases:
         generator = generate(diagram)
         got = [c.name for c in generator.components]
         if got != expected or [i.id for i in generator.instances] != instances:
             return '{}: {} {}'.format(diagram, got, [i.id for i in generator.instances])
-    if any('_SIG' in s or '.' in s for s in generate('timer.graphml').signals):
+    if any('_SIG' in s or '.' in s for s in generate('basic.graphml').signals):
         return 'an event of an instance left out'
     if any('no component raises' in w for w in generate('basic.graphml').warnings):
         return 'a warning about the events of the serial port'
@@ -604,13 +644,13 @@ def test_components(work):
         return Generator(path, **options)
 
     # a module value, the defaults, a declared module the diagram does not use, the constants
-    generator = generate('set', text, [('timer', 'type/ timer\n\ntickMs/ 500'),
+    generator = generate('set', text, [('clock', 'type/ clock\n\ntickMs/ 500'),
                                        ('serial', 'type/ serial'),
                                        ('constants', 'type/ constants\n\nK_UV/ 4883L\n\nN/ 3')])
     config = generator.config_header()
     parts = generator.parts_source()
     if '#define CYB_TICK_MS 500UL' not in config or \
-       '/* timer: CGML_COMPONENT timer */' not in config or \
+       '/* clock: CGML_COMPONENT clock */' not in config or \
        '#define K_UV 4883L' not in config or '#define N 3' not in config or \
        'serial' not in [c.name for c in generator.components] or \
        '/* buttonA (button): The button A */' not in parts or \
@@ -651,7 +691,7 @@ def test_components(work):
                                                     for i in generator.instances])
     cases = [('retarget', read(BASIC), [('display', 'type/ lcd1602-i2c')], {'platform': 'MicrobitV1'},
               "'lcd1602-i2c' is neither a component nor a driver of MicrobitV1"),
-             ('ident', text, [('keys', 'type/ timer')], {}, 'the identifier is the type'),
+             ('ident', text, [('keys', 'type/ clock')], {}, 'the identifier is the type'),
              ('type', text, [('lcd', 'type/ lcd')], {},
               "'lcd' is neither a component nor a driver of LinuxConsole"),
              ('name', text, [('ok', 'type/ button\n\npin/ 7\n\npinC/ 4')], {},
@@ -815,6 +855,7 @@ def main():
                            ('libraries', lambda: test_libraries(work)),
                            ('optional', lambda: test_optional(work)),
                            ('typed events', lambda: test_typed_events(work)),
+                           ('objects', lambda: test_objects(work)),
                            ('uno modules', test_uno_modules),
                            ('parameters', lambda: test_parameters(work)),
                            ('parameter defaults', test_parameter_defaults),

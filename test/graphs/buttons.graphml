@@ -51,7 +51,7 @@ pin/ 13</data>
 
 static void report(const char *name)
 {
-    printf("%s at %lu, A %d B %d\n", name, hal_time(), buttonA.pressed(), buttonB.pressed());
+    printf("%s at %lu, A %d B %d\n", name, clock.now(), buttonA.pressed(), buttonB.pressed());
 }</data>
     </node>
     <node id="n0">

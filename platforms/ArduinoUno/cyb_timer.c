@@ -1,7 +1,8 @@
 /* -----------------------------------------------------------------------------
  * HSM-to-C platform HAL
  *
- * Arduino Uno: the timer, the time events on millis()
+ * The timer parts: ELAPSED once or every period, dispatched by the clock
+ *
  *
  * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
  *
@@ -20,77 +21,71 @@
  *
  * ----------------------------------------------------------------------------- */
 
-#include <Arduino.h>
-#include <stddef.h>
+#include <limits.h>
 
+#include "cyb_clock.h"
 #include "cyb_timer.h"
 #include "sm.h"
 
-/* The periodic events in the order they are dispatched when due together */
-static const unsigned long periods[] = {CYB_TICK_MS, 1000UL, 60000UL, 3600000UL};
-static const CybSignal ticks[] = {TIME_TICK_SIG, TIME_TICK_1S_SIG, TIME_TICK_1M_SIG,
-                                  TIME_TICK_1H_SIG};
-#define TICK_COUNT (sizeof(periods) / sizeof(periods[0]))
+/* a due time reached: the differences survive the wrap of the clock */
+#define REACHED(due, now) ((unsigned long)((now) - (due)) <= ULONG_MAX / 2UL)
 
-/* The starts of the current periods; the differences survive the wrap of millis() */
-static unsigned long starts[TICK_COUNT];
-static unsigned long timer_start;
-static unsigned long timer_length;
-static int timer_running;
-
-static void dispatch(CybSignal sig)
+static int next(unsigned long now, unsigned long *delay)
 {
-    if (!the_sm_finished) {
-        SIGNAL_DISPATCH(&the_sm, sig);
+    int any = 0;
+    for (unsigned i = 0; i < cyb_timer_count; i++) {
+        const CybTimerState *t = &cyb_timer_state[i];
+        if (t->running && (!any || t->due - now < *delay)) {
+            *delay = t->due - now;
+            any = 1;
+        }
+    }
+    return any;
+}
+
+static void fire(unsigned long now)
+{
+    for (unsigned i = 0; i < cyb_timer_count; i++) {
+        CybTimerState *t = &cyb_timer_state[i];
+        if (!t->running || !REACHED(t->due, now)) {
+            continue;
+        }
+        /* before the dispatch: its actions may start the timer again */
+        if (t->period) {
+            t->due += t->period;
+        } else {
+            t->running = 0;
+        }
+        cyb_clock_dispatch(cyb_timer_config[i].ELAPSED);
     }
 }
 
 void cyb_timer_init(void)
 {
-    unsigned long now = millis();
-    for (size_t i = 0; i < TICK_COUNT; i++) {
-        starts[i] = now;
-    }
-    timer_running = 0;
+    cyb_clock_attach(next, fire);
 }
 
-void cyb_timer_update(void)
+void cyb_timer_start(unsigned index, unsigned long ms)
 {
-    unsigned long now = millis();
-    for (size_t i = 0; i < TICK_COUNT; i++) {
-        if (now - starts[i] >= periods[i]) {
-            starts[i] += periods[i];
-            dispatch(ticks[i]);
-        }
-    }
-    if (timer_running && now - timer_start >= timer_length) {
-        timer_running = 0;
-        dispatch(TIMER_ELAPSED_SIG);
-    }
+    cyb_timer_state[index].due = hal_time() + ms;
+    cyb_timer_state[index].period = 0;
+    cyb_timer_state[index].running = 1;
 }
 
-void hal_timer_start(unsigned long ms)
+void cyb_timer_every(unsigned index, unsigned long ms)
 {
-    timer_start = millis();
-    timer_length = ms;
-    timer_running = 1;
+    cyb_timer_start(index, ms);
+    cyb_timer_state[index].period = ms;
 }
 
-void hal_timer_stop(void)
+void cyb_timer_stop(unsigned index)
 {
-    timer_running = 0;
+    cyb_timer_state[index].running = 0;
 }
 
-unsigned long hal_timer_left(void)
+unsigned long cyb_timer_left(unsigned index)
 {
-    unsigned long elapsed = millis() - timer_start;
-    if (!timer_running || elapsed >= timer_length) {
-        return 0;
-    }
-    return timer_length - elapsed;
-}
-
-unsigned long hal_time(void)
-{
-    return millis();
+    const CybTimerState *t = &cyb_timer_state[index];
+    unsigned long now = hal_time();
+    return t->running && !REACHED(t->due, now) ? t->due - now : 0;
 }

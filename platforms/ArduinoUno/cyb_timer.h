@@ -1,7 +1,8 @@
 /* -----------------------------------------------------------------------------
  * HSM-to-C platform HAL
  *
- * Arduino Uno: the timer, the time events on millis()
+ * The timer parts: ELAPSED once or every period, dispatched by the clock
+ *
  *
  * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
  *
@@ -23,26 +24,33 @@
 #ifndef CYB_TIMER_H
 #define CYB_TIMER_H
 
-#include "cyb_config.h"
+#include "hsm.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* The period of TIME_TICK, ms */
-#ifndef CYB_TICK_MS
-#define CYB_TICK_MS 100UL
-#endif
+/* An instance: the signal of its event (cyb_parts.c) */
+typedef struct {
+    CybSignal ELAPSED;
+} CybTimerConfig;
+
+/* The run-time data of an instance, zeroed: stopped */
+typedef struct {
+    unsigned long due;
+    unsigned long period;       /* 0: once */
+    int running;
+} CybTimerState;
+
+extern const CybTimerConfig cyb_timer_config[];
+extern CybTimerState cyb_timer_state[];
+extern const unsigned cyb_timer_count;
 
 void cyb_timer_init(void);
-void cyb_timer_update(void);
-
-/* The one-shot timer: TIMER_ELAPSED when it runs out */
-void hal_timer_start(unsigned long ms);
-void hal_timer_stop(void);
-unsigned long hal_timer_left(void);
-/* The milliseconds since the start */
-unsigned long hal_time(void);
+void cyb_timer_start(unsigned index, unsigned long ms);
+void cyb_timer_every(unsigned index, unsigned long ms);
+void cyb_timer_stop(unsigned index);
+unsigned long cyb_timer_left(unsigned index);
 
 #ifdef __cplusplus
 }

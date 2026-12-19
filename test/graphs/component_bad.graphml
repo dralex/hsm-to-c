@@ -41,10 +41,10 @@ pinC/ 4</data>
     <node id="n1">
       <data key="dName">Idle</data>
       <data key="dData">buttonA.CLICK/
-printf("A click at %lu\n", hal_time());
+printf("A click at %lu\n", clock.now());
 
 buttonA.LONG/
-printf("A long at %lu\n", hal_time());</data>
+printf("A long at %lu\n", clock.now());</data>
     </node>
     <edge id="e0" source="n0" target="n1"/>
   </graph>

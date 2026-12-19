@@ -48,10 +48,10 @@ baud/ 9600</data>
     <node id="n1">
       <data key="dName">Idle</data>
       <data key="dData">buttonA.CLICK/
-hal_println("A click");
+serial.println("A click");
 
 buttonA.LONG/
-hal_println("A long");</data>
+serial.println("A long");</data>
     </node>
     <edge id="e0" source="n0" target="n1"/>
   </graph>

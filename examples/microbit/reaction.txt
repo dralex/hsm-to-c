@@ -8,7 +8,7 @@ EXIT Ready
 ENTER Wait
 DISPLAY ...../...../...../...../.....
 > +3000
-EVENT TIMER_ELAPSED
+EVENT timer.ELAPSED
 EXIT Wait
 ENTER Go
 DISPLAY .#.#./#####/#####/.###./..#..

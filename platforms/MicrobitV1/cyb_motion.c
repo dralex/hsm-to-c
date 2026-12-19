@@ -27,7 +27,7 @@
 #include "cyb_board.h"
 #include "cyb_motion.h"
 #include "cyb_nrf51.h"
-#include "cyb_timer.h"
+#include "cyb_clock.h"
 #include "sm.h"
 
 /* The internal I2C bus */

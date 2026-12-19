@@ -39,8 +39,10 @@ DRIVER_PARAMETER_FIELDS = ('type', 'default', 'optional', 'port', 'wiring', 'sha
 WIRING_CONDITIONS = ('pin', 'power', 'ground')
 WIRING_FIELDS = ('value',) + WIRING_CONDITIONS
 DRIVER_FIELDS = LIST_FIELDS + (FUNCTION_FIELD, PARAMETERS_FIELD, 'config', 'state', 'input',
-                               'events', 'methods', 'name', 'description')
+                               'events', 'methods', 'software', 'name', 'description')
 METHOD_FIELDS = ('returns', 'parameters', 'call', 'description')
+# the C functions a call names
+CALLED = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)\s*\(')
 # the lapki-compiler fields this tool does not use
 IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'name',
                   'description', 'initializationParameters')
@@ -207,6 +209,17 @@ def _parameters(data, where, warnings, driver=False):
             for name, value in parameters.items()}
 
 
+def _module_methods(methods, where, warnings):
+    """The methods of the object of a module (with a call) and the C functions the diagram
+    may call: those of the calls, the other methods by their names."""
+    objects = [Method(n, m, "{}, method '{}'".format(where, n), warnings)
+               for n, m in methods.items() if isinstance(m, dict) and 'call' in m]
+    functions = {n for n, m in methods.items() if not (isinstance(m, dict) and 'call' in m)}
+    for method in objects:
+        functions.update(CALLED.findall(method.call))
+    return objects, functions
+
+
 class Component:
     """A module of the HAL: its files, its calls, its events, its parameters."""
 
@@ -233,7 +246,7 @@ class Component:
         self.loop = values['loopActions']
         self.libraries = values['libraries']
         self.signals = list(values['signals'])
-        self.methods = values['methods']
+        self.methods, self.functions = _module_methods(values['methods'], where, warnings)
         self.init = data.get(FUNCTION_FIELD)
         # in a program only when it is used
         self.optional = _flag(data, 'optional', where)
@@ -254,7 +267,8 @@ class Component:
 
 
 class Method:
-    """A function of the instances of a driver: its C prototype and its call."""
+    """A method of the object of an instance or a module: its C prototype and its
+    call."""
 
     def __init__(self, name, data, where, warnings):
         self.name = name
@@ -303,6 +317,8 @@ class Driver:
         self.config = data.get('config')
         self.state = data.get('state')
         self.input = data.get('input')
+        # no element of an architecture (a timer): for the editors
+        self.software = _flag(data, 'software', where)
         for function in self.loop + [f for f in (self.init, self.config, self.state, self.input)
                                      if f is not None]:
             if not isinstance(function, str) or not C_IDENTIFIER.match(function):

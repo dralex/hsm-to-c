@@ -40,6 +40,11 @@ platform/ MicrobitV1
 
 platformLanguage/ C</data>
     </node>
+    <node id="cTimer">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_COMPONENT timer</data>
+      <data key="dData">type/ timer</data>
+    </node>
     <node id="nInit">
       <data key="dNote">formal</data>
       <data key="dName">Global Initialization</data>
@@ -58,10 +63,10 @@ static unsigned long best;</data>
     <node id="n1">
       <data key="dName">Ready</data>
       <data key="dData">entry/
-hal_display_symbol(&quot;▶&quot;);
+display.symbol(&quot;▶&quot;);
 
 buttonB.CLICK/
-hal_display_number((long)best);
+display.number((long)best);
 </data>
       <data key="dGeometry">
         <rect x="100.000000" y="180.000000" width="460.000000" height="100.000000"/>
@@ -70,8 +75,8 @@ hal_display_number((long)best);
     <node id="n2">
       <data key="dName">Wait</data>
       <data key="dData">entry/
-hal_display_clear();
-hal_timer_start((unsigned long)hal_random(1000, 3000));
+display.clear();
+timer.start((unsigned long)sensors.random(1000, 3000));
 </data>
       <data key="dGeometry">
         <rect x="720.000000" y="180.000000" width="580.000000" height="120.000000"/>
@@ -80,8 +85,8 @@ hal_timer_start((unsigned long)hal_random(1000, 3000));
     <node id="n3">
       <data key="dName">Go</data>
       <data key="dData">entry/
-hal_display_symbol(&quot;♥&quot;);
-start = hal_time();
+display.symbol(&quot;♥&quot;);
+start = clock.now();
 </data>
       <data key="dGeometry">
         <rect x="1100.000000" y="420.000000" width="280.000000" height="120.000000"/>
@@ -90,9 +95,9 @@ start = hal_time();
     <node id="n4">
       <data key="dName">Result</data>
       <data key="dData">entry/
-hal_display_number((long)(hal_time() - start));
-if (best == 0 || hal_time() - start &lt; best) {
-    best = hal_time() - start;
+display.number((long)(clock.now() - start));
+if (best == 0 || clock.now() - start &lt; best) {
+    best = clock.now() - start;
 }
 </data>
       <data key="dGeometry">
@@ -102,9 +107,9 @@ if (best == 0 || hal_time() - start &lt; best) {
     <node id="n5">
       <data key="dName">Early</data>
       <data key="dData">entry/
-hal_timer_stop();
-hal_display_symbol(&quot;✗&quot;);
-hal_pin_tone(0, 220, 400);
+timer.stop();
+display.symbol(&quot;✗&quot;);
+pins.tone(0, 220, 400);
 </data>
       <data key="dGeometry">
         <rect x="720.000000" y="420.000000" width="300.000000" height="130.000000"/>
@@ -131,7 +136,7 @@ hal_pin_tone(0, 220, 400);
       </data>
     </edge>
     <edge id="e2" source="n2" target="n3">
-      <data key="dData">TIMER_ELAPSED/</data>
+      <data key="dData">timer.ELAPSED/</data>
       <data key="dSourcePoint">
         <point x="480.000000" y="120.000000"/>
       </data>

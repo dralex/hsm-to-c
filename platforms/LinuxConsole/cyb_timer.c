@@ -1,7 +1,8 @@
 /* -----------------------------------------------------------------------------
  * HSM-to-C platform HAL
  *
- * The Linux console: the timer, the time events on a virtual or the wall clock
+ * The timer parts: ELAPSED once or every period, dispatched by the clock
+ *
  *
  * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
  *
@@ -20,131 +21,71 @@
  *
  * ----------------------------------------------------------------------------- */
 
-#define _POSIX_C_SOURCE 200809L
+#include <limits.h>
 
-#include <stddef.h>
-#include <time.h>
-
+#include "cyb_clock.h"
 #include "cyb_timer.h"
-#include "cyb_trace.h"
 #include "sm.h"
 
-/* The periodic events in the order they are dispatched when due together */
-static const unsigned long periods[] = {CYB_TICK_MS, 1000UL, 60000UL, 3600000UL};
-static const CybSignal ticks[] = {TIME_TICK_SIG, TIME_TICK_1S_SIG, TIME_TICK_1M_SIG,
-                                  TIME_TICK_1H_SIG};
-#define TICK_COUNT (sizeof(periods) / sizeof(periods[0]))
+/* a due time reached: the differences survive the wrap of the clock */
+#define REACHED(due, now) ((unsigned long)((now) - (due)) <= ULONG_MAX / 2UL)
 
-static unsigned long due[TICK_COUNT];
-static unsigned long now;
-static unsigned long timer_due;
-static int timer_running;
-static int realtime;
-static struct timespec start;
-
-static unsigned long wall(void)
+static int next(unsigned long now, unsigned long *delay)
 {
-    struct timespec ts;
-    long long ms;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    ms = (long long)(ts.tv_sec - start.tv_sec) * 1000LL
-        + (long long)(ts.tv_nsec - start.tv_nsec) / 1000000LL;
-    return (unsigned long)ms;
-}
-
-static void dispatch(CybSignal sig)
-{
-    if (the_sm_finished) {
-        return;
-    }
-    if (sm_signal_used(sig)) {
-        CYB_TRACE_EVENT(sm_signal_name(sig));
-    }
-    SIGNAL_DISPATCH(&the_sm, sig);
-}
-
-static unsigned long next_due(void)
-{
-    unsigned long next = due[0];
-    for (size_t i = 1; i < TICK_COUNT; i++) {
-        if (due[i] < next) {
-            next = due[i];
+    int any = 0;
+    for (unsigned i = 0; i < cyb_timer_count; i++) {
+        const CybTimerState *t = &cyb_timer_state[i];
+        if (t->running && (!any || t->due - now < *delay)) {
+            *delay = t->due - now;
+            any = 1;
         }
     }
-    if (timer_running && timer_due < next) {
-        next = timer_due;
-    }
-    return next;
+    return any;
 }
 
-static void fire(void)
+static void fire(unsigned long now)
 {
-    for (size_t i = 0; i < TICK_COUNT; i++) {
-        if (due[i] <= now) {
-            due[i] += periods[i];
-            dispatch(ticks[i]);
+    for (unsigned i = 0; i < cyb_timer_count; i++) {
+        CybTimerState *t = &cyb_timer_state[i];
+        if (!t->running || !REACHED(t->due, now)) {
+            continue;
         }
+        /* before the dispatch: its actions may start the timer again */
+        if (t->period) {
+            t->due += t->period;
+        } else {
+            t->running = 0;
+        }
+        cyb_clock_dispatch(cyb_timer_config[i].ELAPSED);
     }
-    if (timer_running && timer_due <= now) {
-        timer_running = 0;
-        dispatch(TIMER_ELAPSED_SIG);
-    }
-}
-
-static void advance_to(unsigned long target)
-{
-    unsigned long next;
-    while ((next = next_due()) <= target) {
-        now = next;
-        fire();
-    }
-    now = target;
 }
 
 void cyb_timer_init(void)
 {
-    clock_gettime(CLOCK_MONOTONIC, &start);
-    now = 0;
-    for (size_t i = 0; i < TICK_COUNT; i++) {
-        due[i] = periods[i];
-    }
-    timer_running = 0;
+    cyb_clock_attach(next, fire);
 }
 
-void cyb_timer_update(void)
+void cyb_timer_start(unsigned index, unsigned long ms)
 {
-    if (realtime) {
-        advance_to(wall());
-    }
+    cyb_timer_state[index].due = hal_time() + ms;
+    cyb_timer_state[index].period = 0;
+    cyb_timer_state[index].running = 1;
 }
 
-void cyb_timer_advance(unsigned long ms)
+void cyb_timer_every(unsigned index, unsigned long ms)
 {
-    advance_to(now + ms);
+    cyb_timer_start(index, ms);
+    cyb_timer_state[index].period = ms;
 }
 
-void cyb_timer_realtime(int on)
+void cyb_timer_stop(unsigned index)
 {
-    realtime = on;
+    cyb_timer_state[index].running = 0;
 }
 
-void hal_timer_start(unsigned long ms)
+unsigned long cyb_timer_left(unsigned index)
 {
-    timer_due = now + ms;
-    timer_running = 1;
-}
-
-void hal_timer_stop(void)
-{
-    timer_running = 0;
-}
-
-unsigned long hal_timer_left(void)
-{
-    return timer_running ? timer_due - now : 0;
-}
-
-unsigned long hal_time(void)
-{
-    return now;
+    const CybTimerState *t = &cyb_timer_state[index];
+    unsigned long now = hal_time();
+    return t->running && !REACHED(t->due, now) ? t->due - now : 0;
 }

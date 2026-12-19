@@ -32,7 +32,7 @@
 #include "cyb_console.h"
 #include "cyb_parts.h"
 #include "cyb_pins.h"
-#include "cyb_timer.h"
+#include "cyb_clock.h"
 #include "cyb_trace.h"
 #include "sm.h"
 
@@ -87,7 +87,7 @@ void cyb_console_init(void)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
     CybHsm_on_error = &on_error;
-    cyb_timer_realtime(realtime);
+    cyb_clock_realtime(realtime);
 }
 
 /* The @ line without @: 0 when unknown or malformed */
@@ -130,7 +130,7 @@ static void handle(char *line)
         } else if (realtime) {
             printf("time steps need the virtual clock\n");
         } else {
-            cyb_timer_advance(ms);
+            cyb_clock_advance(ms);
         }
         return;
     }

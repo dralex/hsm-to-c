@@ -21,7 +21,7 @@
  * ----------------------------------------------------------------------------- */
 
 #include "cyb_button.h"
-#include "cyb_timer.h"
+#include "cyb_clock.h"
 #include "sm.h"
 
 static int level(unsigned i)

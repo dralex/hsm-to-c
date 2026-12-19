@@ -27,7 +27,7 @@
 #include "cyb_nrf51.h"
 #include "cyb_radio.h"
 #include "cyb_serial.h"
-#include "cyb_timer.h"
+#include "cyb_clock.h"
 #include "sm.h"
 
 /* The frame of the DAL: the length, the version, the group, the protocol */

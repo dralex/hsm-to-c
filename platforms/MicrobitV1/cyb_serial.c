@@ -28,7 +28,7 @@
 #include "cyb_config.h"
 #include "cyb_nrf51.h"
 #include "cyb_serial.h"
-#include "cyb_timer.h"
+#include "cyb_clock.h"
 #include "cyb_trace.h"
 #include "sm.h"
 
@@ -193,7 +193,7 @@ static void handle(char *text)
             write_text(text);
             write_text("\n");
         } else {
-            cyb_timer_advance(ms);
+            cyb_clock_advance(ms);
         }
         return;
     }
@@ -223,7 +223,7 @@ static void handle(char *text)
 void cyb_serial_update(void)
 {
 #ifdef CYB_VIRTUAL_CLOCK
-    if (cyb_timer_stepping()) {
+    if (cyb_clock_stepping()) {
         return;          /* the next line after the time step */
     }
 #endif

@@ -131,7 +131,7 @@ def test_timer():
     logs = [l['text'] for l in kinds(replies, 'log')]
     last = kinds(replies, 'state')[-1]
     expected = [('TIME_TICK_1S', 'fired', ['n1']), ('TIME_TICK_1S', 'fired', ['n1']),
-                ('TIMER_ELAPSED', 'fired', ['e1'])]
+                ('timer.ELAPSED', 'fired', ['e1'])]
     if code != 0 or history != expected or last['status'] != 'finished' \
        or last['active'] != ['n2'] or 'elapsed at 2500' not in logs:
         return 'exit {}\n{}'.format(code, '\n'.join(map(str, replies)))
@@ -383,7 +383,7 @@ def test_run():
     replies += [json.loads(line) for line in process.stdout]
     code = process.wait(timeout=TIMEOUT)
     events = [h['event'] for h in kinds(replies, 'history')]
-    if code != 0 or events != ['TIME_TICK_1S', 'TIME_TICK_1S', 'TIMER_ELAPSED'] \
+    if code != 0 or events != ['TIME_TICK_1S', 'TIME_TICK_1S', 'timer.ELAPSED'] \
        or replies[-1].get('result') != {}:
         return 'exit {}\n{}'.format(code, '\n'.join(map(str, replies)))
     return None

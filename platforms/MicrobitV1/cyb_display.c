@@ -27,7 +27,7 @@
 #include "cyb_font.h"
 #include "cyb_nrf51.h"
 #include "cyb_serial.h"
-#include "cyb_timer.h"
+#include "cyb_clock.h"
 #include "sm.h"
 
 #define SIZE 5

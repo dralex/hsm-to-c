@@ -6,7 +6,7 @@ tick 1 left 1500
 EVENT TIME_TICK_1S
 tick 2 left 500
 > +1000
-EVENT TIMER_ELAPSED
+EVENT timer.ELAPSED
 elapsed at 2500
 EXIT Wait
 ENTER Done

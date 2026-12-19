@@ -83,6 +83,13 @@ Added:
   recordings of CyberiadaPro (`record`).
 
 Changed:
+- the modules are objects as the parts are: `serial.print_int(x)`, `clock.now()`,
+  `display.scroll(text, 0)`; a module method has the `call` of its C, the `hal_` functions
+  stay the C of the HAL and are still callable (D38);
+- the one-shot timer is the part type `timer` (no element, `software`), as many as
+  declared: `CGML_COMPONENT blink`, `type/ timer`, `blink.every(500)`, `blink.ELAPSED`; the
+  module `timer` is `clock`; `hal_timer_*`, `TIMER_ELAPSED` refuse a diagram, naming what
+  replaces them; `tools/hal-objects.py` rewrites a diagram of 0.14;
 - the plugin has the same actions on every platform, their texts naming none;
   the port and the toolchain are kept per diagram (the values stored for all
   diagrams are not read); the state machine is chosen from the machines of the

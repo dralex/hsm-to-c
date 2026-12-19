@@ -23,7 +23,7 @@
 #include <Arduino.h>
 
 #include "cyb_button.h"
-#include "cyb_timer.h"
+#include "cyb_clock.h"
 #include "sm.h"
 
 /* pulled up and pressed low, or pulled down outside and pressed high */

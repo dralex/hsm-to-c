@@ -51,6 +51,11 @@ TITLE = 'name'                  # the record of an instance giving its title
 EVENTS = 'events'               # the record of a module listing the events typed in
 EVENT_LIST = re.compile(r'[\s,]+')
 NEAREST_RATIO = 0.8             # the least likeness of the nearest event to a misspelt one
+# the names of 0.14 that are gone: what replaces them
+TIMER_PART = 'a timer part: CGML_COMPONENT timer, type/ timer; timer.'
+GONE = {'TIMER_ELAPSED': TIMER_PART + 'ELAPSED', 'hal_timer_start': TIMER_PART + 'start(ms)',
+        'hal_timer_stop': TIMER_PART + 'stop()', 'hal_timer_left': TIMER_PART + 'left()'}
+GONE_PARAMETERS = {('timer', 'tickMs'): 'of clock'}
 TOP = '&CybHsm_top'
 ROOT_INITIAL = 'initial_machine'
 TERMINATED = 'sm_terminated'
@@ -261,7 +266,7 @@ class Generator:
         # a project driver of a platform type replaces it
         self.drivers = {d.name: d for d in self.platform.drivers + own_drivers}
         self.sections = conventions.sections(machines)
-        modules, self.instances, self.constants = self.__declared(targets, builtins)
+        modules, self.instances, self.constants = self.__declared(targets, components, builtins)
         # a name of both HALs declares the project component
         declared = {name: (declaration, name in own_names)
                     for name, declaration in modules.items()}
@@ -339,11 +344,13 @@ class Generator:
             return None
         return own if own.run_on == ident else None
 
-    def __declared(self, targets, builtins):
+    def __declared(self, targets, components, builtins):
         """The CGML_COMPONENT declarations of the machine, checked against the
         components and the drivers of the target: the modules (type ->
         declaration), the instances, the constants ((name, value) pairs)."""
         known = {c.name: c for c in targets}  # the project component of a name comes last
+        # an instance is named as no module: the C objects of both
+        taken = set(known) | {c.name for c in components if c.methods}
         modules, instances, constants = {}, [], []
         self.constants_element = None
         # the modules reading the events typed in, the events their declarations list
@@ -357,6 +364,9 @@ class Generator:
                                             "generator".format(where), element))
             component = known.get(declaration.type)
             if component is None and declaration.type in self.drivers:
+                if declaration.id in taken:
+                    raise GeneratorError("{}: '{}' is the name of a module of {}".format(
+                        where, declaration.id, self.target), element)
                 instances.append(self.__instance(declaration, builtins, element, where))
                 continue
             if component is None and declaration.type != CONSTANTS:
@@ -436,6 +446,9 @@ class Generator:
                     where, ident, builtin, self.target), element)
         for name, value in values.items():
             parameter = driver.parameters.get(name)
+            if parameter is None and (driver.name, name) in GONE_PARAMETERS:
+                raise GeneratorError("{}: {} is gone: {}".format(
+                    where, name, GONE_PARAMETERS[(driver.name, name)]), element)
             if parameter is None:
                 raise GeneratorError("{} has no parameter '{}' on {}".format(
                     where, name, self.target), element)
@@ -566,9 +579,10 @@ class Generator:
                 with open(path, encoding='utf-8', errors='replace') as source:
                     texts.append(source.read())
         names = set(IDENTIFIER.findall('\n'.join(texts))) | self.names | triggers
+        # the object by the diagram only: the files name the C functions
         return [c for c in components
                 if not c.optional or self.__declaration(c, declared) is not None
-                or names & (set(c.methods) | set(c.signals))]
+                or names & (c.functions | set(c.signals)) or (c.methods and c.name in self.names)]
 
     def __check(self):
         machine = self.machine
@@ -663,18 +677,22 @@ class Generator:
             font = microbit.load(display['glyphs'])
         except (OSError, microbit.GlyphError) as e:
             raise GeneratorError("{}: {}".format(display['glyphs'], e)) from e
+        for where, text, element in self.__code_texts():
+            for problem in microbit.check(text, display, font):
+                self.warnings.append(Remark('{}: {}'.format(where, problem), element))
+
+    def __code_texts(self):
+        """(where, text, element) of the code of the reachable vertices and the comments."""
         texts = []
         for vertex in self.__vertices():
             for kind, blocks in (('entry', vertex.entry), ('exit', vertex.exit)):
                 texts += [('{} {}'.format(vertex_text(vertex), kind), b.text, vertex.id)
                           for b in blocks]
-            texts += [(transition_text(r), r.behavior, self.__element(r))
-                      for r in vertex.reactions if r.behavior]
+            texts += [(transition_text(r), (r.guard or '') + '\n' + (r.behavior or ''),
+                       self.__element(r)) for r in vertex.reactions if r.behavior or r.guard]
         texts += [(SECTION_TITLES[key], '\n'.join(lines), None)
                   for key, lines in self.sections.items() if key in SECTION_TITLES]
-        for where, text, element in texts:
-            for problem in microbit.check(text, display, font):
-                self.warnings.append(Remark('{}: {}'.format(where, problem), element))
+        return texts
 
     def __vertices(self):
         """The reachable vertices in the document order."""
@@ -700,6 +718,11 @@ class Generator:
             if other != signal:
                 raise GeneratorError("the events {} and {} have one C name {}_SIG".format(
                     other, signal, c_signal(signal)))
+        functions = set().union(*[c.functions for c in self.components])
+        for where, text, element in self.__code_texts():
+            for name in sorted(set(IDENTIFIER.findall(text)) & set(GONE) - functions):
+                raise GeneratorError("{}: {} is gone: {}".format(where, name, GONE[name]),
+                                     element)
         for vertex in self.__vertices():
             for reaction in vertex.reactions:
                 if reaction.trigger and reaction.trigger not in names:
@@ -720,6 +743,9 @@ class Generator:
 
     def __unraised(self, reaction, names):
         """The refusal of an event nothing raises: the nearest event, the reader."""
+        if reaction.trigger in GONE:
+            return "{}: {} is gone: {}".format(transition_text(reaction), reaction.trigger,
+                                               GONE[reaction.trigger])
         text = "{}: no component raises the event".format(transition_text(reaction))
         nearest = difflib.get_close_matches(reaction.trigger, names, 1, NEAREST_RATIO)
         if nearest:
@@ -988,13 +1014,18 @@ class Generator:
 
     def parts_header(self):
         """The text of cyb_parts.h: the driver headers, the methods of the
-        instances as objects of generated functions."""
+        instances and of the modules as objects of generated functions."""
         writer = Writer(PARTS_HEADER)
         writer.add(self.__banner(), '', '#ifndef CYB_PARTS_H', '#define CYB_PARTS_H', '',
                    '#include "{}"'.format(HEADER))
+        # a project method replaces the platform one of its module and name
+        objects = {}
+        for component in self.components:
+            for method in component.methods:
+                objects.setdefault(component.name, {})[method.name] = method
         imports = []
-        for driver in self.parts:
-            imports += [f for f in driver.imports if f not in imports]
+        for owner in self.parts + [c for c in self.components if c.name in objects]:
+            imports += [f for f in owner.imports if f not in imports]
         writer.add(*['#include "{}"'.format(f) for f in imports])
         writer.add('', '#ifdef __cplusplus', 'extern "C" {', '#endif', '',
                    '/* the line @<id> <value> of a console: 0 for no such instance */',
@@ -1008,26 +1039,36 @@ class Generator:
                       for name, p in instance.driver.parameters.items()}
             values['index'] = str(index)
             writer.add(comment(self.__instance_title(instance)))
-            fields = []
-            for method in instance.driver.methods:
-                function = '{}_{}'.format(instance.id, method.name)
-                arguments = ', '.join('{} {}'.format(ctype, name)
-                                      for name, ctype in method.parameters) or 'void'
-                try:
-                    call = string.Template(method.call).substitute(values)
-                except (KeyError, ValueError) as e:
-                    raise GeneratorError("{}, method '{}': the unknown placeholder {}".format(
-                        instance.driver.where, method.name, e)) from e
-                writer.add('static inline {} {}({})'.format(method.returns, function, arguments),
-                           '{', INDENT + ('' if method.returns == 'void' else 'return ') + call
-                           + ';', '}')
-                types = ', '.join(ctype for _, ctype in method.parameters) or 'void'
-                fields.append(('{} (*{})({});'.format(method.returns, method.name, types),
-                               function))
-            writer.add('static const struct {', *[INDENT + f for f, _ in fields])
-            writer.add('}} {} = {{{}}};'.format(instance.id, ', '.join(f for _, f in fields)), '')
+            self.__object(writer, instance.id, instance.driver.methods, values,
+                          instance.driver.where)
+        for name, methods in objects.items():
+            writer.add(comment('{} (module)'.format(name)))
+            self.__object(writer, name, list(methods.values()), {},
+                          next(c.where for c in self.components if c.name == name))
         writer.add('#endif')
         return writer.text()
+
+    @staticmethod
+    def __object(writer, ident, methods, values, where):
+        """The functions of the methods of an object and the object holding them."""
+        fields = []
+        for method in methods:
+            function = '{}_{}'.format(ident, method.name)
+            arguments = ', '.join('{} {}'.format(ctype, name)
+                                  for name, ctype in method.parameters) or 'void'
+            try:
+                call = string.Template(method.call).substitute(values)
+            except (KeyError, ValueError) as e:
+                raise GeneratorError("{}, method '{}': the unknown placeholder {}".format(
+                    where, method.name, e)) from e
+            writer.add('static inline {} {}({})'.format(method.returns, function, arguments),
+                       '{', INDENT + ('' if method.returns == 'void' else 'return ') + call
+                       + ';', '}')
+            types = ', '.join(ctype for _, ctype in method.parameters) or 'void'
+            fields.append(('{} (*{})({});'.format(method.returns, method.name, types),
+                           function))
+        writer.add('static const struct {', *[INDENT + f for f, _ in fields])
+        writer.add('}} {} = {{{}}};'.format(ident, ', '.join(f for _, f in fields)), '')
 
     @staticmethod
     def __instance_title(instance):

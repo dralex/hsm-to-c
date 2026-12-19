@@ -21,6 +21,11 @@ platform/ LinuxConsole
 
 platformLanguage/ C</data>
     </node>
+    <node id="cTimer">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_COMPONENT timer</data>
+      <data key="dData">type/ timer</data>
+    </node>
     <node id="nInit">
       <data key="dNote">formal</data>
       <data key="dName">Global Initialization</data>
@@ -34,11 +39,11 @@ int n;</data>
     <node id="n1">
       <data key="dName">Wait</data>
       <data key="dData">entry/
-hal_timer_start(2500);
+timer.start(2500);
 
 TIME_TICK_1S/
 n++;
-printf("tick %d left %lu\n", n, hal_timer_left());</data>
+printf("tick %d left %lu\n", n, timer.left());</data>
     </node>
     <node id="n2">
       <data key="dVertex">final</data>
@@ -49,8 +54,8 @@ printf("tick %d left %lu\n", n, hal_timer_left());</data>
 n = 0;</data>
     </edge>
     <edge id="e1" source="n1" target="n2">
-      <data key="dData">TIMER_ELAPSED/
-printf("elapsed at %lu\n", hal_time());</data>
+      <data key="dData">timer.ELAPSED/
+printf("elapsed at %lu\n", clock.now());</data>
     </edge>
   </graph>
 </graphml>
