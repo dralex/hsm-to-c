@@ -1,6 +1,8 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.13 (2026-12-18), the plugin without the action `new`, `hsmc-new` on the command line only;
+Document version: 0.14 (2026-12-19), an event no component raises refuses the diagram, the
+events typed in are listed in `events/` of the module reading them (`inputEvents` of the
+console module, not of the platform); 0.13 (2026-12-18), the plugin without the action `new`, `hsmc-new` on the command line only;
 0.12 (2026-12-17), the value of a driver parameter given by the wiring (`wiring`,
 several `port`s), the scenario of a session and the sources of the recordings (`record`); 0.11 (2026-12-16), the platforms brought to the editor (`platforms` of the
 plugin, `ignore`); 0.10 (2026-12-14), the corrections made with the code (see Changes from
@@ -250,8 +252,7 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
   "upload": null,
   "run": ["${dir}/${sketch}"],
-  "inputEvents": true,
-  "components": {"timer": {}, "console": {}}
+  "components": {"timer": {}, "console": {"inputEvents": true}}
 }
 ```
 
@@ -276,8 +277,6 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
 * `display` - a LED matrix whose texts the generator checks: `glyphs` (the
   font file of the platform), `pictures` and `texts` (the functions whose
   string literal arguments are pictures and texts); see The Diagrams;
-* `inputEvents` - `true` when the platform delivers any event of the diagram
-  (a console): no warning about the events no component raises;
 * `runEnd` - the text added after the `--input` file of `--run` and sent at the
   stop of a session (the EOT of an emulator); `--realtime` is refused for such
   a platform;
@@ -467,15 +466,15 @@ The fields of a component, all optional:
 * `libraries` - the Arduino libraries the sources need, by their names;
   `hsmc-build` checks them with `arduino-cli lib list` for the toolchain
   `arduino-cli` and finds them on disk for `make` and the export;
-* `inputEvents` - `true` when the component delivers any event of the diagram
-  by its name (a serial port): while it is in the program, no warning about the
-  events no component raises;
+* `inputEvents` - `true` when the component reads lines and dispatches the
+  events of the program by their names (a serial port, the console); the events
+  typed in that no component raises are listed in `events/` of its declaration
+  (see The Components of a Diagram);
 * `optional` - `true` when the component is in the program only if the program
   uses it: the diagram names one of its methods or signals (the events, the
   actions, the guards, the `Global Initialization` and `Loop` comments), or the
   files of the `Init Scripts` comment or of the components that are not
-  optional name one of its methods; a component with `inputEvents` is used by
-  an event of the diagram no component raises. A component left out adds no
+  optional name one of its methods. A component left out adds no
   file, call, header or signal; its library is not needed;
 * `parameters` - the compile-time parameters of the component, set by the
   diagram (see The Components of a Diagram), by their names:
@@ -518,6 +517,10 @@ pin/ 7
 CGML_COMPONENT constants      the constants of the program, any C identifiers
 type/ constants               cyb_config.h  #define K_UV_DEFAULT 4883L
 K_UV_DEFAULT/ 4883L
+
+CGML_COMPONENT serial         the events typed in: sm.h  START_SIG, STOP_SIG
+type/ serial
+events/ START STOP
 ```
 
 * a module (a component of the HAL descriptions): its id is its type, one declaration a
@@ -530,6 +533,10 @@ K_UV_DEFAULT/ 4883L
   the platform gives;
 * `constants`: every other record `<NAME>/ <value>` defines `NAME`, a C identifier, as the
   value; the sync of CyberiadaPro writes them from the data description;
+* `events/` of a module with `inputEvents` lists the events typed in, the names separated by
+  spaces or commas: each a C identifier no component and no driver raises; a listed event no
+  transition waits for is a warning. Any other event of a trigger is refused (see The
+  Diagrams);
 * a value is C text of one line: an integer literal gets the suffix of the type, a single
   literal, name or string is written as it is, any other text in parentheses
   (`(F_CPU / 1000)`); a value of a list type must be one of the list;
@@ -544,7 +551,9 @@ build (`--platform` naming another). Built for the `runOn` platform, the
 program has the parameters its modules declare, with the values of the
 diagram (a module of the same name and of the same HAL, the platform or the
 project); the others are left out. The instances keep their parameters: the
-console has the drivers of the Arduino Uno.
+console has the drivers of the Arduino Uno. The events of `events/` are read there by the
+module with `inputEvents` of that platform (the console reads `START` of `serial` of an Uno
+diagram).
 
 Refused, the component comment named as the element:
 
@@ -554,6 +563,10 @@ Refused, the component comment named as the element:
 | `the component '<id>' has the type '<type>': the identifier is the type` | a module declared under another id (`CGML_COMPONENT btn` with `type/ serial`) |
 | `'<id>' is not a C identifier` | the id of an instance or the name of a constant |
 | `'<id>' is declared twice` | two declarations of one id |
+| `'<id>' reads no events: events/ of <modules>` | `events/` of a module without `inputEvents` |
+| `'<id>': the event '<name>' is not a C identifier` | a listed event |
+| `'<id>': the event '<name>' is raised by <component>` | a listed event of a component or a driver |
+| `'<id>': the event '<name>' is listed twice` | in one list or two |
 | `'<id>' has no parameter '<name>' on <target>` | an unknown name |
 | `'<id>': <name> is '<value>', not one of <values>` | a value off the list |
 | `'<id>': <name> takes one line` | an empty value or several lines |
@@ -736,8 +749,7 @@ first, the platform headers with parameters include it before their
 * `enum SmSignal { <NAME>_SIG = CYB_USER_SIG, ..., SM_LAST_SIG }` - the
   component signals in the component order, then the events of the instances
   (`ok.CLICK` as `ok_CLICK_SIG`) in the order of the declarations and of the
-  driver's events, then the events of the diagram no component raises, in the
-  document order;
+  driver's events, then the events of `events/`, in the order of the declarations;
 * `extern CybHsm the_sm` - the machine, for `SIGNAL_DISPATCH(&the_sm, sig)`;
 * `extern int the_sm_finished` - set when the machine reaches a final state
   of the top level or a terminate pseudostate;
@@ -838,8 +850,9 @@ The input lines:
 | `?` | prints the build line `# cyberiada <CYB_BUILD>` |
 | `# ...`, empty | ignored |
 
-An unknown name prints `unknown event: NAME` and is skipped, an unknown or
-malformed `@` line `unknown input: <line>`. With `--session` the lines are not
+A diagram lists the events typed in that no component raises in `events/` of
+`CGML_COMPONENT console` (see The Components of a Diagram). An unknown name prints
+`unknown event: NAME` and is skipped, an unknown or malformed `@` line `unknown input: <line>`. With `--session` the lines are not
 echoed and `READY <ms>` (the clock) is printed before every read, so the reader
 knows the step is over.
 
@@ -898,8 +911,9 @@ D0 and D1) at 115200 baud (`baud`), 8N1.
 The input lines are those of the micro:bit: `NAME` dispatches the event
 (`ok.CLICK` too), `?` prints the build line, `#` and empty lines are ignored,
 63 characters (the rest cut), an unknown name prints `unknown event: NAME`.
-The component has `inputEvents`, so a diagram waiting for an event no
-component raises has the serial port too. The output waits while the transmit
+The component has `inputEvents`: a diagram lists the events typed in that no
+component raises in `events/` of `CGML_COMPONENT serial`, which brings the serial
+port into the program. The output waits while the transmit
 buffer of the core (64 bytes) is full.
 
 ### Pins Module
@@ -978,7 +992,7 @@ The input is read in lines (CR, LF or CR LF; 63 characters, the rest cut):
 
 | Line | Meaning |
 |---|---|
-| `NAME` | dispatch the event of `sm.h` |
+| `NAME` | dispatch the event of `sm.h`; those no component raises are listed in `events/` of `CGML_COMPONENT serial` |
 | `?` | prints the build line `# cyberiada <CYB_BUILD>`, printed at the start too |
 | `# ...`, empty | ignored |
 
@@ -1286,13 +1300,17 @@ Refused, with the element named:
 * transitions without an event from a state (completion transitions);
 * the events `ANY` and `UNKNOWN`, an event that is neither a C identifier nor
   `<id>.<EVENT>` of an instance of the program;
+* an event no component raises and no `events/` lists:
+  `<transition>: no component raises the event[: <nearest>?][; one typed in is listed in
+  events/ of <module>]`, the nearest being an event of the program of a close spelling
+  (`TIMER_TICK_1S`: `TIME_TICK_1S?`), the module one with `inputEvents` of the target;
 * a composite state entered without an initial pseudostate;
 * a nesting deeper than `CYB_MAX_DEPTH` (8) of the dispatcher;
 * a wrong component (see The Components of a Diagram).
 
 Warnings:
 
-* an event of the diagram no component raises;
+* an event of `events/` no transition waits for;
 * an unreachable state or choice (not generated);
 * a transition without a guard before other transitions of its state and event
   or of its choice (the guards are tried in the document order, `[else]` last):

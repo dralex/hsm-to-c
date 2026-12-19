@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.11 (2026-12-18), the new project left to the command line, the plugin without it (D20,
+Document version: 0.12 (2026-12-19), the events of a diagram (D37); 0.11 (2026-12-18), the new project left to the command line, the plugin without it (D20,
 D22); 0.10 (2026-12-17), the wiring of a part and the scenario of a session (D35, D36);
 0.9 (2026-12-14), the corrections before the code (D31-D34); 0.8
 (2026-12-13), the part instances (D28-D32)
@@ -79,6 +79,7 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D34 | the data of an instance | the generator writes the configuration (`config`), the run-time data (`state`) and the ids of every driver with instances into `cyb_parts.c`: the drivers keep no fixed limits; the `@<id>` lines of a console reach the driver by `cyb_parts_input()` |
 | D35 | the active level of a part | the driver says which wiring gives which value (`wiring`), the editor finds it in the architecture and writes it into the diagram: the generator still reads the diagram only, a new driver needs no change of the editor |
 | D36 | the recording of a simulator | the scenario is the stream of the `run` session: one protocol for the board and the simulator, the lines of the program as `line`; the one-shot `scenario` mixes them with the log of the build |
+| D37 | the events of a diagram | a trigger is an event a module, a driver or a project component raises, or one typed in that `events/` of the module reading the input lists (`CGML_COMPONENT serial`, `console`); any other refuses the diagram, naming the nearest event: a misspelt `TIMER_TICK_1S` no longer waits for the serial port in silence |
 
 ## The model
 
@@ -118,7 +119,8 @@ program, the initialization function, the functions called in every pass of
 the loop, the events it raises and, for the documentation and the editors, the
 functions the diagram may call. An `optional` component is left out of a
 program whose diagram names none of its functions and events; a component with
-`inputEvents` delivers any event by its name. The platform components come first, then the
+`inputEvents` dispatches the events typed in by their names, those no component raises
+listed in `events/` of its declaration (D37). The platform components come first, then the
 project components, each file in its own order; a `CGML_COMPONENT` of a name
 both have sets the project component (D27).
 
@@ -195,8 +197,7 @@ action runs. An interrupt sets a flag that the module's loop function turns
 into an event.
 
 The signals are numbered by the generator in `sm.h`: the signals of the
-components first, then the events of the diagram no component raises (the
-generator warns about them). The HAL includes `sm.h` and calls
+components first, then the events typed in, listed in `events/` (D37). The HAL includes `sm.h` and calls
 `SIGNAL_DISPATCH(&the_sm, KEY_OK_SIG)`. A component signal unused by the
 diagram is still numbered and reaches the top state, which ignores it.
 
