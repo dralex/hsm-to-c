@@ -1,8 +1,8 @@
 # What the Platforms Need
 
-The packages of hsm-to-c generate and check nothing but C: the compiler of the
-platform and the tools of its board are installed separately. Find the platform of
-your diagram (`platform/` of `CGML_META`), then the section of your system.
+hsm-to-c writes the C program of a diagram by itself. The compiler that builds it and
+the tools of the board are installed separately: find the platform of your diagram
+(`platform/` of `CGML_META`) in the table, then the section of your system.
 
 ```
  diagram --> hsm-to-c --> C program --> compiler, make --> the board or the emulator
