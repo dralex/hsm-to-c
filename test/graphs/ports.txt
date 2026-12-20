@@ -1,0 +1,28 @@
+ENTER Idle
+> @door 1
+> +19
+> +1
+open at 20, door 1
+PIN 9 1
+PWM 3 0
+> @door 0
+> +10
+> @door 1
+> +20
+> @ANALOG 2 700
+> @door 0
+> +20
+closed at 70, door 0
+PIN 9 0
+PWM 3 700
+> @PIN 4 1
+> +20
+open at 90, door 1
+PIN 9 1
+PWM 3 700
+> @gate 1
+> +1
+PIN 9 0
+> @gate 0
+> +1
+PIN 9 1

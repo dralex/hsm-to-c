@@ -1,0 +1,21 @@
+# the door opens: RISE, then CHANGED, when the level has held 20 ms
+@door 1
++19
++1
+# a bounce raises nothing
+@door 0
++10
+@door 1
++20
+# an analog value, the door closes
+@ANALOG 2 700
+@door 0
++20
+# the same input by its pin
+@PIN 4 1
++20
+# a gate of no hold: at the next pass
+@gate 1
++1
+@gate 0
++1

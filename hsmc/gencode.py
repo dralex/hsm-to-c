@@ -495,10 +495,11 @@ class Generator:
         return result
 
     def __check_instances(self):
-        """The required parameters; one value of a port parameter (a pin) a part,
-        unless the parameters are shared (a bus)."""
+        """The required parameters; one pin a device unless it is shared (a bus),
+        one a port of the board, a pin of both a warning; the limit of a driver."""
         where = self.machine.where()
         ports = {}
+        self.__check_limits(where)
         for instance in self.instances:
             for name, parameter in instance.driver.parameters.items():
                 value = instance.value(name)
@@ -507,14 +508,28 @@ class Generator:
                         continue
                     raise GeneratorError("{}: the component '{}' needs the parameter '{}'".format(
                         where, instance.id, name), instance.element)
-                if not parameter.ports:
+                if not parameter.ports and parameter.capability is None:
                     continue
-                other = ports.get(value)
-                if other is not None and not (parameter.shared and other[1]):
+                for (pin, capability), (other, shared) in ports.items():
+                    if pin != value or (parameter.shared and shared):
+                        continue
+                    if (capability is None) != (parameter.capability is None):
+                        self.warnings.append(Remark("{}: '{}' and '{}' use one {} {}".format(
+                            where, other, instance.id, name, value), instance.element))
+                        continue
                     raise GeneratorError("{}: the components '{}' and '{}' have the same {} "
-                                         "{}".format(where, other[0], instance.id, name, value),
+                                         "{}".format(where, other, instance.id, name, value),
                                          instance.element)
-                ports[value] = (instance.id, parameter.shared)
+                ports[(value, parameter.capability)] = (instance.id, parameter.shared)
+
+    def __check_limits(self, where):
+        """No more instances of a driver than its limit."""
+        for driver in {i.driver.name: i.driver for i in self.instances}.values():
+            named = [i for i in self.instances if i.driver is driver]
+            if driver.limit is not None and len(named) > driver.limit:
+                raise GeneratorError("{}: '{}' has at most {} instances on {}: {}".format(
+                    where, driver.name, driver.limit, self.target,
+                    ', '.join(i.id for i in named)), named[driver.limit].element)
 
     def __config(self, declared):
         """The lines of cyb_config.h: every parameter of the components of the

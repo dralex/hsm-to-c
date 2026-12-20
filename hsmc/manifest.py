@@ -34,13 +34,14 @@ FLAG_FIELDS = ('optional', 'inputEvents')
 FUNCTION_FIELD = 'initializationFunction'
 PARAMETERS_FIELD = 'parameters'
 PARAMETER_FIELDS = ('macro', 'type', 'default', 'optional', 'name', 'description')
-DRIVER_PARAMETER_FIELDS = ('type', 'default', 'optional', 'port', 'wiring', 'shared', 'name',
-                           'description')
+DRIVER_PARAMETER_FIELDS = ('type', 'default', 'optional', 'port', 'wiring', 'shared', 'capability',
+                           'name', 'description')
 # the conditions of a wiring row: the port on a board pin, on a supply, on the ground
 WIRING_CONDITIONS = ('pin', 'power', 'ground')
 WIRING_FIELDS = ('value',) + WIRING_CONDITIONS
 DRIVER_FIELDS = LIST_FIELDS + (FUNCTION_FIELD, PARAMETERS_FIELD, 'config', 'state', 'input',
-                               'events', 'methods', 'software', 'name', 'description')
+                               'events', 'methods', 'software', 'limit', 'settings', 'name',
+                               'description')
 METHOD_FIELDS = ('returns', 'parameters', 'call', 'description')
 # the C functions a call names
 CALLED = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)\s*\(')
@@ -170,6 +171,10 @@ class Parameter:
             # may share a value of a shared one (a bus)
             self.ports = _ports(data.get('port'), where + ', port')
             self.shared = _flag(data, 'shared', where)
+            # a pin of the board itself: the driver is a port
+            self.capability = data.get('capability')
+            if self.capability is not None and not isinstance(self.capability, str):
+                raise ManifestError("{}, capability: a name expected".format(where))
         elif not isinstance(self.macro, str) or not C_IDENTIFIER.match(self.macro):
             raise ManifestError("{}: the macro is not a C identifier".format(where))
         self.type, self.choices = _parameter_type(data.get('type'), where + ', type')
@@ -334,6 +339,12 @@ class Driver:
         self.input = data.get('input')
         # no element of an architecture (a timer): for the editors
         self.software = _flag(data, 'software', where)
+        # the most instances of a program, the parameters of the modules common to all of them
+        self.limit = data.get('limit')
+        if self.limit is not None and (isinstance(self.limit, bool) or
+                                       not isinstance(self.limit, int) or self.limit < 1):
+            raise ManifestError("{}, limit: a positive number expected".format(where))
+        self.settings = _strings(data.get('settings', []), where + ', settings')
         for function in self.loop + [f for f in (self.init, self.config, self.state, self.input)
                                      if f is not None]:
             if not isinstance(function, str) or not C_IDENTIFIER.match(function):
@@ -366,6 +377,16 @@ def _drivers(data, base, where, warnings):
         raise ManifestError("{}: drivers: an object expected".format(where))
     return [Driver(name, value, base, "{}, driver '{}'".format(where, name), warnings)
             for name, value in drivers.items()]
+
+
+def _check_settings(drivers, components, where):
+    """The settings of the drivers name parameters of the modules."""
+    known = {c.name + '.' + p for c in components for p in c.parameters}
+    for driver in drivers:
+        for setting in driver.settings:
+            if setting not in known:
+                raise ManifestError("{}, driver '{}': the setting '{}' is no parameter of a "
+                                    "module".format(where, driver.name, setting))
 
 
 def _instances(data, drivers, where):
@@ -555,6 +576,7 @@ class Platform:
         self.components = _components(data, directory, path, warnings)
         self.drivers = _drivers(data, directory, path, warnings)
         self.instances = _instances(data, self.drivers, path)
+        _check_settings(self.drivers, self.components, path)
         # the board element of CyberiadaPro and the bits of the C types: for the editor
         for key in ('board', 'types'):
             if not isinstance(data.get(key, {}), dict):

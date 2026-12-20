@@ -1,7 +1,7 @@
 /* -----------------------------------------------------------------------------
  * HSM-to-C platform HAL
  *
- * micro:bit: the push buttons - the buttons A, B of the board and the edge pins
+ * The push buttons over the pins of a platform, a level counted when it has held
  *
  * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
  *
@@ -27,7 +27,7 @@
 
 static int level(unsigned i)
 {
-#ifdef CYB_EMULATOR
+#ifdef CYB_SIMULATED
     return cyb_button_state[i].input;
 #else
     const CybButtonConfig *c = &cyb_button_config[i];
@@ -41,7 +41,7 @@ void cyb_button_init(void)
     for (unsigned i = 0; i < cyb_button_count; i++) {
         CybButtonState *s = &cyb_button_state[i];
         const CybButtonConfig *c = &cyb_button_config[i];
-        /* the buttons A and B have the pull-ups of the board too */
+        /* the buttons A and B of the micro:bit have the pull-ups of the board too */
         hal_pin_pull(c->pin, c->activeHigh ? CYB_PULL_DOWN : CYB_PULL_UP);
         (void)hal_pin_read(c->pin);
         s->raw = s->down = 0;                   /* held at the start: down in stableMs */

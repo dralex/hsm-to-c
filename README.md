@@ -48,7 +48,8 @@ A `CGML_COMPONENT` comment sets the parameters of a HAL module (`type/ serial`
 with `baud/ 9600`, the generated `cyb_config.h`) or declares a part, an
 instance of a platform driver: `CGML_COMPONENT ok` with `type/ button` and
 `pin/ 7` raises `ok.CLICK` and offers `ok.pressed()` (the drivers `button`,
-`led`, `pin`, `lcd1602-i2c`). `CGML_COMPONENT constants` holds the constants
+`led`, `pin`, `lcd1602-i2c`). A pin with nothing known behind it is a port of the board: `digital-in`,
+`digital-out`, `analog-in`, `pwm-out` (`heater.write(512)`). `CGML_COMPONENT constants` holds the constants
 of the program (`K_UV/ 4883L`).
 The project HAL is `hal/<platform>.json` beside the diagram or in its parent
 directory (`--project` names another place). On the Linux console the program

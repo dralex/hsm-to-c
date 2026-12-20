@@ -27,6 +27,10 @@
 extern "C" {
 #endif
 
+/* the parts are simulated, the devices tell their own lines */
+#define CYB_SIMULATED
+#define CYB_CONSOLE
+
 #define CYB_PULL_NONE 0
 #define CYB_PULL_UP 1
 #define CYB_PULL_DOWN 2
@@ -48,6 +52,9 @@ int hal_pin_analog_read(int pin);
 int hal_pin_analog_write(int pin, int value);
 /* REF DEFAULT, REF INTERNAL */
 void hal_analog_reference(int ref);
+
+/* <what> <id> <value>: a line of a device */
+void cyb_pins_report(const char *what, const char *id, long value);
 
 /* The input: 0 for a pin or a value out of range */
 int cyb_pins_simulate_level(int pin, int level);

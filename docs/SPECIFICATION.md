@@ -2,9 +2,9 @@
 
 Document version: 0.18 (2026-12-20), the HAL in two levels, the devices over the ports: one code of
 `button`, `led` and `timer` for every platform (`platforms/common`), a device and a port on one pin a
-warning (D40; not in the code yet); 0.17 (2026-12-20), the ports of the board specified: the drivers `digital-in`,
+warning (D40); 0.17 (2026-12-20), the ports of the board specified: the drivers `digital-in`,
 `digital-out`, `analog-in`, `pwm-out`, the fields `capability`, `limit` and `settings`, the USB serial of the
-micro:bit in `builtins` (D39; not in the code yet); 0.16 (2026-12-20), Windows and macOS: the install hints by system, the ports and the
+micro:bit in `builtins` (D39); 0.16 (2026-12-20), Windows and macOS: the install hints by system, the ports and the
 drives found there, the console without a real time mode on Windows; 0.15 (2026-12-19), the modules as objects (`serial.print()`) over the C of
 the HAL, the timer parts and the module `clock` instead of the module `timer` (see Changes
 from 0.14); 0.14 (2026-12-19), an event no component raises refuses the diagram, the
@@ -632,7 +632,7 @@ own.
 "drivers": {
   "button": {
     "importFiles": ["cyb_button.h"],
-    "buildFiles": ["include/cyb_button.h", "ArduinoUno/cyb_button.c"],
+    "buildFiles": ["../common/cyb_button.h", "../common/cyb_button.c"],
     "config": "CybButtonConfig",
     "state": "CybButtonState",
     "initializationFunction": "cyb_button_init",
