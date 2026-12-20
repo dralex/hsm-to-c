@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.19 (2026-12-20), the aliases of the events specified: `CGML_COMPONENT aliases` (D41);
+Document version: 0.20 (2026-12-20), `names` of a platform, the identifiers of its HAL the code may use, for the checks of CyberiadaPro; 0.19 (2026-12-20), the aliases of the events specified: `CGML_COMPONENT aliases` (D41);
 0.18 (2026-12-20), the HAL in two levels, the devices over the ports: one code of
 `button`, `led` and `timer` for every platform (`platforms/common`), a device and a port on one pin a
 warning (D40); 0.17 (2026-12-20), the ports of the board specified: the drivers `digital-in`,
@@ -302,6 +302,11 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   (`{"int": 16, "long": 32, "pointer": 16}`);
 * `ignore` - the folders the tools write beside a diagram, the lines of `.gitignore` of
   a new project, of `hsmc-new` and of CyberiadaPro; `["build/"]` by default.
+* `names` - the identifiers of the HAL headers the code of a diagram may use beside the
+  methods, the instances and the constants: the macros, the variables, the types; a name, or a
+  prefix ending with `*` (`"CYB_*"`) or a suffix starting with it (`"*_SIG"`). CyberiadaPro tells a
+  name of the code that nothing declares (PROG-6) and takes these as declared; the generator does
+  not read them.
 
 ### The Toolchains
 
