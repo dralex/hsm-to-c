@@ -24,7 +24,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 # nothing is compiled: the package is Python and the platform sources
-project(hsm-to-c VERSION 0.1.0 LANGUAGES NONE)
+project(hsm-to-c VERSION 0.2.0 LANGUAGES NONE)
 
 # the place of the pure Python modules on Debian
 set(PYTHON_INSTALL_DIR "lib/python3/dist-packages" CACHE STRING
@@ -75,6 +75,7 @@ install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/debian-copyright
 install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/docs/ARCHITECTURE.md
               ${CMAKE_CURRENT_SOURCE_DIR}/docs/SPECIFICATION.md
               ${CMAKE_CURRENT_SOURCE_DIR}/docs/COMMENTS.md
+              ${CMAKE_CURRENT_SOURCE_DIR}/docs/INSTALL.md
         DESTINATION ${DOC_INSTALL_DIR}/docs)
 
 # the tests need hsmd and the CyberiadaML module in this Python, cc and make;

@@ -21,6 +21,7 @@
 #  -----------------------------------------------------------------------------
 
 import importlib
+import os
 import re
 import sys
 import threading
@@ -39,8 +40,10 @@ BAUD = 'baud'
 # the speed of a platform without the baud parameter (the micro:bit)
 DEFAULT_BAUD = 115200
 READ_TIMEOUT_S = 0.2
-PYSERIAL_HINT = 'the monitor needs pyserial: sudo apt install python3-serial ' \
-                '(or pip install pyserial)'
+PYSERIAL_HINT = 'the monitor needs pyserial: {}'.format(
+    'sudo apt install python3-serial (or pip install pyserial)'
+    if sys.platform.startswith('linux') else
+    '"{}" -m pip install pyserial'.format(sys.executable))
 # asks the board for its build line
 BUILD_QUERY = '?'
 
@@ -54,10 +57,17 @@ def usb_ids(platform):
     return None
 
 
+def listed_ports():
+    """The USB serial ports pyserial lists (Windows, macOS), as arduino.usb_ports."""
+    ports = importlib.import_module(SERIAL + '.tools.list_ports').comports()
+    return [(p.device, '{:04x}:{:04x}'.format(p.vid, p.pid), p.description or '')
+            for p in ports if p.vid is not None and p.pid is not None]
+
+
 def find_port(platform, ids, sysfs=arduino.SYSFS, dev=arduino.DEV):
     """The serial port of the one board of the platform; else of the one USB
     serial converter (a clone board)."""
-    ports = arduino.usb_ports(sysfs, dev)
+    ports = arduino.usb_ports(sysfs, dev) if os.path.isdir(sysfs) else listed_ports()
     boards = [port for port, ident, _ in ports if ident in ids]
     if len(boards) == 1:
         return boards[0]

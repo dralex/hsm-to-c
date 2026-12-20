@@ -10,7 +10,10 @@
     {"id": "arduino-cli",
      "requires": ["arduino-cli"],
      "probe": {"argv": ["arduino-cli", "core", "list"], "output": "arduino:avr"},
-     "install": "the arduino-cli of arduino.cc (Ubuntu 26.04: sudo apt install arduino-cli), then: arduino-cli core install arduino:avr",
+     "install": {
+       "linux": "the arduino-cli of arduino.cc (Ubuntu 26.04: sudo apt install arduino-cli), then: arduino-cli core install arduino:avr",
+       "windows": "the arduino-cli of arduino.cc (the .msi), then: arduino-cli core install arduino:avr",
+       "macos": "the arduino-cli of arduino.cc, then: arduino-cli core install arduino:avr"},
      "templates": {"sketch.yaml.in": "sketch.yaml"},
      "build": ["arduino-cli", "compile", "--fqbn", "${fqbn}", "--export-binaries", "${dir}"],
      "upload": ["arduino-cli", "upload", "--fqbn", "${fqbn}", "--port", "${port}", "${dir}"]},
@@ -19,7 +22,8 @@
      "env": {"ARDUINO_DIR": "/usr/share/arduino"},
      "probe": {"anyFile": ["${ARDUINO_DIR}/hardware/arduino/avr/cores/arduino/Arduino.h",
                            "${ARDUINO_DIR}/hardware/arduino/cores/arduino/Arduino.h"]},
-     "install": "sudo apt install make gcc-avr avr-libc avrdude arduino-core-avr (Ubuntu 20.04: arduino-core)",
+     "install": {
+       "linux": "sudo apt install make gcc-avr avr-libc avrdude arduino-core-avr (Ubuntu 20.04: arduino-core)"},
      "templates": {"Makefile.in": "Makefile"},
      "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
      "upload": ["make", "-s", "--no-print-directory", "-C", "${dir}", "upload", "PORT=${port}"]}

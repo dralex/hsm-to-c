@@ -87,6 +87,15 @@ def pinned(descriptor, executable):
     return descriptor
 
 
+def with_path(descriptor, environ=None, system=None):
+    """On macOS the PATH of this shell for the commands: an app opened from the
+    Finder has the system folders only, no compiler installed beside them."""
+    path = (os.environ if environ is None else environ).get('PATH')
+    if (system or platform.system()) == 'Darwin' and path:
+        descriptor.setdefault('env', {})['PATH'] = path
+    return descriptor
+
+
 def copy_platforms(origin, folder):
     """The descriptions of the platforms without their sources, as an installation
     of the plugin has them."""
@@ -110,7 +119,7 @@ def install(target=None, executable=None):
         raise PluginError('{} exists and is not the plugin {}'.format(folder, PLUGIN_ID))
     try:
         with open(os.path.join(origin, DESCRIPTOR), encoding='utf-8') as file:
-            descriptor = pinned(json.load(file), executable or sys.executable)
+            descriptor = with_path(pinned(json.load(file), executable or sys.executable))
         if origin == os.path.join(SOURCE_TREE, SOURCE_DIR):
             # a source tree is not installed: the modules come from it
             descriptor.setdefault('env', {})['PYTHONPATH'] = SOURCE_TREE

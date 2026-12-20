@@ -21,6 +21,7 @@
 #  -----------------------------------------------------------------------------
 
 import os
+import platform as host
 import shutil
 import site
 import string
@@ -37,6 +38,7 @@ TOOLCHAIN_ENV = 'HSMC_TOOLCHAIN'
 DISPATCHER_FILES = ('hsm.h', 'hsm.c')
 HAL_DIR = 'hal'
 PROBE_TIMEOUT_S = 60
+EXE = '.exe'
 # the source tree of this tool, when it runs from one
 SOURCE_TREE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the prefixes of the installed data: this Python, the user base, the system
@@ -148,6 +150,15 @@ def command(toolchain, key, values):
     return [string.Template(arg).substitute(values) for arg in argv]
 
 
+def executable(argv, system=None):
+    """The command of a built program by its file: a compiler of Windows adds .exe."""
+    program = argv[0]
+    if (system or host.system()) == 'Windows' and os.path.dirname(program) \
+       and not os.path.isfile(program) and os.path.isfile(program + EXE):
+        return [program + EXE] + argv[1:]
+    return argv
+
+
 def probe(toolchain):
     """Why the toolchain is not installed; None when it is."""
     for program in toolchain.requires:
@@ -181,8 +192,6 @@ def select_toolchain(platform, ident=None):
         if not toolchains:
             raise ManifestError("the platform {} has no toolchain '{}', only: {}".format(
                 platform.id, ident, ', '.join(t.id for t in platform.toolchains)))
-    if len(platform.toolchains) == 1 and ident is None:
-        return toolchains[0]              # its programs are checked when they run
     reasons = []
     for toolchain in toolchains:
         reason = probe(toolchain)
@@ -201,6 +210,7 @@ class ToolError(ManifestError):
 def run(argv, cwd=None, stdin=None, text=None):
     """Run a command with the standard output of this process, its input the
     file or the text; the exit code."""
+    argv = executable(argv)
     try:
         if text is not None:
             return subprocess.run(argv, cwd=cwd, input=text, text=True, check=False).returncode

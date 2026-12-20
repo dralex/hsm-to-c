@@ -28,6 +28,7 @@ import tempfile
 
 from hsmc import cli
 from hsmc import findings as found
+from hsmc import platform as places
 from hsmc.findings import ERROR, Finding, RULE_TOOLCHAIN
 from hsmc.gencode import Generator, GeneratorError, MACHINE
 from hsmc.manifest import ManifestError
@@ -45,8 +46,10 @@ def compile_findings(generator, directory):
         result = subprocess.run([compiler] + FLAGS + ['-I', directory, MACHINE], cwd=directory,
                                 capture_output=True, text=True, check=False)
     except OSError as e:
+        hint = places.load_platform(places.CONSOLE, []).toolchains[0].install
         return [Finding(ERROR, RULE_TOOLCHAIN, None, None, None,
-                        'cannot run {}: {}'.format(compiler, e.strerror))]
+                        'cannot run {}: {}{}'.format(compiler, e.strerror,
+                                                     '; install: ' + hint if hint else ''))]
     return found.compiler_findings(generator, result.stderr, result.returncode)
 
 

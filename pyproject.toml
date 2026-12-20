@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hsm-to-c"
-version = "0.1.0"
+version = "0.2.0"
 description = "C programs of the CyberiadaML state machine diagrams on the C HSM dispatcher"
 readme = "README.md"
 requires-python = ">=3.8"
 authors = [{name = "Alexey Fedoseev", email = "aleksey@fedoseev.net"}]
-dependencies = ["hsm-dispatcher-py>=0.2.2"]
+dependencies = ["hsm-dispatcher-py>=0.2.2", "hsm-dispatcher-c>=0.1.0"]
 classifiers = [
     "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
     "Programming Language :: Python :: 3",
@@ -20,9 +20,9 @@ classifiers = [
 # the monitor of a board: its serial port
 monitor = ["pyserial"]
 
-# the CyberiadaML module of libcyberiadamlpp-py and the C dispatcher sources
-# (hsm-dispatcher-c) are required as well; both come from their own source
-# trees or Debian packages, not from a package index
+# the CyberiadaML module of libcyberiadamlpp-py, or cyberiadaml-py, is required
+# as well; it and the dispatchers come from their own source trees or Debian
+# packages, not from a package index
 
 [project.scripts]
 hsmc-gencode = "hsmc.cli:gencode"

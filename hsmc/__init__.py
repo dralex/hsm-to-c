@@ -22,4 +22,4 @@
 
 """The C programs of the CyberiadaML state machine diagrams."""
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'

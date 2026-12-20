@@ -23,11 +23,16 @@
     {
       "id": "make",
       "requires": ["make", "arm-none-eabi-gcc"],
-      "env": {"NEWLIB_DIR": "/usr/lib/arm-none-eabi/newlib"},
-      "probe": {"anyFile": ["${NEWLIB_DIR}/nano.specs"]},
-      "install": "sudo apt install make gcc-arm-none-eabi libnewlib-arm-none-eabi",
+      "probe": {"argv": ["arm-none-eabi-gcc", "-print-file-name=nano.specs"], "output": "/nano.specs"},
+      "install": {
+        "linux": "sudo apt install make gcc-arm-none-eabi libnewlib-arm-none-eabi",
+        "windows": "w64devkit (github.com/skeeto/w64devkit/releases) and the Arm GNU Toolchain arm-none-eabi (developer.arm.com), their bin folders added to Path",
+        "macos": "xcode-select --install; the Arm GNU Toolchain arm-none-eabi (developer.arm.com), its bin folder added to PATH"},
       "runRequires": ["qemu-system-arm"],
-      "runInstall": "sudo apt install qemu-system-arm",
+      "runInstall": {
+        "linux": "sudo apt install qemu-system-arm",
+        "windows": "QEMU (qemu.weilnetz.de/w64), its folder added to Path",
+        "macos": "brew install qemu"},
       "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
       "upload": ["make", "-s", "--no-print-directory", "-C", "${dir}", "upload", "DRIVE=${port}"],
       "run": ["make", "-s", "--no-print-directory", "-C", "${dir}", "run"],

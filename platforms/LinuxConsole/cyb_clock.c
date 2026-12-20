@@ -41,7 +41,24 @@ static unsigned long now;
 static int (*timers_next)(unsigned long now, unsigned long *delay);
 static void (*timers_fire)(unsigned long now);
 static int realtime;
+
+#ifdef _WIN32
+/* the console has no real time mode there */
+static void wall_start(void)
+{
+}
+
+static unsigned long wall(void)
+{
+    return now;
+}
+#else
 static struct timespec start;
+
+static void wall_start(void)
+{
+    clock_gettime(CLOCK_MONOTONIC, &start);
+}
 
 static unsigned long wall(void)
 {
@@ -52,6 +69,7 @@ static unsigned long wall(void)
         + (long long)(ts.tv_nsec - start.tv_nsec) / 1000000LL;
     return (unsigned long)ms;
 }
+#endif
 
 void cyb_clock_dispatch(CybSignal sig)
 {
@@ -104,7 +122,7 @@ static void advance_to(unsigned long target)
 
 void cyb_clock_init(void)
 {
-    clock_gettime(CLOCK_MONOTONIC, &start);
+    wall_start();
     now = 0;
     for (size_t i = 0; i < TICK_COUNT; i++) {
         due[i] = periods[i];

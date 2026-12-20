@@ -26,7 +26,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
 #include <sys/select.h>
+#endif
 
 #include "cyb_config.h"
 #include "cyb_console.h"
@@ -66,7 +68,13 @@ void cyb_console_args(int argc, char **argv)
 {
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--realtime") == 0) {
+#ifdef _WIN32
+            /* no wait for the standard input there: the virtual clock only */
+            fprintf(stderr, "%s: no --realtime on Windows\n", argv[0]);
+            exit(2);
+#else
             realtime = 1;
+#endif
         } else if (strcmp(argv[i], "--session") == 0) {
             session = 1;
         } else if (strcmp(argv[i], "--help") == 0) {
@@ -85,7 +93,12 @@ void cyb_console_args(int argc, char **argv)
 
 void cyb_console_init(void)
 {
+#ifdef _WIN32
+    /* _IOLBF is a full buffer there: the editor would wait for the lines */
+    setvbuf(stdout, NULL, _IONBF, 0);
+#else
     setvbuf(stdout, NULL, _IOLBF, 0);
+#endif
     CybHsm_on_error = &on_error;
     cyb_clock_realtime(realtime);
 }
@@ -162,6 +175,7 @@ void cyb_console_update(void)
     if (session) {
         printf("READY %lu\n", hal_time());
     }
+#ifndef _WIN32
     if (realtime) {
         fd_set set;
         struct timeval wait = {0, CYB_POLL_MS * 1000L};
@@ -171,6 +185,7 @@ void cyb_console_update(void)
             return;
         }
     }
+#endif
     if (fgets(line, sizeof(line), stdin) == NULL) {
         running = 0;
         return;

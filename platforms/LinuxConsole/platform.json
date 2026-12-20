@@ -4,6 +4,14 @@
   "description": "The Linux console: the events from the standard input, a virtual clock, the trace on the standard output; the serial port, the pins and the parts of the boards from the @ lines",
   "files": ["cyb_trace.h"],
   "templates": {"main.c.in": "main.c", "Makefile.in": "Makefile"},
+  "toolchains": [
+    {"id": "make",
+     "requires": ["make", "cc"],
+     "install": {
+       "linux": "sudo apt install gcc make",
+       "windows": "w64devkit (github.com/skeeto/w64devkit/releases), its bin folder added to Path",
+       "macos": "xcode-select --install"}}
+  ],
   "build": ["make", "-s", "--no-print-directory", "-C", "${dir}"],
   "upload": null,
   "run": ["${dir}/${sketch}"],

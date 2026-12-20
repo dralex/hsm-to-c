@@ -1,6 +1,6 @@
 # hsm-to-c project changelog
 
-## Unreleased
+## Version 0.2.0 (unreleased)
 
 Added:
 - the platform `MicrobitV1`: the BBC micro:bit v1.3 and v1.5 bare metal (the
@@ -80,9 +80,19 @@ Added:
   writes them into the diagram;
 - a scenario is the stream of the session `run` (`input`): its lines stepped, or run
   to the last one; the actions `run` and `monitor` are the sources of the
-  recordings of CyberiadaPro (`record`).
+  recordings of CyberiadaPro (`record`);
+- Windows and macOS: the install hint of a toolchain by system (`install`,
+  `runInstall`), the ports of the monitor from the list of pyserial, the micro:bit
+  drive of `/Volumes` and of the drive letters, the `.exe` of a console program,
+  the console without `--realtime` on Windows; `python3 -m hsmc plugin` keeps the
+  `PATH` of the shell for an app of macOS;
+- `docs/INSTALL.md`: what the platforms need on Ubuntu, Windows and macOS;
+- the wheel takes the C dispatcher sources from the wheel of `hsm-dispatcher-c`.
 
 Changed:
+- the toolchain of the Linux console is checked before a build and named with
+  what to install, as of the other platforms; newlib of the micro:bit is found
+  by its compiler, `NEWLIB_DIR` is gone;
 - the modules are objects as the parts are: `serial.print_int(x)`, `clock.now()`,
   `display.scroll(text, 0)`; a module method has the `call` of its C, the `hal_` functions
   stay the C of the HAL and are still callable (D38);

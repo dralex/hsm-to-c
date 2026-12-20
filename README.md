@@ -24,6 +24,8 @@ The documentation is located in the `docs` directory and contains:
 * The interface specification: the commands, the HAL files, the generated
   code, the platform HAL - `SPECIFICATION.md`
 * The comments of a diagram - `COMMENTS.md`
+* What the platforms need on Ubuntu, Windows and macOS: the compilers, the
+  tools of the boards - `INSTALL.md`
 
 ## Usage
 
@@ -107,6 +109,8 @@ traces (but the console pins of `pins`), then uploads to a drive played by a thr
 the ARM compiler.
 
 ## Requirements
+
+The tools of the platforms, for Ubuntu, Windows and macOS, are in `docs/INSTALL.md`.
 
 * Python 3.8 or later
 * `hsm-dispatcher-py` 0.2.2 or later (`hsmd.reader`, `hsmd.conventions`,

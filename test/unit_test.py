@@ -35,13 +35,15 @@ from hsmd import conventions  # pylint: disable=wrong-import-order
 from hsmc import arduino  # pylint: disable=wrong-import-order
 from hsmc import drive  # pylint: disable=wrong-import-order
 from hsmc import gencode  # pylint: disable=wrong-import-order
+from hsmc import manifest  # pylint: disable=wrong-import-order
 from hsmc import microbit  # pylint: disable=wrong-import-order
 from hsmc import platform as places  # pylint: disable=wrong-import-order
 from hsmc import project as projects  # pylint: disable=wrong-import-order
 from hsmc.findings import generator_findings  # pylint: disable=wrong-import-order
 from hsmc.gencode import Generator, GeneratorError, fill  # pylint: disable=wrong-import-order
-from hsmc.manifest import ManifestError, Platform, load_project  # pylint: disable=wrong-import-order
+from hsmc.manifest import ManifestError, Platform, Toolchain, load_project  # pylint: disable=wrong-import-order
 
+REPOSITORY = os.path.dirname(testenv.TEST_DIR)
 GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
 BASIC = os.path.join(GRAPHS, 'basic.graphml')
 BUTTONS = os.path.join(GRAPHS, 'buttons.graphml')
@@ -260,6 +262,68 @@ def test_drive_upload(work):
                          clock=lambda: clock[0])
     if not warning or 'not back' not in warning:
         return 'the warning: {}'.format(warning)
+    return None
+
+
+def test_volumes(work):
+    """The drive of macOS and of Windows, which have no mounts file."""
+    board = places.load_platform('MicrobitV1', []).drive
+    root = os.path.join(work, 'Volumes')
+    for name in ('MICROBIT', 'MICROBIT 1', 'MICROBIT copy', 'USB'):
+        os.makedirs(os.path.join(root, name))
+    expected = [os.path.join(root, name) for name in ('MICROBIT', 'MICROBIT 1')]
+    if drive.volumes(board, 'Darwin', root) != expected or \
+       drive.volumes(board, 'Darwin', os.path.join(root, 'none')) != []:
+        return 'macOS: {}'.format(drive.volumes(board, 'Darwin', root))
+    letters = drive.volumes(board, 'Windows')
+    if letters[0] != 'D:/' or letters[-1] != 'Z:/':
+        return 'Windows: {}'.format(letters)
+    write(os.path.join(root, 'MICROBIT', 'DETAILS.TXT'), 'DAPLink')
+    saved = drive.volumes
+    drive.volumes = lambda d: saved(d, 'Darwin', root)
+    try:
+        found = drive.find(board, None, os.path.join(work, 'no mounts'), work)
+    finally:
+        drive.volumes = saved
+    return None if found == expected[0] else 'the drive: {}'.format(found)
+
+
+def test_install_hint():
+    """The install hint of a toolchain: a text, a text by system."""
+    hints = {'linux': 'apt', 'macos': 'brew'}
+    for value, system, expected in [('text', 'Windows', 'text'), (hints, 'Linux', 'apt'),
+                                    (hints, 'Darwin', 'brew'), (hints, 'Windows', ''),
+                                    (hints, 'FreeBSD', 'apt')]:
+        got = manifest._hint({'install': value}, 'install', 'x', system)  # pylint: disable=protected-access
+        if got != expected:
+            return '{} on {}: {}'.format(value, system, got)
+    for wrong in (1, {'beos': 'x'}, {'linux': 1}):
+        problem = raises(lambda v=wrong: Toolchain({'id': 'a', 'install': v}, '', 'x', []),
+                         ManifestError, 'a text by system (linux, windows, macos)')
+        if problem:
+            return problem
+    # every platform tells what to install on every system that can have it
+    for ident in places.platforms():
+        with open(os.path.join(REPOSITORY, 'platforms', ident, 'platform.json'),
+                  encoding='utf-8') as source:
+            first = json.load(source)['toolchains'][0]
+        for system in ('Linux', 'Windows', 'Darwin'):
+            if not manifest._hint(first, 'install', ident, system):  # pylint: disable=protected-access
+                return 'no hint of {} on {}'.format(ident, system)
+    return None
+
+
+def test_executable(work):
+    """A built program: its .exe on Windows only, when there is one."""
+    program = os.path.join(work, 'exe', 'blink')
+    write(program + '.exe', '')
+    for argv, system, expected in [([program, '--session'], 'Windows', [program + '.exe', '--session']),
+                                   ([program], 'Linux', [program]),
+                                   (['make', '-s'], 'Windows', ['make', '-s']),
+                                   ([program + '2'], 'Windows', [program + '2'])]:
+        got = places.executable(argv, system)
+        if got != expected:
+            return '{} on {}: {}'.format(argv, system, got)
     return None
 
 
@@ -846,6 +910,9 @@ def main():
                            ('platform', lambda: test_platform(work)),
                            ('drive', lambda: test_drive(work)),
                            ('drive upload', lambda: test_drive_upload(work)),
+                           ('volumes', lambda: test_volumes(work)),
+                           ('install hint', test_install_hint),
+                           ('executable', lambda: test_executable(work)),
                            ('run platform', lambda: test_run_platform(work)),
                            ('glyphs', test_glyphs),
                            ('font', lambda: test_font(work)),

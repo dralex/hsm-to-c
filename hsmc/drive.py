@@ -22,6 +22,7 @@
 #  -----------------------------------------------------------------------------
 
 import os
+import platform as host
 import re
 import shutil
 import string
@@ -33,6 +34,7 @@ from hsmc.manifest import ManifestError
 MOUNTS = '/proc/self/mounts'
 BY_LABEL = '/dev/disk/by-label'
 UDISKSCTL = 'udisksctl'
+VOLUMES = '/Volumes'
 FAIL_FILE = 'FAIL.TXT'
 WAIT_S = 20.0
 POLL_S = 0.5
@@ -45,9 +47,25 @@ def _unescape(field):
     return OCTAL.sub(lambda m: chr(int(m.group(1), 8)), field)
 
 
+def volumes(drive, system=None, root=VOLUMES):
+    """The directories the drive may have on a system without the mounts file: the
+    volumes of its label (macOS), the drive letters after C (Windows)."""
+    system = system or host.system()
+    if system == 'Windows':
+        return [letter + ':/' for letter in string.ascii_uppercase[3:]]
+    if system == 'Darwin' and os.path.isdir(root):
+        # a second volume of the label is 'MICROBIT 1'
+        return [os.path.join(root, name) for name in sorted(os.listdir(root))
+                if re.fullmatch(re.escape(drive['label']) + r'( \d+)?', name)]
+    return []
+
+
 def mounted(drive, mounts=MOUNTS, by_label=BY_LABEL):
     """The mounted directories of the drive: holding the marker, named after
     the label or mounted from the device of the label."""
+    if not os.path.exists(mounts):
+        return [d for d in volumes(drive)
+                if os.path.isfile(os.path.join(d, drive['marker'] or ''))]
     device = os.path.realpath(os.path.join(by_label, drive['label']))
     found = []
     try:

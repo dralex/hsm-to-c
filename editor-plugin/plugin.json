@@ -2,7 +2,7 @@
   "api": 1,
   "id": "hsm-to-c",
   "name": "HSM to C",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Checks the C code of the diagram, generates its C program for the platform (Arduino Uno, the BBC micro:bit v1, the Linux console), builds it, uploads it to the controller, exports it as an Arduino IDE sketch and runs any C diagram on the console or the emulator of its platform: a scenario, or step by step with the states marked. Monitors a controller through its serial port. Needs the hsm-to-c modules with hsmd and CyberiadaML in the Python the plugin runs with.",
   "interpreter": "python3",
   "platforms": [

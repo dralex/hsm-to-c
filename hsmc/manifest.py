@@ -22,6 +22,7 @@
 
 import json
 import os
+import platform as host
 import re
 
 C_IDENTIFIER = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
@@ -53,6 +54,8 @@ PLATFORM_FIELDS = ('id', 'language', 'description', 'files', 'templates', 'build
 TOOLCHAIN_FIELDS = ('id', 'requires', 'env', 'probe', 'install', 'templates', 'build', 'upload',
                     'run', 'session', 'runRequires', 'runInstall')
 PROBE_FIELDS = ('argv', 'output', 'anyFile')
+# the systems of an install hint: platform.system() to the key
+SYSTEMS = {'Linux': 'linux', 'Windows': 'windows', 'Darwin': 'macos'}
 ARDUINO_FIELDS = ('board', 'fqbn', 'usb')
 DRIVE_FIELDS = ('label', 'marker', 'file', 'usb')
 DISPLAY_FIELDS = ('glyphs', 'pictures', 'texts')
@@ -101,6 +104,18 @@ def _strings(value, where):
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
         raise ManifestError("{}: a list of strings expected".format(where))
     return list(value)
+
+
+def _hint(data, key, where, system=None):
+    """An install hint: one text, or a text by system; the one of this system."""
+    value = data.get(key, '')
+    if isinstance(value, str):
+        return value
+    if not isinstance(value, dict) or not all(
+            k in SYSTEMS.values() and isinstance(v, str) for k, v in value.items()):
+        raise ManifestError("{}, {}: a text or a text by system ({}) expected".format(
+            where, key, ', '.join(SYSTEMS.values())))
+    return value.get(SYSTEMS.get(system or host.system(), 'linux'), '')
 
 
 def _flag(data, key, where):
@@ -422,10 +437,10 @@ class Toolchain:
         for key in ('argv', 'anyFile'):
             if key in self.probe:
                 _strings(self.probe[key], "{}, probe, {}".format(where, key))
-        self.install = data.get('install', '')
+        self.install = _hint(data, 'install', where)
         # the programs of a run beyond the build, the hint when one is missing
         self.run_requires = _strings(data.get('runRequires', []), where + ', runRequires')
-        self.run_install = data.get('runInstall', '')
+        self.run_install = _hint(data, 'runInstall', where)
         self.templates = _templates(data, directory, where)
         self.commands = _commands(data, where)
 

@@ -149,6 +149,12 @@ def installer():
         if plugin.install(directory) != folder:
             print('FAIL install twice')
             return 1
+        # an app of macOS has the system PATH only: the one of the shell is kept
+        kept = [plugin.with_path({'env': {}}, {'PATH': '/x'}, system)['env']
+                for system in ('Darwin', 'Linux', 'Windows')]
+        if kept != [{'PATH': '/x'}, {}, {}]:
+            print('FAIL install: the PATH {}'.format(kept))
+            return 1
         foreign = os.path.join(directory, 'other')
         os.makedirs(os.path.join(foreign, PLUGIN))
         try:

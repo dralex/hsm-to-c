@@ -1,6 +1,7 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.15 (2026-12-19), the modules as objects (`serial.print()`) over the C of
+Document version: 0.16 (2026-12-20), Windows and macOS: the install hints by system, the ports and the
+drives found there, the console without a real time mode on Windows; 0.15 (2026-12-19), the modules as objects (`serial.print()`) over the C of
 the HAL, the timer parts and the module `clock` instead of the module `timer` (see Changes
 from 0.14); 0.14 (2026-12-19), an event no component raises refuses the diagram, the
 events typed in are listed in `events/` of `CGML_COMPONENT serial` on every platform (`inputEvents`
@@ -14,7 +15,7 @@ build line and the monitor
 The interfaces of the framework: the commands, the new project, the HAL
 description files, the components of a diagram, the templates, the generated files, the platform HAL and the diagrams it accepts.
 The reasons are in `ARCHITECTURE.md`; the comments of a diagram are in
-`COMMENTS.md`.
+`COMMENTS.md`; what a platform needs on Ubuntu, Windows and macOS is in `INSTALL.md`.
 
 ## The Commands
 
@@ -91,13 +92,12 @@ cannot be run; the message names what to install.
 | `HSMC_TOOLCHAIN` | the toolchain when `--toolchain` is not given |
 | `HSMC_LIBRARIES` | directories of Arduino libraries searched first, `:`-separated |
 | `ARDUINO_DIR` | the packaged Arduino core, `/usr/share/arduino` by default |
-| `NEWLIB_DIR` | the newlib of the ARM compiler, `/usr/lib/arm-none-eabi/newlib` by default |
 | `HSMC_PLATFORMS_DIR`, `HSMC_DISPATCHER_DIR` | the platform files, the dispatcher sources |
 
 `python3 -m hsmc gencode|build|export|check|new ...` runs the same commands without
 their wrappers; `python3 -m hsmc plugin [DIR]` installs the CyberiadaPro plugin into
 the user plugin folder of the editor (or into DIR), its commands bound to the
-Python that runs it; `python3 -m hsmc session [options] DIAGRAM [--tick MS]`
+Python that runs it (on macOS also to the `PATH` of the shell, an app having the system one only); `python3 -m hsmc session [options] DIAGRAM [--tick MS]`
 serves the editor's session (below) on the standard input and output.
 
 ## The Editor Plugin
@@ -186,7 +186,7 @@ finished`; a failed build is `state finished` with the compiler findings in
 `hsmc monitor DIAGRAM` relays the serial port of a board running the program of
 the diagram, an `observed` session: the port is `port` of the diagram or the
 one board of the platform found by its USB ids (as the upload by make finds
-it), else the one USB serial converter; the speed is `baud` of its `serial`
+it; where there is no sysfs, on Windows and macOS, from the list of pyserial), else the one USB serial converter; the speed is `baud` of its `serial`
 (`CGML_COMPONENT serial`) or the default, 115200.
 
 | The editor | The monitor | The board |
@@ -304,7 +304,8 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   {"id": "arduino-cli",
    "requires": ["arduino-cli"],
    "probe": {"argv": ["arduino-cli", "core", "list"], "output": "arduino:avr"},
-   "install": "the arduino-cli of arduino.cc, then: arduino-cli core install arduino:avr",
+   "install": {"linux": "the arduino-cli of arduino.cc, then: arduino-cli core install arduino:avr",
+               "windows": "the arduino-cli of arduino.cc (the .msi), then: ..."},
    "templates": {"sketch.yaml.in": "sketch.yaml"},
    "build": ["arduino-cli", "compile", "--fqbn", "${fqbn}", "--export-binaries", "${dir}"],
    "upload": ["arduino-cli", "upload", "--fqbn", "${fqbn}", "--port", "${port}", "${dir}"]},
@@ -325,10 +326,11 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
   environment value, else this default;
 * `probe` - `argv` whose output contains `output`, `anyFile` one of which
   exists;
-* `install` - the hint printed when the toolchain is missing;
+* `install` - the hint printed when the toolchain is missing: a text, or a text by
+  system (`linux`, `windows`, `macos`), none for a system the toolchain is not made for;
 * `runRequires`, `runInstall` - the programs `--run` and the session need
   beyond the build (`qemu-system-arm`) and the hint printed when one is
-  missing;
+  missing, as `install`;
 * `templates` - written into every program besides the platform templates, so
   the program builds with any toolchain; left out of the export.
 
@@ -423,6 +425,9 @@ Without `--port` the drive is found:
    (no root in a desktop session);
 3. none or several: an error naming the drives found, or telling to connect
    the board.
+
+Without `/proc/self/mounts` the drive is the one that holds the `marker`: on macOS of the
+volumes `/Volumes/<label>`, on Windows of the drives `D:` to `Z:`.
 
 The upload command copies the file; then `hsmc-build` waits up to 20 s for
 the drive to come back without the file (the board took it), at the same
@@ -870,7 +875,7 @@ clock dispatches their events with its own, in the time order on the virtual clo
 The Linux console platform, `cyb_console.h`.
 
 * `cyb_console_args(int argc, char **argv)` - `--realtime`: the wall clock and
-  a non-blocking input; `--session`: the trace for `hsmc session` (below);
+  a non-blocking input, refused on Windows (the exit status 2); `--session`: the trace for `hsmc session` (below);
 * `cyb_console_init()` - the initialization function;
 * `cyb_console_update()` - the loop action: reads one line of the standard
   input (blocks on the virtual clock);

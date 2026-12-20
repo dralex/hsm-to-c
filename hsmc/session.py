@@ -253,6 +253,7 @@ class Session:
                 raise ManifestError('the platform {} has no session'.format(
                     generator.platform.id))
             places.check_run_tools(toolchain)
+            self.argv = places.executable(self.argv)
             self.end = generator.platform.run_end
         except OSError as e:
             findings.append(found.error_finding(e, found.RULE_TOOLCHAIN))

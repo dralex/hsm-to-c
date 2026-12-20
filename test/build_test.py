@@ -27,6 +27,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import types
 
 import testenv
 from hsmc import arduino  # pylint: disable=wrong-import-order
@@ -246,6 +247,56 @@ def test_monitor_port(work):
     return None
 
 
+def test_listed_ports(work):
+    """The ports pyserial lists where there is no sysfs (Windows, macOS)."""
+    class Port:  # pylint: disable=too-few-public-methods
+        """A port of serial.tools.list_ports."""
+        def __init__(self, device, vid=None, pid=None):
+            self.device, self.vid, self.pid, self.description = device, vid, pid, device
+    names = ('serial', 'serial.tools', 'serial.tools.list_ports')
+    listing = types.ModuleType(names[-1])
+    listing.comports = lambda: [Port('COM1'), Port('COM3', 0x2341, 0x43),
+                                Port('COM4', 0x0d28, 0x204)]
+    saved = {name: sys.modules.get(name) for name in names}
+    sys.modules.update({name: types.ModuleType(name) for name in names[:-1]})
+    sys.modules[names[-1]] = listing
+    try:
+        for ident, port in (('ArduinoUno', 'COM3'), ('MicrobitV1', 'COM4')):
+            platform = places.load_platform(ident, [])
+            got = monitor.find_port(platform, monitor.usb_ids(platform),
+                                    sysfs=os.path.join(work, 'no sysfs'))
+            if got != port:
+                return '{}: {}'.format(ident, got)
+    finally:
+        for name, module in saved.items():
+            if module is None:
+                del sys.modules[name]
+            else:
+                sys.modules[name] = module
+    return None
+
+
+def test_windows_console(work):
+    """The console code of Windows, standard C only: the same trace, no real time mode."""
+    out = os.path.join(work, 'windows', 'basic')
+    result = hsmc(['gencode', os.path.join(GRAPHS, 'basic.graphml'), out])
+    if result.returncode != 0:
+        return result.stderr
+    result = subprocess.run(['make', '-s', '-C', out, 'CFLAGS=-std=c99 -Wall -Wextra -Werror '
+                             '-D_WIN32'], capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        return result.stdout + result.stderr
+    program = os.path.join(out, 'basic')
+    with open(os.path.join(GRAPHS, 'basic.in'), encoding='utf-8') as source:
+        run = subprocess.run([program], stdin=source, capture_output=True, text=True, check=False)
+    with open(os.path.join(GRAPHS, 'basic.txt'), encoding='utf-8') as source:
+        if run.returncode != 0 or run.stdout != source.read():
+            return 'exit {}\n{}'.format(run.returncode, run.stdout)
+    run = subprocess.run([program, '--realtime'], stdin=subprocess.DEVNULL, capture_output=True,
+                         text=True, check=False)
+    return None if run.returncode == 2 else '--realtime: exit {}'.format(run.returncode)
+
+
 def git(folder, *args):
     return subprocess.run(['git', '-C', folder, '-c', 'user.name=hsm-to-c',
                            '-c', 'user.email=hsm-to-c@localhost'] + list(args),
@@ -398,7 +449,8 @@ def test_missing_tool(work):
                   env=dict(os.environ, PATH=empty))
     with open(diagnostics, encoding='utf-8') as f:
         rules = [e['rule'] for e in json.load(f)]
-    if result.returncode != 3 or rules != ['toolchain']:
+    if result.returncode != 3 or rules != ['toolchain'] or \
+       'make: make is not found; install: ' not in result.stderr:
         return 'exit {} {}\n{}'.format(result.returncode, rules, result.stderr)
     return None
 
@@ -410,7 +462,8 @@ def main():
         for name, case in [('diagnostics', test_diagnostics), ('input', test_input),
                            ('upload here', test_upload_here),
                            ('detect', test_detect), ('detect sysfs', test_detect_sysfs),
-                           ('monitor port', test_monitor_port), ('build line', test_build_line),
+                           ('monitor port', test_monitor_port), ('listed ports', test_listed_ports),
+                           ('windows console', test_windows_console), ('build line', test_build_line),
                            ('upload', test_upload), ('upload make', test_upload_make),
                            ('no toolchain', test_no_toolchain), ('port access', test_port_access),
                            ('missing tool', test_missing_tool)]:
