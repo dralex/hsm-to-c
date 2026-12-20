@@ -1,6 +1,8 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.16 (2026-12-20), Windows and macOS: the install hints by system, the ports and the
+Document version: 0.17 (2026-12-20), the ports of the board specified: the drivers `digital-in`,
+`digital-out`, `analog-in`, `pwm-out`, the fields `capability`, `limit` and `settings`, the USB serial of the
+micro:bit in `builtins` (D39; not in the code yet); 0.16 (2026-12-20), Windows and macOS: the install hints by system, the ports and the
 drives found there, the console without a real time mode on Windows; 0.15 (2026-12-19), the modules as objects (`serial.print()`) over the C of
 the HAL, the timer parts and the module `clock` instead of the module `timer` (see Changes
 from 0.14); 0.14 (2026-12-19), an event no component raises refuses the diagram, the
@@ -289,8 +291,9 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
 * `instances` - the built-in instances of the board: the id, `type` (the
   driver) and the values of its parameters (`buttonA`: `button` on P5);
 * `board` - the board element of the element library of CyberiadaPro:
-  `element` (its id), `builtins` (its internal hardware to the modules,
-  `{"usbSerial": "serial"}`), `pins` (a number of the HAL that differs from
+  `element` (its id), `builtins` (its internal hardware to the modules and the built-in instances,
+  `{"usbSerial": "serial", "led13": "led13"}`; the hardware CyberiadaPro lets add to the
+  board), `pins` (a number of the HAL that differs from
   the element's);
 * `types` - the bits of the C types for the checks of CyberiadaPro
   (`{"int": 16, "long": 32, "pointer": 16}`);
@@ -638,8 +641,15 @@ own.
   wiring gives, below; `shared` - several
   instances may have one value (the pins of an I2C bus);
 * `events` - the events of an instance, in capitals, raised as `<id>.<EVENT>`;
-* `software` - `true` for a part that is no element of the architecture (`timer`): CyberiadaPro
-  shows its instances on the board and syncs them both ways;
+* `software` - `true` for a part that is no element of the architecture (`timer`, the ports of the
+  board): CyberiadaPro shows its instances on the board and syncs them both ways;
+* `capability` of a parameter - the parameter is a pin of the board itself, one with the
+  capability (`digital`, `analog`, `pwm`): the driver is a port of the board (see The Ports of the
+  Board); hsmc reads the number of the pin as of any parameter;
+* `limit` - the most instances a program may have (the 3 PWM channels of the micro:bit), one more is
+  refused: `'<type>' has at most <n> instances on <target>: <ids>`;
+* `settings` - the parameters of the modules that hold for every instance (`["pins.pwmPeriodUs"]`),
+  shown by CyberiadaPro with an instance;
 * `methods` - the functions of an instance: `returns` (`void` by default), `parameters` (as
   of a module's methods, their names the arguments), `call` - the C call, `${index}` the index
   of the instance in its table, `${<parameter>}` the value of its parameter.
@@ -702,6 +712,41 @@ The drivers of the platforms:
 | `pin` | `pin` (port `1`) | | `read()`, `write(value)`, `pull(mode)`, `analog_read()`, `analog_write(value)` | all |
 | `lcd1602-i2c` | `address` (`0x27`, `0x3F`) | | `clear()`, `print(row, col, text)`, `fixed(row, col, width, value, decimals)`, `flush()`, `backlight(on)` | ArduinoUno, LinuxConsole |
 | `timer` (`software`) | | `ELAPSED` | `start(ms)`, `every(ms)`, `stop()`, `left()` (see Timer Parts) | all |
+| `digital-in` (`software`) | `pin` (`digital`), `pull` (`CYB_PULL_NONE`), `stableMs` (20) | `RISE`, `FALL`, `CHANGED` | `read()` | all |
+| `digital-out` (`software`) | `pin` (`digital`) | | `high()`, `low()`, `toggle()`, `write(value)` | all |
+| `analog-in` (`software`) | `pin` (`analog`) | | `read()`: 0..1023 of the reference | all |
+| `pwm-out` (`software`) | `pin` (`pwm`) | | `write(value)`: the duty, 0..1023 | all |
+
+### The Ports of the Board
+
+A port is a pin of the board used by the program with no device behind it known to the platform: the
+input of a divider, the gate of a motor. It is a part of one use, as `DigitalIn`, `DigitalOut`,
+`AnalogIn` and `PWM` of a Lapki platform:
+
+```
+CGML_COMPONENT in15           CGML_COMPONENT motor          CGML_COMPONENT door
+type/ analog-in               type/ pwm-out                 type/ digital-in
+pin/ 15                       pin/ 9                        pin/ 4     pull/ CYB_PULL_UP
+in15.read()                   motor.write(512)  50 %        door.FALL, door.read()
+```
+
+* The list of `pin` has the pins of the capability alone, so a wrong one refuses the diagram
+  (`'motor': pin is '7', not one of ...`) where `pin` gave -1 at run time.
+* `digital-in` raises `RISE` or `FALL`, then `CHANGED`, when a new level has held `stableMs` (0: at the next
+  pass of the loop); the level at the start raises nothing. `read()` is the level of the pin now. The
+  Uno has no `CYB_PULL_DOWN`: its list is `CYB_PULL_NONE`, `CYB_PULL_UP`.
+* `digital-out` is an output from its first call; `write(value)` takes 0 or 1.
+* The period of `pwm-out` is the platform's:
+
+| Platform | Pins | Period |
+|---|---|---|
+| ArduinoUno | 3, 5, 6, 9, 10, 11 | fixed by the Arduino core: about 490 Hz, 980 Hz on 5 and 6 |
+| MicrobitV1 | every pin of the edge connector but the supplies, `limit` 3 | `pins.pwmPeriodUs`, one for all the outputs and the servos, 20000 us |
+| LinuxConsole | any | none: a line `PWM <pin> <value>` |
+
+* A console reads the levels of `digital-in` from the `@` lines (`@door 1`).
+* The driver `pin` stays: every method on one pin, with no use told. The pins module keeps the use by
+  number.
 
 A button is wired to the ground with the internal pull-up, or with `activeHigh/ 1` to the
 supply with an external pull-down (hsm-box); a level counts when it has held `stableMs`, so a
