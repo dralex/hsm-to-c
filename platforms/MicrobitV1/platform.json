@@ -465,5 +465,6 @@
                          "accelerometer": "motion", "compass": "motion", "radio": "radio",
                          "temperature": "sensors", "usbSerial": "serial"}},
   "types": {"int": 32, "long": 32, "pointer": 32},
-  "ignore": ["build/"]
+  "ignore": ["build/"],
+  "names": ["CYB_*", "cyb_*", "Cyb*", "hal_*", "*_SIG"]
 }

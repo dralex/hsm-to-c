@@ -206,6 +206,22 @@ def test_drive(work):
     return None
 
 
+def test_platform_names(work):
+    """The names of the HAL for the checks of the editor: read, a wrong one refused."""
+    for ident in ('ArduinoUno', 'LinuxConsole', 'MicrobitV1'):
+        names = places.load_platform(ident, []).names
+        if 'CYB_*' not in names or '*_SIG' not in names:
+            return '{}: the names {}'.format(ident, names)
+    for value, words in [('"CYB_*"', 'list of strings'), ('["CYB*_X"]', 'no identifier'),
+                         ('["*"]', 'no identifier')]:
+        directory = os.path.join(work, 'names')
+        write(os.path.join(directory, 'platform.json'), '{{"id": "names", "names": {}}}'.format(value))
+        problem = raises(lambda d=directory: Platform(d, []), ManifestError, words)
+        if problem:
+            return '{}: {}'.format(value, problem)
+    return None
+
+
 def test_drive_upload(work):
     """The micro:bit drive found in the mounts, given, missing; the flashing
     waited for: done, failed, the drive not back."""
@@ -1019,6 +1035,7 @@ def main():
                            ('duplicate signal', lambda: test_duplicate_signal(work)),
                            ('platform', lambda: test_platform(work)),
                            ('drive', lambda: test_drive(work)),
+                           ('platform names', lambda: test_platform_names(work)),
                            ('drive upload', lambda: test_drive_upload(work)),
                            ('volumes', lambda: test_volumes(work)),
                            ('install hint', test_install_hint),

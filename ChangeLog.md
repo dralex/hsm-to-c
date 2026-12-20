@@ -3,6 +3,8 @@
 ## Version 0.2.0 (unreleased)
 
 Added:
+- `names` of a platform: the identifiers of its HAL the code may use (`CYB_*`), for the checks of
+  CyberiadaPro;
 - `CGML_COMPONENT aliases`: the program's own names of the events (`START/ ok.CLICK`) in the
   triggers and in the input;
 - the ports of the board as parts: `digital-in` (`RISE`, `FALL`, `CHANGED`), `digital-out`,

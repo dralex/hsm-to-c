@@ -48,10 +48,12 @@ CALLED = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)\s*\(')
 # the lapki-compiler fields this tool does not use
 IGNORED_FIELDS = ('constructorParameters', 'variables', 'singletone', 'img', 'name',
                   'description', 'initializationParameters')
+# a name of `names`: an identifier, a prefix* or a *suffix
+NAME_PATTERN = re.compile(r'\A(?:\*?[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*\*)\Z')
 PLATFORM_FIELDS = ('id', 'language', 'description', 'files', 'templates', 'build', 'upload',
                    'run', 'session', 'toolchains', 'arduino', 'drive', 'display', 'runEnd',
                    'runOn', 'components', 'drivers', 'instances', 'board', 'types',
-                   'ignore')
+                   'ignore', 'names')
 TOOLCHAIN_FIELDS = ('id', 'requires', 'env', 'probe', 'install', 'templates', 'build', 'upload',
                     'run', 'session', 'runRequires', 'runInstall')
 PROBE_FIELDS = ('argv', 'output', 'anyFile')
@@ -105,6 +107,15 @@ def _strings(value, where):
     if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
         raise ManifestError("{}: a list of strings expected".format(where))
     return list(value)
+
+
+def _names(value, where):
+    """Identifiers, prefixes ending with '*' and suffixes starting with it."""
+    names = _strings(value, where)
+    for name in names:
+        if not NAME_PATTERN.match(name):
+            raise ManifestError("{}: '{}' is no identifier, prefix* or *suffix".format(where, name))
+    return names
 
 
 def _hint(data, key, where, system=None):
@@ -583,6 +594,8 @@ class Platform:
                 raise ManifestError("{}, {}: an object expected".format(path, key))
         # what the tools write beside a diagram: the .gitignore of a new project
         self.ignore = _strings(data.get('ignore', ['build/']), path + ', ignore')
+        # the identifiers of the HAL the code may use: for the checks of CyberiadaPro
+        self.names = _names(data.get('names', []), path + ', names')
 
 
 def load_project(path, platform, warnings):

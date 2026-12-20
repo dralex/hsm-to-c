@@ -294,5 +294,6 @@
   },
   "board": {"element": "arduino-uno-r3", "builtins": {"led13": "led13", "usbSerial": "serial"}},
   "types": {"int": 16, "long": 32, "pointer": 16},
-  "ignore": ["build/", "arduino/"]
+  "ignore": ["build/", "arduino/"],
+  "names": ["CYB_*", "cyb_*", "Cyb*", "hal_*", "*_SIG"]
 }

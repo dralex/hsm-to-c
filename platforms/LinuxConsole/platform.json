@@ -275,5 +275,6 @@
     }
   },
   "types": {"int": 32, "long": 64, "pointer": 64},
-  "ignore": ["build/"]
+  "ignore": ["build/"],
+  "names": ["CYB_*", "cyb_*", "Cyb*", "hal_*", "*_SIG"]
 }
