@@ -1,6 +1,8 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.17 (2026-12-20), the ports of the board specified: the drivers `digital-in`,
+Document version: 0.18 (2026-12-20), the HAL in two levels, the devices over the ports: one code of
+`button`, `led` and `timer` for every platform (`platforms/common`), a device and a port on one pin a
+warning (D40; not in the code yet); 0.17 (2026-12-20), the ports of the board specified: the drivers `digital-in`,
 `digital-out`, `analog-in`, `pwm-out`, the fields `capability`, `limit` and `settings`, the USB serial of the
 micro:bit in `builtins` (D39; not in the code yet); 0.16 (2026-12-20), Windows and macOS: the install hints by system, the ports and the
 drives found there, the console without a real time mode on Windows; 0.15 (2026-12-19), the modules as objects (`serial.print()`) over the C of
@@ -598,7 +600,30 @@ Refused, the component comment named as the element:
 
 ## The Part Drivers
 
-A driver is the code of a part type on a platform; the instances of a diagram are the parts.
+A driver is the code of a part type on a platform; the instances of a diagram are the parts. The parts
+are of two levels, and a program may use both:
+
+```
+ the diagram     fan.on()   ok.CLICK                 heater.write(512)   in15.read()   door.FALL
+                      |                                   |
+ DEVICES         button, led, lcd1602-i2c            PORTS: digital-in, digital-out, analog-in, pwm-out,
+                 what is connected: an element            pin: a pin of the board itself
+                 of the architecture                      |
+                      |                                   |
+ platforms/common     +---------------> hal_pin_write, hal_pin_read, hal_pin_pull,
+ (one code)                             hal_pin_analog_read, hal_pin_analog_write
+ platforms/<P>                          cyb_pins.c: the pins, the ADC, the PWM of the platform
+```
+
+* The code of a level is written over the one below it, so a new platform brings `cyb_pins.c` and has the
+  devices and the ports. The one code for all of them is in `platforms/common`, named by `buildFiles` as
+  `../common/cyb_led.c`; a device over a library of the platform (`lcd1602-i2c`) stays in its folder.
+* The services of the board (`clock`, `serial`, `display`, `radio`) and the `timer` parts belong to neither
+  level.
+* A simulated platform defines `CYB_SIMULATED` in its `cyb_pins.h`: a device reads its level from the
+  `@<id>` lines. The console defines `CYB_CONSOLE` too: a device tells its own line (`LED ledRed 1`), a
+  port the one of its pin (`PIN 4 1`).
+
 Its type is the id of the element in the element library of CyberiadaPro (`button`, `led`,
 `pin`, `lcd1602-i2c`). The platform has its drivers in `drivers`, a project HAL may add its
 own.
@@ -732,10 +757,13 @@ in15.read()                   motor.write(512)  50 %        door.FALL, door.read
 
 * The list of `pin` has the pins of the capability alone, so a wrong one refuses the diagram
   (`'motor': pin is '7', not one of ...`) where `pin` gave -1 at run time.
+* Two ports on one pin refuse the diagram, as two devices do. A device and a port on one pin are a
+  warning: `'lamp' and 'glow' use one pin 9`. The last call decides what the pin does (`lamp.on()`,
+  `glow.write(300)`).
 * `digital-in` raises `RISE` or `FALL`, then `CHANGED`, when a new level has held `stableMs` (0: at the next
   pass of the loop); the level at the start raises nothing. `read()` is the level of the pin now. The
   Uno has no `CYB_PULL_DOWN`: its list is `CYB_PULL_NONE`, `CYB_PULL_UP`.
-* `digital-out` is an output from its first call; `write(value)` takes 0 or 1.
+* `digital-out` is an output from its first call; `write(value)` takes 0 or 1; `toggle()` starts from 0.
 * The period of `pwm-out` is the platform's:
 
 | Platform | Pins | Period |
@@ -744,7 +772,8 @@ in15.read()                   motor.write(512)  50 %        door.FALL, door.read
 | MicrobitV1 | every pin of the edge connector but the supplies, `limit` 3 | `pins.pwmPeriodUs`, one for all the outputs and the servos, 20000 us |
 | LinuxConsole | any | none: a line `PWM <pin> <value>` |
 
-* A console reads the levels of `digital-in` from the `@` lines (`@door 1`).
+* A console and the emulator read the levels of `digital-in` from the `@` lines (`@door 1`, or
+  `@PIN 4 1`), the values of `analog-in` from `@ANALOG 15 300`.
 * The driver `pin` stays: every method on one pin, with no use told. The pins module keeps the use by
   number.
 
