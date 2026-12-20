@@ -1,6 +1,6 @@
 # hsm-to-c project changelog
 
-## Version 0.2.0 (unreleased)
+## Version 0.2.0
 
 Added:
 - the platform `MicrobitV1`: the BBC micro:bit v1.3 and v1.5 bare metal (the
