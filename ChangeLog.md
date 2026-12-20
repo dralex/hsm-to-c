@@ -3,6 +3,9 @@
 ## Version 0.2.0
 
 Added:
+- the ports of the board as parts: `digital-in` (`RISE`, `FALL`, `CHANGED`), `digital-out`,
+  `analog-in`, `pwm-out`; the driver fields `capability`, `limit`, `settings`; the devices `button`,
+  `led` and the `timer` one code for every platform over its pins (`platforms/common`);
 - the platform `MicrobitV1`: the BBC micro:bit v1.3 and v1.5 bare metal (the
   startup, the linker script and the registers of the platform, no SDK),
   built by `gcc-arm-none-eabi` and newlib of Ubuntu 20.04 and later; the HAL

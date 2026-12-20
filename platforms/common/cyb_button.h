@@ -1,7 +1,7 @@
 /* -----------------------------------------------------------------------------
  * HSM-to-C platform HAL
  *
- * the Linux console: the driver of the LEDs, an instance a part
+ * The driver of the push buttons, an instance a part
  *
  * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
  *
@@ -20,32 +20,44 @@
  *
  * ----------------------------------------------------------------------------- */
 
-#ifndef CYB_LED_H
-#define CYB_LED_H
+#ifndef CYB_BUTTON_H
+#define CYB_BUTTON_H
+
+#include "hsm.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* An instance (cyb_parts.c) */
+/* An instance: its parameters and the signals of its events (cyb_parts.c) */
 typedef struct {
     int pin;
-    int activeLow;
-} CybLedConfig;
+    unsigned long longMs;
+    unsigned long stableMs;
+    int activeHigh;
+    CybSignal DOWN, UP, CLICK, LONG;
+} CybButtonConfig;
 
 /* The run-time data of an instance */
 typedef struct {
-    int on;
-} CybLedState;
+    int input;                  /* the level of the @ lines of a console */
+    int raw;                    /* the level read */
+    unsigned long raw_since;
+    int down;                   /* the level that held */
+    unsigned long down_since;
+    int long_sent;
+} CybButtonState;
 
-extern const CybLedConfig cyb_led_config[];
-extern CybLedState cyb_led_state[];
-extern const char *const cyb_led_ids[];
-extern const unsigned cyb_led_count;
+extern const CybButtonConfig cyb_button_config[];
+extern CybButtonState cyb_button_state[];
+extern const char *const cyb_button_ids[];
+extern const unsigned cyb_button_count;
 
-void cyb_led_init(void);
-void cyb_led_set(unsigned index, int on);
-void cyb_led_toggle(unsigned index);
+void cyb_button_init(void);
+void cyb_button_scan(void);
+int cyb_button_pressed(unsigned index);
+/* a console: the level of the line @<id> <value> */
+void cyb_button_input(unsigned index, long value);
 
 #ifdef __cplusplus
 }

@@ -1,7 +1,7 @@
 /* -----------------------------------------------------------------------------
  * HSM-to-C platform HAL
  *
- * Linux console: the LEDs, a line LED <id> <level> a change
+ * The digital outputs over the pins of a platform
  *
  * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
  *
@@ -20,28 +20,20 @@
  *
  * ----------------------------------------------------------------------------- */
 
-#include <stdio.h>
+#include "cyb_digital_out.h"
+#include "cyb_pins.h"
 
-#include "cyb_led.h"
-
-void cyb_led_init(void)
+void cyb_digital_out_write(unsigned index, int value)
 {
-    for (unsigned i = 0; i < cyb_led_count; i++) {
-        cyb_led_state[i].on = 0;
+    if (index < cyb_digital_out_count) {
+        cyb_digital_out_state[index].level = value != 0;
+        hal_pin_write(cyb_digital_out_config[index].pin, value != 0);
     }
 }
 
-void cyb_led_set(unsigned index, int on)
+void cyb_digital_out_toggle(unsigned index)
 {
-    if (index < cyb_led_count && cyb_led_state[index].on != (on != 0)) {
-        cyb_led_state[index].on = on != 0;
-        printf("LED %s %d\n", cyb_led_ids[index], cyb_led_state[index].on);
-    }
-}
-
-void cyb_led_toggle(unsigned index)
-{
-    if (index < cyb_led_count) {
-        cyb_led_set(index, !cyb_led_state[index].on);
+    if (index < cyb_digital_out_count) {
+        cyb_digital_out_write(index, !cyb_digital_out_state[index].level);
     }
 }

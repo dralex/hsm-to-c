@@ -63,6 +63,8 @@ void hal_pin_tone(int pin, unsigned long hz, unsigned long ms);
 void hal_pin_tone_stop(void);
 
 #ifdef CYB_EMULATOR
+/* the parts are simulated */
+#define CYB_SIMULATED
 /* The emulator: the level read on a pin, a touched pad, an analog value */
 void cyb_pins_simulate_level(int pin, int level);
 void cyb_pins_simulate_touch(int pad, int touched);

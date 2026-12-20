@@ -632,7 +632,7 @@ def test_uno_modules():
     def generate(diagram):
         return Generator(os.path.join(GRAPHS, diagram), platform='ArduinoUno')
     cases = [('timer.graphml', ['clock'], ['timer']),
-             ('buttons.graphml', ['clock'], ['buttonA', 'buttonB', 'lamp']),
+             ('buttons.graphml', ['clock', 'pins'], ['buttonA', 'buttonB', 'lamp']),
              ('pins.graphml', ['clock', 'serial', 'pins'], []),
              ('basic.graphml', ['clock', 'serial'], [])]
     for diagram, expected, instances in cases:
@@ -833,6 +833,59 @@ def test_components(work):
                                    project=project), GeneratorError, 'CYB_TICK_MS is defined by')
 
 
+def test_ports(work):
+    """The ports of the board: the pins of their capability, one a pin, beside a
+    device with a warning, the limit of the driver; the fields of a description."""
+    text = read(BUTTONS).replace('lamp.toggle();', 'lamp.toggle();\nglow.write(300);')
+
+    def generate(name, *components, platform='ArduinoUno'):
+        path = os.path.join(work, name + '.graphml')
+        write(path, with_components(read(BASIC) if platform == 'MicrobitV1' else text,
+                                    *components))
+        return Generator(path, platform=platform)
+
+    generator = generate('mixed', ('glow', 'type/ pwm-out\n\npin/ 3'))
+    shared = [w for w in generator.warnings if 'use one pin 3' in w]
+    if len(shared) != 1 or "'buttonB' and 'glow'" not in shared[0] or \
+       shared[0].element != 'cglow':
+        return 'a device and a port on one pin: {}'.format(generator.warnings)
+    header = generator.parts_header()
+    if 'hal_pin_analog_write(3, value);' not in header or \
+       [c.name for c in generator.components] != ['clock', 'pins']:
+        return 'the port:\n' + header
+    pwm = [('p{}'.format(pin), 'type/ pwm-out\n\npin/ {}'.format(pin)) for pin in range(4)]
+    if generate('three', *pwm[:3], platform='MicrobitV1').warnings:
+        return 'three PWM outputs of the micro:bit'
+    cases = [('capability', [('glow', 'type/ pwm-out\n\npin/ 7')], {},
+              "pin is '7', not one of 3, 5, 6, 9, 10, 11"),
+             ('analog', [('glow', 'type/ analog-in\n\npin/ 1')], {}, "pin is '1', not one of 14"),
+             ('two', [('glow', 'type/ pwm-out\n\npin/ 9'), ('gate', 'type/ digital-out\n\npin/ 9')],
+              {}, "the components 'glow' and 'gate' have the same pin 9"),
+             ('pull', [('glow', 'type/ digital-in\n\npin/ 9\n\npull/ CYB_PULL_DOWN')], {},
+              "pull is 'CYB_PULL_DOWN', not one of CYB_PULL_NONE, CYB_PULL_UP"),
+             ('limit', pwm, {'platform': 'MicrobitV1'},
+              "'pwm-out' has at most 3 instances on MicrobitV1: p0, p1, p2, p3")]
+    for name, declared, options, words in cases:
+        try:
+            generate(name, *declared, **options)
+        except GeneratorError as e:
+            if words not in str(e) or e.element != 'c' + declared[-1][0]:
+                return '{}: {} (element {})'.format(name, e, e.element)
+            continue
+        return '{}: not refused'.format(name)
+    # the fields of a description
+    hal = os.path.join(work, 'ports.json')
+    for fields, words in (({'limit': 0}, 'a positive number expected'),
+                          ({'limit': True}, 'a positive number expected'),
+                          ({'settings': 'pins.x'}, 'a list of strings expected'),
+                          ({'parameters': {'pin': {'capability': 1}}}, 'a name expected')):
+        write(hal, json.dumps({'drivers': {'port': fields}}))
+        problem = raises(lambda: load_project(hal, PLATFORM, []), ManifestError, words)
+        if problem:
+            return '{}: {}'.format(fields, problem)
+    return None
+
+
 def new_project(argv, path=None):
     """The exit code and the output of hsmc-new, PATH replaced when given."""
     out, err = io.StringIO(), io.StringIO()
@@ -927,6 +980,7 @@ def main():
                            ('parameters', lambda: test_parameters(work)),
                            ('parameter defaults', test_parameter_defaults),
                            ('components', lambda: test_components(work)),
+                           ('ports', lambda: test_ports(work)),
                            ('new project', lambda: test_new_project(work))]:
             problem = case()
             if problem:

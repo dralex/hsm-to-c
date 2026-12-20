@@ -1,6 +1,11 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.16 (2026-12-20), Windows and macOS: the install hints by system, the ports and the
+Document version: 0.19 (2026-12-20), the aliases of the events specified: `CGML_COMPONENT aliases` (D41);
+0.18 (2026-12-20), the HAL in two levels, the devices over the ports: one code of
+`button`, `led` and `timer` for every platform (`platforms/common`), a device and a port on one pin a
+warning (D40); 0.17 (2026-12-20), the ports of the board specified: the drivers `digital-in`,
+`digital-out`, `analog-in`, `pwm-out`, the fields `capability`, `limit` and `settings`, the USB serial of the
+micro:bit in `builtins` (D39); 0.16 (2026-12-20), Windows and macOS: the install hints by system, the ports and the
 drives found there, the console without a real time mode on Windows; 0.15 (2026-12-19), the modules as objects (`serial.print()`) over the C of
 the HAL, the timer parts and the module `clock` instead of the module `timer` (see Changes
 from 0.14); 0.14 (2026-12-19), an event no component raises refuses the diagram, the
@@ -289,8 +294,9 @@ source tree, or in the installed `share/hsm-to-c/platforms`.
 * `instances` - the built-in instances of the board: the id, `type` (the
   driver) and the values of its parameters (`buttonA`: `button` on P5);
 * `board` - the board element of the element library of CyberiadaPro:
-  `element` (its id), `builtins` (its internal hardware to the modules,
-  `{"usbSerial": "serial"}`), `pins` (a number of the HAL that differs from
+  `element` (its id), `builtins` (its internal hardware to the modules and the built-in instances,
+  `{"usbSerial": "serial", "led13": "led13"}`; the hardware CyberiadaPro lets add to the
+  board), `pins` (a number of the HAL that differs from
   the element's);
 * `types` - the bits of the C types for the checks of CyberiadaPro
   (`{"int": 16, "long": 32, "pointer": 16}`);
@@ -518,7 +524,7 @@ project one's).
 ## The Components of a Diagram
 
 A formal comment `CGML_COMPONENT <id>` of the machine (PNST 1044, 10.3) declares a module, an
-instance of a part or the constants:
+instance of a part, the constants or the aliases of the events:
 
 ```
 CGML_COMPONENT serial         a module of the HAL: the id is its type, its parameters set
@@ -537,6 +543,11 @@ CGML_COMPONENT constants      the constants of the program, any C identifiers
 type/ constants               cyb_config.h  #define K_UV_DEFAULT 4883L
 K_UV_DEFAULT/ 4883L
 
+CGML_COMPONENT aliases        the program's own names of the events: a trigger START is ok.CLICK
+type/ aliases
+START/ ok.CLICK
+MEASURE/ timer.ELAPSED
+
 CGML_COMPONENT serial         the events typed in: sm.h  START_SIG, STOP_SIG
 type/ serial
 events/ START STOP
@@ -552,6 +563,8 @@ events/ START STOP
   the platform gives;
 * `constants`: every other record `<NAME>/ <value>` defines `NAME`, a C identifier, as the
   value; the sync of CyberiadaPro writes them from the data description;
+* `aliases`: every other record `<ALIAS>/ <event>` names an event of the program, one a component
+  raises or one of `events/`, not another alias (see Aliases);
 * `events/` of a module with `inputEvents` lists the events typed in, the names separated by
   spaces or commas: each a C identifier no component and no driver raises; a listed event no
   transition waits for is a warning. Any other event of a trigger is refused (see The
@@ -586,6 +599,12 @@ Refused, the component comment named as the element:
 | `'<id>': the event '<name>' is not a C identifier` | a listed event |
 | `'<id>': the event '<name>' is raised by <component>` | a listed event of a component or a driver |
 | `'<id>': the event '<name>' is listed twice` | in one list or two |
+| `'aliases': '<alias>' is not a C identifier` | `go.NOW/ ok.CLICK` |
+| `'aliases': '<alias>' is an event of <component>` | an event of a module of the target, in the program or not (`TIME_TICK_1S`) |
+| `'aliases': '<alias>' is listed in events/ of '<id>'` | an event typed in |
+| `'aliases': the event name '<alias>' is reserved` | `ANY`, `UNKNOWN`, `SM_LAST` |
+| `'aliases': <alias> takes one event` | an empty value, several names or lines |
+| `'aliases': <alias> is the alias of an alias, '<event>'` | an alias names an event only |
 | `'<id>' has no parameter '<name>' on <target>` | an unknown name |
 | `'<id>': <name> is '<value>', not one of <values>` | a value off the list |
 | `'<id>': <name> takes one line` | an empty value or several lines |
@@ -593,9 +612,57 @@ Refused, the component comment named as the element:
 | `'<id>': <name> is given by the platform` | a declaration of a built-in instance sets a parameter of `instances` |
 | `'<a>' and '<b>' have the same <name> <value>` | two instances of one value of a parameter the driver does not mark `shared` (a pin) |
 
+### Aliases
+
+`CGML_COMPONENT aliases` gives the events names of the task: the triggers of one program say the
+same on every board, the part behind a name changes in one line.
+
+```
+ trigger START ──► aliases: START/ ok.CLICK ──► ok.CLICK ──► ok_CLICK_SIG
+                   (an Uno)                                   the signals, the handlers, the
+                   START/ buttonA.CLICK                       trace: as without the alias
+                   (a micro:bit)
+```
+
+* The event takes the place of the alias while the triggers are read, so a trigger `START` and a
+  trigger `ok.CLICK` of one state are two transitions of one event, tried in the document order
+  (see The Diagrams). `sm.h` has no signal of an alias, and the trace prints the event
+  (`EVENT timer.ELAPSED`).
+* Several aliases may name one event. A part or a module only an unused alias names is not brought
+  into the program.
+* An alias is a name of triggers and of the input: `sm_signal_by_name()` finds it, a session
+  offers the aliases after the events. The names are a table of `sm.c`, in the RAM of an Arduino Uno
+  as those of the events, so a program with the serial port keeps a few bytes per alias; without a
+  module reading the input the linker drops it.
+* `TIMER_ELAPSED` (see Changes from 0.14) is free to be an alias. No alias is made by itself, for
+  the only timer neither: a second timer would break the triggers.
+
 ## The Part Drivers
 
-A driver is the code of a part type on a platform; the instances of a diagram are the parts.
+A driver is the code of a part type on a platform; the instances of a diagram are the parts. The parts
+are of two levels, and a program may use both:
+
+```
+ the diagram     fan.on()   ok.CLICK                 heater.write(512)   in15.read()   door.FALL
+                      |                                   |
+ DEVICES         button, led, lcd1602-i2c            PORTS: digital-in, digital-out, analog-in, pwm-out,
+                 what is connected: an element            pin: a pin of the board itself
+                 of the architecture                      |
+                      |                                   |
+ platforms/common     +---------------> hal_pin_write, hal_pin_read, hal_pin_pull,
+ (one code)                             hal_pin_analog_read, hal_pin_analog_write
+ platforms/<P>                          cyb_pins.c: the pins, the ADC, the PWM of the platform
+```
+
+* The code of a level is written over the one below it, so a new platform brings `cyb_pins.c` and has the
+  devices and the ports. The one code for all of them is in `platforms/common`, named by `buildFiles` as
+  `../common/cyb_led.c`; a device over a library of the platform (`lcd1602-i2c`) stays in its folder.
+* The services of the board (`clock`, `serial`, `display`, `radio`) and the `timer` parts belong to neither
+  level.
+* A simulated platform defines `CYB_SIMULATED` in its `cyb_pins.h`: a device reads its level from the
+  `@<id>` lines. The console defines `CYB_CONSOLE` too: a device tells its own line (`LED ledRed 1`), a
+  port the one of its pin (`PIN 4 1`).
+
 Its type is the id of the element in the element library of CyberiadaPro (`button`, `led`,
 `pin`, `lcd1602-i2c`). The platform has its drivers in `drivers`, a project HAL may add its
 own.
@@ -604,7 +671,7 @@ own.
 "drivers": {
   "button": {
     "importFiles": ["cyb_button.h"],
-    "buildFiles": ["include/cyb_button.h", "ArduinoUno/cyb_button.c"],
+    "buildFiles": ["../common/cyb_button.h", "../common/cyb_button.c"],
     "config": "CybButtonConfig",
     "state": "CybButtonState",
     "initializationFunction": "cyb_button_init",
@@ -638,8 +705,15 @@ own.
   wiring gives, below; `shared` - several
   instances may have one value (the pins of an I2C bus);
 * `events` - the events of an instance, in capitals, raised as `<id>.<EVENT>`;
-* `software` - `true` for a part that is no element of the architecture (`timer`): CyberiadaPro
-  shows its instances on the board and syncs them both ways;
+* `software` - `true` for a part that is no element of the architecture (`timer`, the ports of the
+  board): CyberiadaPro shows its instances on the board and syncs them both ways;
+* `capability` of a parameter - the parameter is a pin of the board itself, one with the
+  capability (`digital`, `analog`, `pwm`): the driver is a port of the board (see The Ports of the
+  Board); hsmc reads the number of the pin as of any parameter;
+* `limit` - the most instances a program may have (the 3 PWM channels of the micro:bit), one more is
+  refused: `'<type>' has at most <n> instances on <target>: <ids>`;
+* `settings` - the parameters of the modules that hold for every instance (`["pins.pwmPeriodUs"]`),
+  shown by CyberiadaPro with an instance;
 * `methods` - the functions of an instance: `returns` (`void` by default), `parameters` (as
   of a module's methods, their names the arguments), `call` - the C call, `${index}` the index
   of the instance in its table, `${<parameter>}` the value of its parameter.
@@ -702,6 +776,45 @@ The drivers of the platforms:
 | `pin` | `pin` (port `1`) | | `read()`, `write(value)`, `pull(mode)`, `analog_read()`, `analog_write(value)` | all |
 | `lcd1602-i2c` | `address` (`0x27`, `0x3F`) | | `clear()`, `print(row, col, text)`, `fixed(row, col, width, value, decimals)`, `flush()`, `backlight(on)` | ArduinoUno, LinuxConsole |
 | `timer` (`software`) | | `ELAPSED` | `start(ms)`, `every(ms)`, `stop()`, `left()` (see Timer Parts) | all |
+| `digital-in` (`software`) | `pin` (`digital`), `pull` (`CYB_PULL_NONE`), `stableMs` (20) | `RISE`, `FALL`, `CHANGED` | `read()` | all |
+| `digital-out` (`software`) | `pin` (`digital`) | | `high()`, `low()`, `toggle()`, `write(value)` | all |
+| `analog-in` (`software`) | `pin` (`analog`) | | `read()`: 0..1023 of the reference | all |
+| `pwm-out` (`software`) | `pin` (`pwm`) | | `write(value)`: the duty, 0..1023 | all |
+
+### The Ports of the Board
+
+A port is a pin of the board used by the program with no device behind it known to the platform: the
+input of a divider, the gate of a motor. It is a part of one use, as `DigitalIn`, `DigitalOut`,
+`AnalogIn` and `PWM` of a Lapki platform:
+
+```
+CGML_COMPONENT in15           CGML_COMPONENT motor          CGML_COMPONENT door
+type/ analog-in               type/ pwm-out                 type/ digital-in
+pin/ 15                       pin/ 9                        pin/ 4     pull/ CYB_PULL_UP
+in15.read()                   motor.write(512)  50 %        door.FALL, door.read()
+```
+
+* The list of `pin` has the pins of the capability alone, so a wrong one refuses the diagram
+  (`'motor': pin is '7', not one of ...`) where `pin` gave -1 at run time.
+* Two ports on one pin refuse the diagram, as two devices do. A device and a port on one pin are a
+  warning: `'lamp' and 'glow' use one pin 9`. The last call decides what the pin does (`lamp.on()`,
+  `glow.write(300)`).
+* `digital-in` raises `RISE` or `FALL`, then `CHANGED`, when a new level has held `stableMs` (0: at the next
+  pass of the loop); the level at the start raises nothing. `read()` is the level of the pin now. The
+  Uno has no `CYB_PULL_DOWN`: its list is `CYB_PULL_NONE`, `CYB_PULL_UP`.
+* `digital-out` is an output from its first call; `write(value)` takes 0 or 1; `toggle()` starts from 0.
+* The period of `pwm-out` is the platform's:
+
+| Platform | Pins | Period |
+|---|---|---|
+| ArduinoUno | 3, 5, 6, 9, 10, 11 | fixed by the Arduino core: about 490 Hz, 980 Hz on 5 and 6 |
+| MicrobitV1 | every pin of the edge connector but the supplies, `limit` 3 | `pins.pwmPeriodUs`, one for all the outputs and the servos, 20000 us |
+| LinuxConsole | any | none: a line `PWM <pin> <value>` |
+
+* A console and the emulator read the levels of `digital-in` from the `@` lines (`@door 1`, or
+  `@PIN 4 1`), the values of `analog-in` from `@ANALOG 15 300`.
+* The driver `pin` stays: every method on one pin, with no use told. The pins module keeps the use by
+  number.
 
 A button is wired to the ground with the internal pull-up, or with `activeHigh/ 1` to the
 supply with an external pull-down (hsm-box); a level counts when it has held `stableMs`, so a
@@ -784,8 +897,8 @@ first, the platform headers with parameters include it before their
 * `void sm_loop(void)` - the `Loop` comment of the diagram (empty without it);
 * `const char *sm_signal_name(CybSignal sig)` - the event name (`ok.CLICK`),
   `NULL` for an unknown signal;
-* `CybSignal sm_signal_by_name(const char *name)` - `CYB_EMPTY_SIG` for an
-  unknown name;
+* `CybSignal sm_signal_by_name(const char *name)` - of the name of an event or of an alias,
+  `CYB_EMPTY_SIG` for an unknown one;
 * `int sm_signal_used(CybSignal sig)` - 1 when the machine has a transition
   of the signal.
 
@@ -885,7 +998,7 @@ The input lines:
 
 | Line | Meaning |
 |---|---|
-| `NAME` | dispatch the event, echoed as `> NAME` |
+| `NAME` | dispatch the event, its name or an alias, echoed as `> NAME` |
 | `+N` | advance the virtual clock by N ms, echoed as `> +N` |
 | `@<id> 1`, `@<id> 0` | press, release the button instance `<id>` (`@buttonA 1`): the `input` of its driver |
 | `@PIN <pin> <level>` | the level `pins.read()` gives (0 at the start) |
@@ -953,7 +1066,7 @@ D0 and D1) at 115200 baud (`baud`), 8N1.
 | `serial.println(const char *s)` | prints the text and a line end |
 
 The input lines are those of the micro:bit: `NAME` dispatches the event
-(`ok.CLICK` too), `?` prints the build line, `#` and empty lines are ignored,
+(`ok.CLICK` and an alias too), `?` prints the build line, `#` and empty lines are ignored,
 63 characters (the rest cut), an unknown name prints `unknown event: NAME`.
 The component has `inputEvents`: a diagram lists the events typed in that no
 component raises in `events/` of `CGML_COMPONENT serial`, which brings the serial
@@ -1264,7 +1377,7 @@ lacks driven by the input and shown in the output:
 
 | Line | Meaning |
 |---|---|
-| `NAME` | dispatch the event, echoed as `> NAME` |
+| `NAME` | dispatch the event, its name or an alias, echoed as `> NAME` |
 | `+N` | advance the clock by N ms, a millisecond a pass of the loop as on the board (the next line after them), echoed as `> +N` |
 | `@<id> 1`, `@<id> 0` | press, release the button instance `<id>` (`@buttonA 1`) |
 | `@PIN <pin> <level>` | the level `pins.read()` gives (0 at the start) |
@@ -1348,6 +1461,7 @@ Refused, with the element named:
   `<transition>: no component raises the event[: <nearest>?][; one typed in is listed in
   events/ of <module>]`, the nearest being an event of the program of a close spelling
   (`TIMER_TICK_1S`: `TIME_TICK_1S?`), the module one with `inputEvents` of the target;
+* a trigger with an alias whose event is refused: `<transition>: the alias <alias>: <message>`;
 * a name of 0.14 that is gone, with what replaces it: `<element>: <name> is gone: <use>` for
   `TIMER_ELAPSED` of a trigger, `hal_timer_start`, `hal_timer_stop`, `hal_timer_left` of the code
   (`a timer part: CGML_COMPONENT timer, type/ timer; timer.ELAPSED`), `tickMs/` of a
@@ -1358,7 +1472,7 @@ Refused, with the element named:
 
 Warnings:
 
-* an event of `events/` no transition waits for;
+* an event of `events/` no transition waits for, an alias no transition uses;
 * an unreachable state or choice (not generated);
 * a transition without a guard before other transitions of its state and event
   or of its choice (the guards are tried in the document order, `[else]` last):

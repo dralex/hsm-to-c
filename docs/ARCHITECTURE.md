@@ -1,6 +1,6 @@
 # The HSM-to-C Framework Architecture
 
-Document version: 0.13 (2026-12-19), the modules as objects, the timer parts (D38); 0.12 (2026-12-19), the events of a diagram (D37); 0.11 (2026-12-18), the new project left to the command line, the plugin without it (D20,
+Document version: 0.16 (2026-12-20), the aliases of the events specified (D41); 0.15 (2026-12-20), the devices over the ports (D40); 0.14 (2026-12-20), the ports of the board specified (D39); 0.13 (2026-12-19), the modules as objects, the timer parts (D38); 0.12 (2026-12-19), the events of a diagram (D37); 0.11 (2026-12-18), the new project left to the command line, the plugin without it (D20,
 D22); 0.10 (2026-12-17), the wiring of a part and the scenario of a session (D35, D36);
 0.9 (2026-12-14), the corrections before the code (D31-D34); 0.8
 (2026-12-13), the part instances (D28-D32)
@@ -81,6 +81,9 @@ diagram with the reader of the Python dispatcher `hsm-dispatcher-py`
 | D36 | the recording of a simulator | the scenario is the stream of the `run` session: one protocol for the board and the simulator, the lines of the program as `line`; the one-shot `scenario` mixes them with the log of the build |
 | D37 | the events of a diagram | a trigger is an event a module, a driver or a project component raises, or one typed in that `events/` of the module reading the input lists (`CGML_COMPONENT serial` on every platform, the console's being its standard input); any other refuses the diagram, naming the nearest event: a misspelt `TIMER_TICK_1S` no longer waits for the serial port in silence |
 | D38 | the objects of the modules | a module is an object as a part is: `serial.print_int(x)`, `clock.now()`, `display.scroll(text, 0)`; a method maps to the C of the HAL by its `call`, the form of the drivers; the `hal_` functions are the layer the drivers and the components are written on, shown by neither the editors nor the tables of the HAL, still callable (the user, Dec 19). The one-shot timer becomes the part type `timer` with no element (`software`), as many as declared: `blink.every(500)`, `blink.ELAPSED`, as the `Timer` of Lapki; the ticks and the time stay a module, `clock`, its events keep their names; `hal_timer_*` and `TIMER_ELAPSED` are gone, the diagrams rewritten (the user, Dec 19) |
+| D39 | the ports of the board | four part types of one use (`digital-in`, `digital-out`, `analog-in`, `pwm-out`) beside `pin`, with no element (`software`) and a parameter `pin` of a `capability`: the wrong pin is refused by the generator and found by the editor instead of a -1 at run time, the input has events; the period of the PWM stays with the platform, one for all the outputs (the user, Dec 20) |
+| D40 | the two levels of the parts | the devices (`button`, `led`) name what is connected, the ports what a pin does; a program may use both, also on one pin, with a warning. The ports are the HAL of a platform (`cyb_pins`), the devices one code over them in `platforms/common`: a level can be replaced without the one above (an Uno by a micro:bit, a transistor by a bridge). The resistors and the supplies are of neither: no program calls them, they give values (`wiring`) (the user, Dec 20) |
+| D41 | the aliases of the events | `CGML_COMPONENT aliases`, `START/ ok.CLICK`, written by the author: the triggers speak of the task, the part behind a name changes in one line (`ok` of an Uno, `buttonA` of a micro:bit); in the diagram, as the constants, since the generator reads the diagram only. Resolved while the triggers are read: one signal, one name in the trace. No `TIMER_ELAPSED` made by itself for the only timer: a second one, added on the board of the architecture, would break a diagram nobody edited (the user, Dec 20) |
 
 ## The model
 
@@ -125,6 +128,14 @@ written on:
                  of its methods)                    of the driver, ${index})
                          v                  v                  v                        v
  the C of HAL    hal_print_int(x)      hal_time()      cyb_timer_every(0, 500)   cyb_button_pressed(0)
+```
+
+The parts are of two levels, the devices over the ports (D40; SPECIFICATION, The Part Drivers):
+
+```
+ platforms/common/    cyb_button.c   cyb_led.c   cyb_digital_in.c   cyb_digital_out.c   cyb_timer.c
+                            |            |              |                   |               |
+ platforms/<P>/       cyb_pins.c: hal_pin_read, hal_pin_write, hal_pin_analog_write ...   cyb_clock.c
 ```
 
 A component lists the headers the machine includes, the files copied into the

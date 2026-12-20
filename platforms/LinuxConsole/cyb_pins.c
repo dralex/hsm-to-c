@@ -71,6 +71,11 @@ void hal_analog_reference(int ref)
     printf("REF %s\n", ref == CYB_REF_INTERNAL ? "INTERNAL" : "DEFAULT");
 }
 
+void cyb_pins_report(const char *what, const char *id, long value)
+{
+    printf("%s %s %ld\n", what, id, value);
+}
+
 int cyb_pins_simulate_level(int pin, int level)
 {
     if (!valid(pin)) {

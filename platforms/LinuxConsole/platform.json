@@ -92,7 +92,7 @@
     "button": {
       "description": "a push button: wired to the ground and pulled up, or with activeHigh to the supply and pulled down outside",
       "importFiles": ["cyb_button.h"],
-      "buildFiles": ["cyb_button.h", "cyb_button.c"],
+      "buildFiles": ["../common/cyb_button.h", "../common/cyb_button.c"],
       "config": "CybButtonConfig",
       "state": "CybButtonState",
       "initializationFunction": "cyb_button_init",
@@ -122,7 +122,7 @@
     "led": {
       "description": "a LED: lit high (the anode on the pin) or with activeLow low",
       "importFiles": ["cyb_led.h"],
-      "buildFiles": ["cyb_led.h", "cyb_led.c"],
+      "buildFiles": ["../common/cyb_led.h", "../common/cyb_led.c"],
       "config": "CybLedConfig",
       "state": "CybLedState",
       "initializationFunction": "cyb_led_init",
@@ -192,7 +192,7 @@
       "description": "a timer of the program, no element: ELAPSED once or every period",
       "software": true,
       "importFiles": ["cyb_timer.h"],
-      "buildFiles": ["cyb_timer.h", "cyb_timer.c"],
+      "buildFiles": ["../common/cyb_timer.h", "../common/cyb_timer.c"],
       "config": "CybTimerConfig",
       "state": "CybTimerState",
       "initializationFunction": "cyb_timer_init",
@@ -205,6 +205,72 @@
         "stop": {"call": "cyb_timer_stop(${index})", "description": "no ELAPSED until started again"},
         "left": {"returns": "unsigned long", "call": "cyb_timer_left(${index})",
                  "description": "the ms to the next ELAPSED, 0 when stopped"}
+      }
+    },
+    "digital-in": {
+      "description": "a digital input of the board: its level and the changes of it",
+      "software": true,
+      "importFiles": ["cyb_digital_in.h"],
+      "buildFiles": ["../common/cyb_digital_in.h", "../common/cyb_digital_in.c"],
+      "config": "CybDigitalInConfig",
+      "state": "CybDigitalInState",
+      "initializationFunction": "cyb_digital_in_init",
+      "loopActions": ["cyb_digital_in_scan"],
+      "input": "cyb_digital_in_input",
+      "parameters": {
+        "pin": {"type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "capability": "digital", "description": "the pin"},
+        "pull": {"type": ["CYB_PULL_NONE", "CYB_PULL_UP", "CYB_PULL_DOWN"], "default": "CYB_PULL_NONE",
+                 "description": "the pull of the input inside the chip"},
+        "stableMs": {"type": "unsigned long", "default": 20,
+                     "description": "a level counts when it has held this long, ms"}
+      },
+      "events": {"RISE": {"description": "low to high"},
+                 "FALL": {"description": "high to low"},
+                 "CHANGED": {"description": "after RISE and after FALL"}},
+      "methods": {
+        "read": {"returns": "int", "call": "hal_pin_read(${pin})", "description": "the level now, 0 or 1"}
+      }
+    },
+    "digital-out": {
+      "description": "a digital output of the board: high or low",
+      "software": true,
+      "importFiles": ["cyb_digital_out.h"],
+      "buildFiles": ["../common/cyb_digital_out.h", "../common/cyb_digital_out.c"],
+      "config": "CybDigitalOutConfig",
+      "state": "CybDigitalOutState",
+      "parameters": {
+        "pin": {"type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "capability": "digital", "description": "the pin"}
+      },
+      "methods": {
+        "high": {"call": "cyb_digital_out_write(${index}, 1)", "description": "set high"},
+        "low": {"call": "cyb_digital_out_write(${index}, 0)", "description": "set low"},
+        "toggle": {"call": "cyb_digital_out_toggle(${index})", "description": "the other level"},
+        "write": {"parameters": [{"name": "value", "type": "int"}],
+                  "call": "cyb_digital_out_write(${index}, value)", "description": "0 or 1"}
+      }
+    },
+    "analog-in": {
+      "description": "an analog input of the board",
+      "software": true,
+      "importFiles": ["cyb_pins.h"],
+      "parameters": {
+        "pin": {"type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "capability": "analog", "description": "the pin"}
+      },
+      "methods": {
+        "read": {"returns": "int", "call": "hal_pin_analog_read(${pin})",
+                 "description": "0..1023 of the reference"}
+      }
+    },
+    "pwm-out": {
+      "description": "a PWM output of the board: a line PWM with the pin and the duty",
+      "software": true,
+      "importFiles": ["cyb_pins.h"],
+      "parameters": {
+        "pin": {"type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31], "capability": "pwm", "description": "the pin"}
+      },
+      "methods": {
+        "write": {"parameters": [{"name": "value", "type": "int"}],
+                  "call": "hal_pin_analog_write(${pin}, value)", "description": "the duty, 0..1023"}
       }
     }
   },

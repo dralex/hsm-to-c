@@ -1,7 +1,7 @@
 /* -----------------------------------------------------------------------------
  * HSM-to-C platform HAL
  *
- * Arduino Uno: the driver of the push buttons, an instance a part
+ * The digital outputs: a port of the board
  *
  * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
  *
@@ -20,44 +20,31 @@
  *
  * ----------------------------------------------------------------------------- */
 
-#ifndef CYB_BUTTON_H
-#define CYB_BUTTON_H
-
-#include "hsm.h"
+#ifndef CYB_DIGITAL_OUT_H
+#define CYB_DIGITAL_OUT_H
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* An instance: its parameters and the signals of its events (cyb_parts.c) */
+/* An instance (cyb_parts.c) */
 typedef struct {
     int pin;
-    unsigned long longMs;
-    unsigned long stableMs;
-    int activeHigh;
-    CybSignal DOWN, UP, CLICK, LONG;
-} CybButtonConfig;
+} CybDigitalOutConfig;
 
 /* The run-time data of an instance */
 typedef struct {
-    int input;                  /* the level of the @ lines of a console */
-    int raw;                    /* the level read */
-    unsigned long raw_since;
-    int down;                   /* the level that held */
-    unsigned long down_since;
-    int long_sent;
-} CybButtonState;
+    int level;                  /* the level written last */
+} CybDigitalOutState;
 
-extern const CybButtonConfig cyb_button_config[];
-extern CybButtonState cyb_button_state[];
-extern const char *const cyb_button_ids[];
-extern const unsigned cyb_button_count;
+extern const CybDigitalOutConfig cyb_digital_out_config[];
+extern CybDigitalOutState cyb_digital_out_state[];
+extern const char *const cyb_digital_out_ids[];
+extern const unsigned cyb_digital_out_count;
 
-void cyb_button_init(void);
-void cyb_button_scan(void);
-int cyb_button_pressed(unsigned index);
-/* a console: the level of the line @<id> <value> */
-void cyb_button_input(unsigned index, long value);
+/* an output from the first call */
+void cyb_digital_out_write(unsigned index, int value);
+void cyb_digital_out_toggle(unsigned index);
 
 #ifdef __cplusplus
 }
