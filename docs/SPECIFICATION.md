@@ -639,7 +639,7 @@ own.
   instances may have one value (the pins of an I2C bus);
 * `events` - the events of an instance, in capitals, raised as `<id>.<EVENT>`;
 * `software` - `true` for a part that is no element of the architecture (`timer`): CyberiadaPro
-  leaves it out of the sync and of the checks of the architectures;
+  shows its instances on the board and syncs them both ways;
 * `methods` - the functions of an instance: `returns` (`void` by default), `parameters` (as
   of a module's methods, their names the arguments), `call` - the C call, `${index}` the index
   of the instance in its table, `${<parameter>}` the value of its parameter.
