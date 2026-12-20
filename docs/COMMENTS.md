@@ -1,6 +1,6 @@
 # The Comments of an HSM-to-C Diagram
 
-Document version: 0.4 (2026-12-19), the modules as objects; 0.3 (2026-12-13), the instances of the parts
+Document version: 0.5 (2026-12-20), the aliases of the events; 0.4 (2026-12-19), the modules as objects; 0.3 (2026-12-13), the instances of the parts
 
 The states and the transitions carry the action text; the comments carry the
 rest of the C program. The keys are the convention comments of
@@ -67,7 +67,8 @@ The diagram calls the module as an object (`serial.println("ready");`) and
 names its events as they are (`TIME_TICK`). A part is an instance of a driver
 (`CGML_COMPONENT ok`, `type/ button`, `pin/ 7`, see `SPECIFICATION.md`, The
 Part Drivers): its events are `ok.CLICK`, its methods `ok.pressed()`, and
-`CGML_COMPONENT constants` defines the constants of the program.
+`CGML_COMPONENT constants` defines the constants of the program,
+`CGML_COMPONENT aliases` its own names of the events (`START/ ok.CLICK`).
 
 ## The meta information
 

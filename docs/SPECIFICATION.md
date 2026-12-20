@@ -1,6 +1,7 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.18 (2026-12-20), the HAL in two levels, the devices over the ports: one code of
+Document version: 0.19 (2026-12-20), the aliases of the events specified: `CGML_COMPONENT aliases` (D41);
+0.18 (2026-12-20), the HAL in two levels, the devices over the ports: one code of
 `button`, `led` and `timer` for every platform (`platforms/common`), a device and a port on one pin a
 warning (D40); 0.17 (2026-12-20), the ports of the board specified: the drivers `digital-in`,
 `digital-out`, `analog-in`, `pwm-out`, the fields `capability`, `limit` and `settings`, the USB serial of the
@@ -523,7 +524,7 @@ project one's).
 ## The Components of a Diagram
 
 A formal comment `CGML_COMPONENT <id>` of the machine (PNST 1044, 10.3) declares a module, an
-instance of a part or the constants:
+instance of a part, the constants or the aliases of the events:
 
 ```
 CGML_COMPONENT serial         a module of the HAL: the id is its type, its parameters set
@@ -542,6 +543,11 @@ CGML_COMPONENT constants      the constants of the program, any C identifiers
 type/ constants               cyb_config.h  #define K_UV_DEFAULT 4883L
 K_UV_DEFAULT/ 4883L
 
+CGML_COMPONENT aliases        the program's own names of the events: a trigger START is ok.CLICK
+type/ aliases
+START/ ok.CLICK
+MEASURE/ timer.ELAPSED
+
 CGML_COMPONENT serial         the events typed in: sm.h  START_SIG, STOP_SIG
 type/ serial
 events/ START STOP
@@ -557,6 +563,8 @@ events/ START STOP
   the platform gives;
 * `constants`: every other record `<NAME>/ <value>` defines `NAME`, a C identifier, as the
   value; the sync of CyberiadaPro writes them from the data description;
+* `aliases`: every other record `<ALIAS>/ <event>` names an event of the program, one a component
+  raises or one of `events/`, not another alias (see Aliases);
 * `events/` of a module with `inputEvents` lists the events typed in, the names separated by
   spaces or commas: each a C identifier no component and no driver raises; a listed event no
   transition waits for is a warning. Any other event of a trigger is refused (see The
@@ -591,12 +599,43 @@ Refused, the component comment named as the element:
 | `'<id>': the event '<name>' is not a C identifier` | a listed event |
 | `'<id>': the event '<name>' is raised by <component>` | a listed event of a component or a driver |
 | `'<id>': the event '<name>' is listed twice` | in one list or two |
+| `'aliases': '<alias>' is not a C identifier` | `go.NOW/ ok.CLICK` |
+| `'aliases': '<alias>' is an event of <component>` | an event of a module of the target, in the program or not (`TIME_TICK_1S`) |
+| `'aliases': '<alias>' is listed in events/ of '<id>'` | an event typed in |
+| `'aliases': the event name '<alias>' is reserved` | `ANY`, `UNKNOWN`, `SM_LAST` |
+| `'aliases': <alias> takes one event` | an empty value, several names or lines |
+| `'aliases': <alias> is the alias of an alias, '<event>'` | an alias names an event only |
 | `'<id>' has no parameter '<name>' on <target>` | an unknown name |
 | `'<id>': <name> is '<value>', not one of <values>` | a value off the list |
 | `'<id>': <name> takes one line` | an empty value or several lines |
 | `'<id>' needs the parameter '<name>'` | no value, no default, not optional |
 | `'<id>': <name> is given by the platform` | a declaration of a built-in instance sets a parameter of `instances` |
 | `'<a>' and '<b>' have the same <name> <value>` | two instances of one value of a parameter the driver does not mark `shared` (a pin) |
+
+### Aliases
+
+`CGML_COMPONENT aliases` gives the events names of the task: the triggers of one program say the
+same on every board, the part behind a name changes in one line.
+
+```
+ trigger START ──► aliases: START/ ok.CLICK ──► ok.CLICK ──► ok_CLICK_SIG
+                   (an Uno)                                   the signals, the handlers, the
+                   START/ buttonA.CLICK                       trace: as without the alias
+                   (a micro:bit)
+```
+
+* The event takes the place of the alias while the triggers are read, so a trigger `START` and a
+  trigger `ok.CLICK` of one state are two transitions of one event, tried in the document order
+  (see The Diagrams). `sm.h` has no signal of an alias, and the trace prints the event
+  (`EVENT timer.ELAPSED`).
+* Several aliases may name one event. A part or a module only an unused alias names is not brought
+  into the program.
+* An alias is a name of triggers and of the input: `sm_signal_by_name()` finds it, a session
+  offers the aliases after the events. The names are a table of `sm.c`, in the RAM of an Arduino Uno
+  as those of the events, so a program with the serial port keeps a few bytes per alias; without a
+  module reading the input the linker drops it.
+* `TIMER_ELAPSED` (see Changes from 0.14) is free to be an alias. No alias is made by itself, for
+  the only timer neither: a second timer would break the triggers.
 
 ## The Part Drivers
 
@@ -858,8 +897,8 @@ first, the platform headers with parameters include it before their
 * `void sm_loop(void)` - the `Loop` comment of the diagram (empty without it);
 * `const char *sm_signal_name(CybSignal sig)` - the event name (`ok.CLICK`),
   `NULL` for an unknown signal;
-* `CybSignal sm_signal_by_name(const char *name)` - `CYB_EMPTY_SIG` for an
-  unknown name;
+* `CybSignal sm_signal_by_name(const char *name)` - of the name of an event or of an alias,
+  `CYB_EMPTY_SIG` for an unknown one;
 * `int sm_signal_used(CybSignal sig)` - 1 when the machine has a transition
   of the signal.
 
@@ -959,7 +998,7 @@ The input lines:
 
 | Line | Meaning |
 |---|---|
-| `NAME` | dispatch the event, echoed as `> NAME` |
+| `NAME` | dispatch the event, its name or an alias, echoed as `> NAME` |
 | `+N` | advance the virtual clock by N ms, echoed as `> +N` |
 | `@<id> 1`, `@<id> 0` | press, release the button instance `<id>` (`@buttonA 1`): the `input` of its driver |
 | `@PIN <pin> <level>` | the level `pins.read()` gives (0 at the start) |
@@ -1027,7 +1066,7 @@ D0 and D1) at 115200 baud (`baud`), 8N1.
 | `serial.println(const char *s)` | prints the text and a line end |
 
 The input lines are those of the micro:bit: `NAME` dispatches the event
-(`ok.CLICK` too), `?` prints the build line, `#` and empty lines are ignored,
+(`ok.CLICK` and an alias too), `?` prints the build line, `#` and empty lines are ignored,
 63 characters (the rest cut), an unknown name prints `unknown event: NAME`.
 The component has `inputEvents`: a diagram lists the events typed in that no
 component raises in `events/` of `CGML_COMPONENT serial`, which brings the serial
@@ -1338,7 +1377,7 @@ lacks driven by the input and shown in the output:
 
 | Line | Meaning |
 |---|---|
-| `NAME` | dispatch the event, echoed as `> NAME` |
+| `NAME` | dispatch the event, its name or an alias, echoed as `> NAME` |
 | `+N` | advance the clock by N ms, a millisecond a pass of the loop as on the board (the next line after them), echoed as `> +N` |
 | `@<id> 1`, `@<id> 0` | press, release the button instance `<id>` (`@buttonA 1`) |
 | `@PIN <pin> <level>` | the level `pins.read()` gives (0 at the start) |
@@ -1422,6 +1461,7 @@ Refused, with the element named:
   `<transition>: no component raises the event[: <nearest>?][; one typed in is listed in
   events/ of <module>]`, the nearest being an event of the program of a close spelling
   (`TIMER_TICK_1S`: `TIME_TICK_1S?`), the module one with `inputEvents` of the target;
+* a trigger with an alias whose event is refused: `<transition>: the alias <alias>: <message>`;
 * a name of 0.14 that is gone, with what replaces it: `<element>: <name> is gone: <use>` for
   `TIMER_ELAPSED` of a trigger, `hal_timer_start`, `hal_timer_stop`, `hal_timer_left` of the code
   (`a timer part: CGML_COMPONENT timer, type/ timer; timer.ELAPSED`), `tickMs/` of a
@@ -1432,7 +1472,7 @@ Refused, with the element named:
 
 Warnings:
 
-* an event of `events/` no transition waits for;
+* an event of `events/` no transition waits for, an alias no transition uses;
 * an unreachable state or choice (not generated);
 * a transition without a guard before other transitions of its state and event
   or of its choice (the guards are tried in the document order, `[else]` last):
