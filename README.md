@@ -50,7 +50,8 @@ instance of a platform driver: `CGML_COMPONENT ok` with `type/ button` and
 `pin/ 7` raises `ok.CLICK` and offers `ok.pressed()` (the drivers `button`,
 `led`, `pin`, `lcd1602-i2c`). A pin with nothing known behind it is a port of the board: `digital-in`,
 `digital-out`, `analog-in`, `pwm-out` (`heater.write(512)`). `CGML_COMPONENT constants` holds the constants
-of the program (`K_UV/ 4883L`).
+of the program (`K_UV/ 4883L`), `CGML_COMPONENT aliases` its own names of the events: with
+`START/ ok.CLICK` the triggers say `START`.
 The project HAL is `hal/<platform>.json` beside the diagram or in its parent
 directory (`--project` names another place). On the Linux console the program
 reads the events from the standard input: an event name a line, `+N` to

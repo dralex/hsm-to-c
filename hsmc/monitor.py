@@ -153,7 +153,7 @@ class Monitor:
         except ImportError:
             self.refuse(ident, PYSERIAL_HINT)
             return
-        self.channel.reply(ident, {'kind': 'observed', 'events': list(generator.signals),
+        self.channel.reply(ident, {'kind': 'observed', 'events': generator.event_names(),
                                    'save': True})
         for warning in generator.warnings:
             self.channel.log(warning, 'warning')

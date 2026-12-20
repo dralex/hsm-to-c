@@ -220,7 +220,7 @@ class Session:
         self.channel.reply(ident, {'kind': 'driven',
                                    'controls': ['step', 'run', 'pause', 'restart'],
                                    'steps': ['event', 'time'], 'speeds': SPEEDS,
-                                   'events': list(self.generator.signals), 'stream': True})
+                                   'events': self.generator.event_names(), 'stream': True})
         for warning in self.generator.warnings:
             self.channel.log(warning, 'warning')
         self.build()

@@ -47,6 +47,8 @@ CONFIG_HEADER = 'cyb_config.h'
 PARTS_HEADER = 'cyb_parts.h'
 PARTS_SOURCE = 'cyb_parts.c'
 CONSTANTS = 'constants'         # the built-in open component of the program constants
+ALIASES = 'aliases'             # the one of the program's own names of the events
+OPEN_COMPONENTS = (CONSTANTS, ALIASES)
 TITLE = 'name'                  # the record of an instance giving its title
 EVENTS = 'events'               # the record of a module listing the events typed in
 EVENT_LIST = re.compile(r'[\s,]+')
@@ -101,9 +103,9 @@ def vertex_text(vertex):
 
 
 def transition_text(reaction, source=True):
-    """A transition for the user: [the source,] the event, the guard, the target."""
+    """A transition for the user: [the source,] the event as drawn, the guard, the target."""
     parts = [vertex_text(reaction.source)] if source else []
-    parts += [reaction.trigger] if reaction.trigger else []
+    parts += [getattr(reaction, 'alias', reaction.trigger)] if reaction.trigger else []
     parts += ['[{}]'.format(reaction.guard)] if reaction.guard else []
     parts.append('(internal)' if reaction.target is None else '-> ' + vertex_text(reaction.target))
     return ' '.join(parts)
@@ -267,6 +269,7 @@ class Generator:
         self.drivers = {d.name: d for d in self.platform.drivers + own_drivers}
         self.sections = conventions.sections(machines)
         modules, self.instances, self.constants = self.__declared(targets, components, builtins)
+        self.__resolve_aliases()
         # a name of both HALs declares the project component
         declared = {name: (declaration, name in own_names)
                     for name, declaration in modules.items()}
@@ -356,6 +359,9 @@ class Generator:
         # the modules reading the events typed in, the events their declarations list
         self.readers = [c.name for c in known.values() if c.input_events]
         self.typed = []
+        self.listed = {}        # an event typed in -> the component listing it
+        self.aliases = {}       # alias -> event, in the order of the diagram
+        self.aliases_element = aliases = None
         for declaration in self.machine.components:
             element = self.elements.get((declaration.machine, declaration.id))
             where = "{}: the component '{}'".format(self.machine.where(), declaration.id)
@@ -369,18 +375,23 @@ class Generator:
                         where, declaration.id, self.target), element)
                 instances.append(self.__instance(declaration, builtins, element, where))
                 continue
-            if component is None and declaration.type != CONSTANTS:
+            if component is None and declaration.type not in OPEN_COMPONENTS:
                 raise GeneratorError("{}: '{}' is neither a component nor a driver of {}".format(
                     where, declaration.type, self.target), element)
             if declaration.id != declaration.type:
                 raise GeneratorError("{} has the type '{}': the identifier is the type".format(
                     where, declaration.type), element)
+            if component is None and declaration.type == ALIASES:
+                aliases = (declaration, element, where)
+                continue
             if component is None:
                 self.constants_element = element
                 constants += self.__constants(declaration, element, where)
                 continue
             self.__module_values(component, declaration, element, where)
             modules[declaration.type] = declaration
+        if aliases is not None:     # after the events/ of the modules
+            self.__aliases(known.values(), *aliases)
         return modules, instances, constants
 
     def __module_values(self, component, declaration, element, where):
@@ -409,9 +420,10 @@ class Generator:
             if not C_IDENTIFIER.match(name):
                 raise GeneratorError("{}: the event '{}' is not a C identifier".format(
                     where, name), element)
-            if any(name == other for other, _, _ in self.typed):
+            if name in self.listed:
                 raise GeneratorError("{}: the event '{}' is listed twice".format(where, name),
                                      element)
+            self.listed[name] = component.name
             self.typed.append((name, where, element))
 
     @staticmethod
@@ -429,6 +441,48 @@ class Generator:
                 raise GeneratorError("{}: '{}' is not a C identifier".format(where, name), element)
             result.append((name, self.__one_line(where, name, value, element)))
         return result
+
+    def __aliases(self, components, declaration, element, where):
+        """The program's own names of the events: each of one event, none of its own."""
+        owners = {s: c.name for c in components for s in c.signals}
+        for name, value in declaration.parameters.items():
+            names = EVENT_LIST.split(value.strip())
+            problem = None
+            if not C_IDENTIFIER.match(name):
+                problem = "'{}' is not a C identifier".format(name)
+            elif name in (EVENT_ANY, EVENT_UNKNOWN) + RESERVED_SIGNALS:
+                problem = "the event name '{}' is reserved".format(name)
+            elif name in owners:
+                problem = "'{}' is an event of {}".format(name, owners[name])
+            elif name in self.listed:
+                problem = "'{}' is listed in events/ of '{}'".format(name, self.listed[name])
+            elif len(names) != 1 or not names[0]:
+                problem = "{} takes one event".format(name)
+            elif names[0] in declaration.parameters:
+                problem = "{} is the alias of an alias, '{}'".format(name, names[0])
+            if problem is not None:
+                raise GeneratorError('{}: {}'.format(where, problem), element)
+            self.aliases[name] = names[0]
+        self.aliases_element = element
+
+    def __resolve_aliases(self):
+        """The triggers with the events of their aliases: one event, one signal."""
+        used = set()
+        for vertex in self.machine.vertices.values():
+            for reaction in vertex.reactions:
+                if reaction.trigger in self.aliases:
+                    reaction.alias = reaction.trigger
+                    reaction.trigger = self.aliases[reaction.alias]
+                    used.add(reaction.alias)
+        self.warnings += [Remark("{}: no transition uses the alias '{}'".format(
+            self.machine.where(), name), self.aliases_element)
+                          for name in self.aliases if name not in used]
+
+    @staticmethod
+    def __of_alias(reaction):
+        """The start of a message about the event of a reaction: its alias."""
+        alias = getattr(reaction, 'alias', None)
+        return 'the alias {} of {}: '.format(alias, reaction.trigger) if alias else ''
 
     def __instance(self, declaration, builtins, element, where):
         """A declared instance of a driver, its values checked."""
@@ -643,7 +697,8 @@ class Generator:
             problem = "the composite state '{}' is entered without an initial pseudostate".format(
                 target.name or target.id)
         if problem is not None:
-            raise GeneratorError("{}: {}".format(reaction.where, problem), element)
+            raise GeneratorError("{}: {}{}".format(reaction.where, self.__of_alias(reaction),
+                                                   problem), element)
 
     def __instance_event(self, trigger):
         """None for an event <id>.<EVENT> of an instance, else the problem."""
@@ -759,9 +814,11 @@ class Generator:
     def __unraised(self, reaction, names):
         """The refusal of an event nothing raises: the nearest event, the reader."""
         if reaction.trigger in GONE:
-            return "{}: {} is gone: {}".format(transition_text(reaction), reaction.trigger,
-                                               GONE[reaction.trigger])
-        text = "{}: no component raises the event".format(transition_text(reaction))
+            return "{}: {}{} is gone: {}".format(
+                transition_text(reaction), self.__of_alias(reaction), reaction.trigger,
+                GONE[reaction.trigger])
+        text = "{}: {}no component raises the event".format(transition_text(reaction),
+                                                            self.__of_alias(reaction))
         nearest = difflib.get_close_matches(reaction.trigger, names, 1, NEAREST_RATIO)
         if nearest:
             text += ": {}?".format(nearest[0])
@@ -922,6 +979,10 @@ class Generator:
             imports += [f for f in component.imports if f not in imports]
         return imports
 
+    def event_names(self):
+        """The names the input takes: of the events, then of the aliases."""
+        return self.signals + list(self.aliases)
+
     def __scripts(self):
         """The files of the Init Scripts comment: their paths."""
         directory = os.path.dirname(os.path.abspath(self.diagram))
@@ -987,6 +1048,14 @@ class Generator:
         writer.add(*[INDENT + '{}, /* {} */'.format(int(s in used), s) for s in self.signals]
                    or [INDENT + '0'])
         writer.add('};', '')
+        aliases = [(name, event) for name, event in self.aliases.items() if event in self.signals]
+        if aliases:
+            writer.add('/* the aliases of the events, names of the input */',
+                       'static const struct {', INDENT + 'const char *name;',
+                       INDENT + 'CybSignal sig;', '} signal_aliases[] = {')
+            writer.add(*[INDENT + '{{{}, {}_SIG}},'.format(c_string(name), c_signal(event))
+                         for name, event in aliases])
+            writer.add('};', '')
         vertices = self.__vertices()
         names = [ROOT_INITIAL] + [self.handlers[v.id] for v in vertices if v.id in self.handlers]
         if self.terminates:
@@ -1019,8 +1088,13 @@ class Generator:
                    'CybSignal sm_signal_by_name(const char *name)', '{',
                    INDENT + 'for (CybSignal sig = CYB_USER_SIG; sig < SM_LAST_SIG; sig++) {',
                    INDENT * 2 + 'if (strcmp(signal_names[sig - CYB_USER_SIG], name) == 0) {',
-                   INDENT * 3 + 'return sig;', INDENT * 2 + '}', INDENT + '}',
-                   INDENT + 'return CYB_EMPTY_SIG;', '}', '',
+                   INDENT * 3 + 'return sig;', INDENT * 2 + '}', INDENT + '}')
+        if aliases:
+            writer.add(INDENT + 'for (size_t i = 0; i < sizeof(signal_aliases) / '
+                       'sizeof(signal_aliases[0]); i++) {',
+                       INDENT * 2 + 'if (strcmp(signal_aliases[i].name, name) == 0) {',
+                       INDENT * 3 + 'return signal_aliases[i].sig;', INDENT * 2 + '}', INDENT + '}')
+        writer.add(INDENT + 'return CYB_EMPTY_SIG;', '}', '',
                    'int sm_signal_used(CybSignal sig)', '{',
                    INDENT + 'if (sig < CYB_USER_SIG || sig >= SM_LAST_SIG) {',
                    INDENT * 2 + 'return 0;', INDENT + '}',

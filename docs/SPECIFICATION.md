@@ -1461,7 +1461,7 @@ Refused, with the element named:
   `<transition>: no component raises the event[: <nearest>?][; one typed in is listed in
   events/ of <module>]`, the nearest being an event of the program of a close spelling
   (`TIMER_TICK_1S`: `TIME_TICK_1S?`), the module one with `inputEvents` of the target;
-* a trigger with an alias whose event is refused: `<transition>: the alias <alias>: <message>`;
+* a trigger with an alias whose event is refused: `<transition>: the alias <alias> of <event>: <message>`;
 * a name of 0.14 that is gone, with what replaces it: `<element>: <name> is gone: <use>` for
   `TIMER_ELAPSED` of a trigger, `hal_timer_start`, `hal_timer_stop`, `hal_timer_left` of the code
   (`a timer part: CGML_COMPONENT timer, type/ timer; timer.ELAPSED`), `tickMs/` of a

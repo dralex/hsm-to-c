@@ -1,0 +1,13 @@
+# the button under its alias, then under its own name: two transitions of one event
+@buttonA 1
++20
+@buttonA 0
++20
+@buttonA 1
++20
+@buttonA 0
++20
++600
+# the input takes an alias
+HALT
+STRAY

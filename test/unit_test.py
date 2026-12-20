@@ -627,6 +627,63 @@ def test_typed_events(work):
     return None
 
 
+def test_aliases(work):
+    """CGML_COMPONENT aliases: the triggers read as the events they name, the input takes the
+    aliases, an unused one is a warning and brings nothing in, the refusals (D41)."""
+    text = read(os.path.join(GRAPHS, 'timer.graphml')).replace('timer.ELAPSED/', 'MEASURE/')
+    own = read(os.path.join(GRAPHS, 'aliases.graphml'))
+
+    def generate(name, records, diagram=text):
+        path = os.path.join(work, 'alias_' + name + '.graphml')
+        write(path, with_components(diagram, ('aliases', 'type/ aliases\n\n' + records)))
+        return Generator(path, platform='ArduinoUno')
+
+    generator = generate('used', 'MEASURE/ timer.ELAPSED')
+    plain = os.path.join(work, 'alias_plain.graphml')
+    write(plain, text.replace('MEASURE/', 'timer.ELAPSED/'))
+    plain = Generator(plain, platform='ArduinoUno')
+    code = generator.machine_code()
+    if generator.signals != plain.signals or 'MEASURE' in generator.header() or \
+       '{"MEASURE", timer_ELAPSED_SIG},' not in code or 'signal_aliases' in plain.machine_code() or \
+       generator.event_names() != plain.signals + ['MEASURE'] or generator.warnings:
+        return 'an alias: {} {}\n{}'.format(generator.event_names(), generator.warnings, code)
+    generator = generate('unused', 'MEASURE/ timer.ELAPSED\n\nPRINT/ serial.DONE')
+    if "no transition uses the alias 'PRINT'" not in ' '.join(generator.warnings) or \
+       'serial' in [c.name for c in generator.components] or 'PRINT' in generator.machine_code() or \
+       generator.warnings[0].element != 'caliases':
+        return 'an unused alias: {}'.format(generator.warnings)
+    where = "the component 'aliases': "
+    cases = [('name', 'go.NOW/ timer.ELAPSED', where + "'go.NOW' is not a C identifier"),
+             ('platform', 'TIME_TICK_1S/ timer.ELAPSED', where + "'TIME_TICK_1S' is an event of clock"),
+             ('reserved', 'ANY/ timer.ELAPSED', where + "the event name 'ANY' is reserved"),
+             ('empty', 'MEASURE/', where + 'MEASURE takes one event'),
+             ('several', 'MEASURE/ timer.ELAPSED TIME_TICK', where + 'MEASURE takes one event'),
+             ('alias', 'MEASURE/ TICK\n\nTICK/ timer.ELAPSED',
+              where + "MEASURE is the alias of an alias, 'TICK'")]
+    for name, records, words in cases:
+        try:
+            generate(name, records)
+        except GeneratorError as e:
+            if words not in str(e) or e.element != 'caliases':
+                return '{}: {} (element {})'.format(name, e, e.element)
+            continue
+        return '{}: not refused'.format(name)
+    for name, event, words in [
+            ('unraised', 'TIME_TICK_1Z', "MEASURE -> 'Done': the alias MEASURE of TIME_TICK_1Z: no "
+                                         "component raises the event: TIME_TICK_1S?"),
+            ('instance', 'timer.DONE', "the alias MEASURE of timer.DONE: the instance 'timer' (timer) "
+                                       "has no event 'DONE'"),
+            ('gone', 'TIMER_ELAPSED', 'the alias MEASURE of TIMER_ELAPSED: TIMER_ELAPSED is gone')]:
+        problem = raises(lambda n=name, e=event: generate(n, 'MEASURE/ ' + e), GeneratorError, words)
+        if problem:
+            return '{}: {}'.format(name, problem)
+    path = os.path.join(work, 'alias_listed.graphml')
+    write(path, own.replace('HALT/ STOP', 'STOP/ timer.ELAPSED'))
+    problem = raises(lambda: Generator(path), GeneratorError,
+                     where + "'STOP' is listed in events/ of 'serial'")
+    return 'listed: ' + problem if problem else None
+
+
 def test_uno_modules():
     """The optional Uno modules in a program only when its diagram uses them."""
     def generate(diagram):
@@ -975,6 +1032,7 @@ def main():
                            ('libraries', lambda: test_libraries(work)),
                            ('optional', lambda: test_optional(work)),
                            ('typed events', lambda: test_typed_events(work)),
+                           ('aliases', lambda: test_aliases(work)),
                            ('objects', lambda: test_objects(work)),
                            ('uno modules', test_uno_modules),
                            ('parameters', lambda: test_parameters(work)),

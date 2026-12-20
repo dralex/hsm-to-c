@@ -3,6 +3,8 @@
 ## Version 0.2.0 (unreleased)
 
 Added:
+- `CGML_COMPONENT aliases`: the program's own names of the events (`START/ ok.CLICK`) in the
+  triggers and in the input;
 - the ports of the board as parts: `digital-in` (`RISE`, `FALL`, `CHANGED`), `digital-out`,
   `analog-in`, `pwm-out`; the driver fields `capability`, `limit`, `settings`; the devices `button`,
   `led` and the `timer` one code for every platform over its pins (`platforms/common`);

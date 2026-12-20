@@ -138,6 +138,22 @@ def test_timer():
     return None
 
 
+def test_aliases():
+    """The session offers the aliases after the events and takes one; the program tells its
+    events by their own names."""
+    code, replies = session(os.path.join(GRAPHS, 'aliases.graphml'),
+                            [event('START'), step('event'), event('START'), step('event'),
+                             step('time')], tick=300)
+    names = replies[0].get('result', {}).get('events', [])
+    history = [(h['event'], h['outcome'], h['fired']) for h in kinds(replies, 'history')]
+    expected = [('START', 'fired', ['n1']), ('START', 'fired', ['e1']),
+                ('timer.ELAPSED', 'fired', ['n2'])]
+    if code != 0 or names[-3:] != ['START', 'TIMER_ELAPSED', 'HALT'] or \
+       'buttonA.CLICK' not in names or history != expected:
+        return 'exit {} {}\n{}'.format(code, names, '\n'.join(map(str, replies)))
+    return None
+
+
 def test_lines():
     """The session protocol 2: the lines of the program are `line`, not `log`."""
     code, replies = session(os.path.join(GRAPHS, 'timer.graphml'),
@@ -414,7 +430,8 @@ def test_microbit():
 def main():
     failed = 0
     for name, case in [('basic', test_basic), ('queue', test_queue), ('timer', test_timer),
-                       ('lines', test_lines), ('scenario', test_scenario),
+                       ('lines', test_lines), ('aliases', test_aliases),
+                       ('scenario', test_scenario),
                        ('scenario steps', test_scenario_steps), ('hsm-box', test_box),
                        ('micro:bit', test_microbit), ('run', test_run),
                        ('refused', test_refused),
