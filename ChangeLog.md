@@ -1,6 +1,6 @@
 # hsm-to-c project changelog
 
-## Version 0.2.0 (unreleased)
+## Version 0.2.0
 
 Added:
 - `names` of a platform: the identifiers of its HAL the code may use (`CYB_*`), for the checks of
