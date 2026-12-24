@@ -45,6 +45,7 @@ from hsmc.manifest import ManifestError, Platform, Toolchain, load_project  # py
 
 REPOSITORY = os.path.dirname(testenv.TEST_DIR)
 GRAPHS = os.path.join(testenv.TEST_DIR, 'graphs')
+EXAMPLES = os.path.join(testenv.TEST_DIR, '..', 'examples')
 BASIC = os.path.join(GRAPHS, 'basic.graphml')
 BUTTONS = os.path.join(GRAPHS, 'buttons.graphml')
 PLATFORM = 'LinuxConsole'
@@ -561,6 +562,27 @@ def test_optional(work):
     return raises(lambda: load_project(path, PLATFORM, []), ManifestError, 'true or false')
 
 
+def test_microbit_modules(work):
+    """The settings of the radio, the random numbers of 0.15 moved to rng (D42)."""
+    text = read(os.path.join(EXAMPLES, 'microbit', 'radio.graphml'))
+
+    def generate(name, old, new):
+        path = os.path.join(work, name + '.graphml')
+        if old not in text:
+            raise AssertionError(old)
+        write(path, text.replace(old, new))
+        return Generator(path)
+
+    config = generate('radio', 'group/ 1', 'group/ 7\n\npower/ 3').config_header()
+    if '#define CYB_RADIO_GROUP 7 ' not in config or \
+       '#define CYB_RADIO_POWER 3 ' not in config:
+        return 'the settings of the radio:\n' + config
+    return raises(lambda: generate('power', 'group/ 1', 'power/ 9'), GeneratorError,
+                  "power is '9', not one of 0, 1") or \
+        raises(lambda: generate('random', 'rng.range(', 'sensors.random('), GeneratorError,
+               'sensors.random is gone: rng.range(min, max)')
+
+
 def test_objects(work):
     """The modules as objects over the C of the HAL, an optional module used by its object or
     its C, a timer part, the names of 0.14 gone, a part named as a module refused (D38)."""
@@ -1051,6 +1073,7 @@ def main():
                            ('typed events', lambda: test_typed_events(work)),
                            ('aliases', lambda: test_aliases(work)),
                            ('objects', lambda: test_objects(work)),
+                           ('microbit modules', lambda: test_microbit_modules(work)),
                            ('uno modules', test_uno_modules),
                            ('parameters', lambda: test_parameters(work)),
                            ('parameter defaults', test_parameter_defaults),

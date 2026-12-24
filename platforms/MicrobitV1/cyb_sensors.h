@@ -1,7 +1,7 @@
 /* -----------------------------------------------------------------------------
  * HSM-to-C platform HAL
  *
- * BBC micro:bit v1: the temperature of the chip, random numbers
+ * BBC micro:bit v1: the temperature of the chip
  *
  * Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
  *
@@ -27,18 +27,12 @@
 extern "C" {
 #endif
 
-/* Seeds the random numbers from the random generator of the chip */
-void cyb_sensors_init(void);
-
 /* The temperature of the chip, degrees Celsius */
 int hal_temperature(void);
-/* A uniform number of min..max */
-long hal_random(long min, long max);
 
 #ifdef CYB_EMULATOR
-/* The emulator: the temperature read, the seed (the default 1) */
+/* The emulator: the temperature read (the default 20) */
 void cyb_sensors_simulate_temperature(int celsius);
-void cyb_sensors_simulate_seed(unsigned long seed);
 #endif
 
 #ifdef __cplusplus

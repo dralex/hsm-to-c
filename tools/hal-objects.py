@@ -2,7 +2,8 @@
 #  HSM-to-C conversion tool
 #
 #  The rewrite of a diagram of 0.14: the hal_ calls as the methods of the
-#  modules, the one-shot timer as a timer part, the module timer as clock
+#  modules, the one-shot timer as a timer part, the module timer as clock,
+#  sensors.random() of 0.15 as rng.range()
 #
 #  Copyright (C) 2026 Alexey Fedoseev <aleksey@fedoseev.net>
 #
@@ -19,7 +20,7 @@
 #  You should have received a copy of the GNU General Public License
 #  along with this program. If not, see https://www.gnu.org/licenses/
 #
-"""Rewrite the diagrams of hsm-to-c 0.14 for 0.15 (SPECIFICATION.md, Changes from 0.14):
+"""Rewrite the diagrams of hsm-to-c 0.14 and later (SPECIFICATION.md, Changes from 0.14, from 0.20):
 hal-objects.py FILE...; a .graphml file whole, another text file by its names only."""
 
 import json
@@ -32,6 +33,8 @@ CALL = re.compile(r'^(hal_[a-z0-9_]+)\(')
 # the one-shot timer: the timer part named timer
 TIMER = {'hal_timer_start': 'timer.start', 'hal_timer_stop': 'timer.stop',
          'hal_timer_left': 'timer.left', 'TIMER_ELAPSED': 'timer.ELAPSED'}
+# the methods of 0.15 moved to another module
+MOVED = {'sensors.random': 'rng.range'}
 COMPONENT = re.compile(r'(<data key="dName">CGML_COMPONENT )timer(</data>\s*'
                        r'<data key="dData">type/ )timer\b')
 META = '<data key="dName">CGML_META</data>'
@@ -42,7 +45,7 @@ NODE = ('\n{i}<node id="cTimer">\n{i}  <data key="dNote">formal</data>\n'
 
 def names():
     """hal_ function -> object.method, by the calls of the platform modules."""
-    found = dict(TIMER)
+    found = dict(TIMER, **MOVED)
     for platform in sorted(os.listdir(PLATFORMS)):
         path = os.path.join(PLATFORMS, platform, 'platform.json')
         if not os.path.isfile(path):
@@ -59,8 +62,8 @@ def names():
 
 def rename(text, table):
     """The names replaced where they are no part of a longer name."""
-    pattern = re.compile(r'(?<![\w.])(' + '|'.join(sorted(table, key=len, reverse=True)) +
-                         r')(?!\w)')
+    found = '|'.join(map(re.escape, sorted(table, key=len, reverse=True)))
+    pattern = re.compile(r'(?<![\w.])(' + found + r')(?!\w)')
     return pattern.sub(lambda m: table[m.group(1)], text)
 
 

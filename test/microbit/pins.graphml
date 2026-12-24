@@ -80,10 +80,10 @@ pins.tone_stop();</data>
       <data key="dName">Sensors</data>
       <data key="dData">entry/
 printf("temperature %d\n", sensors.temperature());
-printf("dice %ld", sensors.random(1, 6));
-printf(" %ld", sensors.random(1, 6));
-printf(" %ld\n", sensors.random(6, 1));
-printf("same %ld\n", sensors.random(5, 5));</data>
+printf("dice %ld", rng.range(1, 6));
+printf(" %ld", rng.range(1, 6));
+printf(" %ld\n", rng.range(6, 1));
+printf("same %ld\n", rng.range(5, 5));</data>
     </node>
     <edge id="e0" source="n0" target="n1"/>
     <edge id="e1" source="n1" target="n2">

@@ -218,10 +218,16 @@
     "sensors": {
       "importFiles": ["cyb_sensors.h"],
       "buildFiles": ["cyb_sensors.h", "cyb_sensors.c"],
-      "initializationFunction": "cyb_sensors_init",
       "methods": {
-        "temperature": {"call": "hal_temperature()", "returns": "int", "description": "the temperature of the chip, degrees Celsius"},
-        "random": {"call": "hal_random(min, max)",
+        "temperature": {"call": "hal_temperature()", "returns": "int", "description": "the temperature of the chip, degrees Celsius"}
+      }
+    },
+    "rng": {
+      "importFiles": ["cyb_rng.h"],
+      "buildFiles": ["cyb_rng.h", "cyb_rng.c"],
+      "initializationFunction": "cyb_rng_init",
+      "methods": {
+        "range": {"call": "hal_random(min, max)",
           "parameters": [{"name": "min", "type": "long"}, {"name": "max", "type": "long"}],
           "returns": "long",
           "description": "a uniform number of min..max"
@@ -271,6 +277,10 @@
       "initializationFunction": "cyb_radio_init",
       "loopActions": ["cyb_radio_update"],
       "parameters": {
+        "group": {"macro": "CYB_RADIO_GROUP", "type": "int", "default": 0,
+                  "description": "the group at the start, 0..255"},
+        "power": {"macro": "CYB_RADIO_POWER", "type": [0, 1, 2, 3, 4, 5, 6, 7], "default": 6,
+                  "description": "the power at the start: -30, -20, -16, -12, -8, -4, 0, +4 dBm"},
         "queue": {"macro": "CYB_RADIO_QUEUE", "type": "unsigned", "default": 4,
                   "description": "the packets waiting for the loop"}
       },

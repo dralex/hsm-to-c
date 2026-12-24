@@ -57,6 +57,9 @@ NEAREST_RATIO = 0.8             # the least likeness of the nearest event to a m
 TIMER_PART = 'a timer part: CGML_COMPONENT timer, type/ timer; timer.'
 GONE = {'TIMER_ELAPSED': TIMER_PART + 'ELAPSED', 'hal_timer_start': TIMER_PART + 'start(ms)',
         'hal_timer_stop': TIMER_PART + 'stop()', 'hal_timer_left': TIMER_PART + 'left()'}
+# <module>.<method> of 0.15
+GONE_METHODS = {'sensors.random': 'rng.range(min, max)'}
+GONE_METHOD = re.compile(r'(?<![\w.])(' + '|'.join(map(re.escape, GONE_METHODS)) + r')\b')
 GONE_PARAMETERS = {('timer', 'tickMs'): 'of clock'}
 TOP = '&CybHsm_top'
 ROOT_INITIAL = 'initial_machine'
@@ -788,17 +791,27 @@ class Generator:
             if other != signal:
                 raise GeneratorError("the events {} and {} have one C name {}_SIG".format(
                     other, signal, c_signal(signal)))
-        functions = set().union(*[c.functions for c in self.components])
-        for where, text, element in self.__code_texts():
-            for name in sorted(set(IDENTIFIER.findall(text)) & set(GONE) - functions):
-                raise GeneratorError("{}: {} is gone: {}".format(where, name, GONE[name]),
-                                     element)
+        self.__check_gone()
         for vertex in self.__vertices():
             for reaction in vertex.reactions:
                 if reaction.trigger and reaction.trigger not in names:
                     raise GeneratorError(self.__unraised(reaction, names),
                                          self.__element(reaction))
         return names
+
+    def __check_gone(self):
+        """The names of the earlier versions in the code, unless a component has them."""
+        functions = set().union(*[c.functions for c in self.components])
+        modules = {c.name for c in self.components}
+        methods = {'{}.{}'.format(c.name, m.name) for c in self.components for m in c.methods}
+        gone = {name: use for name, use in GONE_METHODS.items()
+                if name.split('.')[0] in modules and name not in methods}
+        gone.update((name, use) for name, use in GONE.items() if name not in functions)
+        for where, text, element in self.__code_texts():
+            for name in sorted(set(IDENTIFIER.findall(text) + GONE_METHOD.findall(text)) &
+                               set(gone)):
+                raise GeneratorError("{}: {} is gone: {}".format(where, name, gone[name]),
+                                     element)
 
     def __typed_names(self, owners):
         """The events typed in, none of a component; a warning for one nothing waits for."""

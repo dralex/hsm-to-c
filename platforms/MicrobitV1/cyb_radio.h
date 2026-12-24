@@ -34,6 +34,14 @@ extern "C" {
 #define CYB_RADIO_VALUE 1
 #define CYB_RADIO_STRING 2
 
+/* The group (0..255) and the power (0..7) at the start */
+#ifndef CYB_RADIO_GROUP
+#define CYB_RADIO_GROUP 0
+#endif
+#ifndef CYB_RADIO_POWER
+#define CYB_RADIO_POWER 6
+#endif
+
 /* The packets waiting for the loop */
 #ifndef CYB_RADIO_QUEUE
 #define CYB_RADIO_QUEUE 4U
@@ -44,9 +52,9 @@ void cyb_radio_init(void);
 /* RADIO_RECEIVED for a queued packet, one a pass */
 void cyb_radio_update(void);
 
-/* The group, 0..255 (0 at the start) */
+/* The group, 0..255 */
 void hal_radio_group(int group);
-/* 0..7: -30, -20, -16, -12, -8, -4, 0, +4 dBm (6 at the start) */
+/* 0..7: -30, -20, -16, -12, -8, -4, 0, +4 dBm */
 void hal_radio_power(int level);
 /* Stops the receiver; any call starts it again */
 void hal_radio_off(void);

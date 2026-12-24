@@ -29,6 +29,7 @@
 #include "cyb_parts.h"
 #include "cyb_pins.h"
 #include "cyb_radio.h"
+#include "cyb_rng.h"
 #include "cyb_sensors.h"
 #include "cyb_serial.h"
 #include "cyb_clock.h"
@@ -124,7 +125,7 @@ int cyb_board_simulate(const char *line)
     } else if (count == 1 && strcmp(name, "TEMP") == 0) {
         cyb_sensors_simulate_temperature((int)args[0]);
     } else if (count == 1 && strcmp(name, "SEED") == 0) {
-        cyb_sensors_simulate_seed((unsigned long)args[0]);
+        cyb_rng_simulate_seed((unsigned long)args[0]);
     } else if (count == 3 && strcmp(name, "ACCEL") == 0) {
         cyb_motion_simulate_accel(args[0], args[1], args[2]);
     } else if (count == 3 && strcmp(name, "MAG") == 0) {

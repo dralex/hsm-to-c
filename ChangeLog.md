@@ -3,6 +3,8 @@
 ## Version 0.2.0
 
 Added:
+- the settings `group` and `power` of the micro:bit radio; the module `rng` (`rng.range()`), the
+  random numbers of `sensors.random()`, rewritten by `tools/hal-objects.py`;
 - `names` of a platform: the identifiers of its HAL the code may use (`CYB_*`), for the checks of
   CyberiadaPro;
 - `CGML_COMPONENT aliases`: the program's own names of the events (`START/ ok.CLICK`) in the

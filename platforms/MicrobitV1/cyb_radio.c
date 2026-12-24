@@ -46,7 +46,6 @@
 #define CRC_POLY 0x11021UL
 #define WHITENING_IV 0x18UL
 #define SHORTS_ADDRESS_RSSISTART (1UL << 4)
-#define DEFAULT_POWER 6
 #define GROUPS 256
 /* The packets of MakeCode: the type, the time, the serial, the data */
 #define TYPE_NUMBER 0U
@@ -65,6 +64,9 @@
 
 #define POWER_LEVELS 8
 
+_Static_assert(CYB_RADIO_GROUP >= 0 && CYB_RADIO_GROUP < GROUPS, "the radio group is 0..255");
+_Static_assert(CYB_RADIO_POWER >= 0 && CYB_RADIO_POWER < POWER_LEVELS, "the radio power is 0..7");
+
 typedef struct {
     uint8_t length;             /* the payload length */
     uint8_t payload[PAYLOAD_SIZE];
@@ -74,8 +76,8 @@ typedef struct {
 static Packet queue[CYB_RADIO_QUEUE];
 static volatile unsigned queue_head;   /* written by the interrupt */
 static volatile unsigned queue_tail;   /* read by the loop */
-static int group;
-static int power = DEFAULT_POWER;
+static int group = CYB_RADIO_GROUP;
+static int power = CYB_RADIO_POWER;
 static int on;
 
 /* The packet of the last RADIO_RECEIVED */

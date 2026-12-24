@@ -40,6 +40,13 @@ platform/ MicrobitV1
 
 platformLanguage/ C</data>
     </node>
+    <node id="cRadio">
+      <data key="dNote">formal</data>
+      <data key="dName">CGML_COMPONENT radio</data>
+      <data key="dData">type/ radio
+
+group/ 1</data>
+    </node>
     <node id="n0">
       <data key="dVertex">initial</data>
       <data key="dGeometry">
@@ -49,14 +56,13 @@ platformLanguage/ C</data>
     <node id="n1">
       <data key="dName">Listen</data>
       <data key="dData">entry/
-radio.group(1);
 display.symbol(&quot;☺&quot;);
 
 buttonA.CLICK/
 radio.send_string(&quot;♥&quot;);
 
 buttonB.CLICK/
-radio.send_number(sensors.random(1, 6));
+radio.send_number(rng.range(1, 6));
 
 GESTURE_SHAKE/
 radio.send_value(&quot;shake&quot;, motion.accel_strength());
