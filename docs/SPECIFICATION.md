@@ -1,6 +1,7 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.20 (2026-12-20), `names` of a platform, the identifiers of its HAL the code may use, for the checks of CyberiadaPro; 0.19 (2026-12-20), the aliases of the events specified: `CGML_COMPONENT aliases` (D41);
+Document version: 0.21 (2026-12-24), the settings `group` and `power` of the micro:bit radio, the module `rng`
+with the random numbers of `sensors` (D42); 0.20 (2026-12-20), `names` of a platform, the identifiers of its HAL the code may use, for the checks of CyberiadaPro; 0.19 (2026-12-20), the aliases of the events specified: `CGML_COMPONENT aliases` (D41);
 0.18 (2026-12-20), the HAL in two levels, the devices over the ports: one code of
 `button`, `led` and `timer` for every platform (`platforms/common`), a device and a port on one pin a
 warning (D40); 0.17 (2026-12-20), the ports of the board specified: the drivers `digital-in`,
@@ -941,6 +942,8 @@ the same name for the same meaning on every platform:
 | `MicrobitV1` | `pins` | `pwmPeriodUs` | `CYB_PWM_PERIOD_US` | unsigned long | 20000 | the period of the PWM and the servos, us |
 | `MicrobitV1` | `motion` | `periodMs` | `CYB_MOTION_PERIOD_MS` | unsigned long | 20 | the period of the samples, ms |
 | `MicrobitV1` | `motion` | `compassSpanNt` | `CYB_COMPASS_SPAN_NT` | long | 30000 | the span of every axis of the magnetometer before the heading, nT |
+| `MicrobitV1` | `radio` | `group` | `CYB_RADIO_GROUP` | int | 0 | the group at the start, 0..255 |
+| `MicrobitV1` | `radio` | `power` | `CYB_RADIO_POWER` | 0..7 | 6 | the power at the start, -30 to +4 dBm |
 | `MicrobitV1` | `radio` | `queue` | `CYB_RADIO_QUEUE` | unsigned | 4 | the packets waiting for the loop |
 
 ### Clock Module
@@ -1129,7 +1132,7 @@ The peripherals:
 | TIMER2 | display | the rows of the matrix |
 | UART0 | serial | the USB serial port of the interface chip |
 | TWI0 | motion | the motion sensor |
-| ADC, TEMP, RNG | pins, sensors | analog input, temperature, random |
+| ADC, TEMP, RNG | pins, sensors, rng | analog input, temperature, random |
 | RADIO | radio | the packets |
 | RTC0, RTC1, TWI1, SPI, the free PPI channels | - | left to the project HAL |
 
@@ -1292,8 +1295,13 @@ and the pin was not given another use.
 
 `cyb_sensors.h`.
 
-* `int sensors.temperature(void)` - the chip temperature, degrees Celsius;
-* `long sensors.random(long min, long max)` - a uniform number of `min..max`
+* `int sensors.temperature(void)` - the chip temperature, degrees Celsius.
+
+### Random Numbers Module
+
+`cyb_rng.h`. A module of its own: no hardware of the board an architecture shows.
+
+* `long rng.range(long min, long max)` - a uniform number of `min..max`
   (the bounds in any order), seeded by the random generator of the chip.
 
 ### Motion Module
@@ -1361,12 +1369,16 @@ The other types are ignored.
 
 | Method | Does |
 |---|---|
-| `radio.group(int g)` | the group, 0..255 (0 at the start) |
-| `radio.power(int level)` | 0..7: -30, -20, -16, -12, -8, -4, 0, +4 dBm (6 at the start) |
+| `radio.group(int g)` | another group, 0..255 (`group/` at the start) |
+| `radio.power(int level)` | 0..7: -30, -20, -16, -12, -8, -4, 0, +4 dBm (`power/` at the start) |
 | `radio.off()` | stops the receiver; any call above starts it again |
 | `radio.type()` | `CYB_RADIO_NUMBER`, `CYB_RADIO_VALUE`, `CYB_RADIO_STRING` of the packet received |
 | `radio.number()`, `radio.string()`, `radio.name()` | its number, its string (`""` for a number or a value), the name of a value |
 | `radio.rssi()`, `radio.sender()`, `radio.time()` | its signal, dBm; the serial and the time of the sender |
+
+The group and the power of the board are the settings of `CGML_COMPONENT radio` (`group/ 7`), so an
+architecture holds them; the calls change them while the program runs. A `group/` out of 0..255
+stops the build.
 
 The receiver starts at the start when the diagram uses `RADIO_RECEIVED`, else
 with the first call. A packet of the group is queued (4 at most, newer ones are
@@ -1389,7 +1401,7 @@ lacks driven by the input and shown in the output:
 | `@TOUCH <pad> 1`, `@TOUCH <pad> 0` | touch, release the pad P0-P2 |
 | `@ANALOG <pin> <value>` | the value `pins.analog_read()` gives (0 at the start) |
 | `@TEMP <celsius>` | the temperature (20 at the start) |
-| `@SEED <n>` | the seed of `sensors.random()` (1 at the start) |
+| `@SEED <n>` | the seed of `rng.range()` (1 at the start) |
 | `@ACCEL <x> <y> <z>` | the acceleration of the next samples, mg (0 at the start) |
 | `@MAG <x> <y> <z>` | the magnetic field of the next samples, nT, north east down |
 | `@RADIO <group> <hex>` | a packet received (the bytes after the header of the DAL), the signal -50 dBm |
@@ -1429,7 +1441,7 @@ The parts the emulator cannot show are checked on the boards (v1.3 and v1.5):
 5. clock: `TIME_TICK_1S` against a stopwatch over 10 minutes (within 0.1 %);
 6. pins: an LED on P0, a potentiometer on P1, PWM, a servo, a tone, the
    touched pads;
-7. sensors: the temperature, random numbers;
+7. sensors, rng: the temperature, random numbers;
 8. motion: the chip named, every gesture, pitch and roll signs, the heading
    against a compass after the calibration;
 9. radio: two boards, and one board with a MakeCode one: numbers, strings and
@@ -1470,7 +1482,7 @@ Refused, with the element named:
 * a name of 0.14 that is gone, with what replaces it: `<element>: <name> is gone: <use>` for
   `TIMER_ELAPSED` of a trigger, `hal_timer_start`, `hal_timer_stop`, `hal_timer_left` of the code
   (`a timer part: CGML_COMPONENT timer, type/ timer; timer.ELAPSED`), `tickMs/` of a
-  `CGML_COMPONENT timer` (`of clock`);
+  `CGML_COMPONENT timer` (`of clock`), `sensors.random` of 0.15 (`rng.range(min, max)`);
 * a composite state entered without an initial pseudostate;
 * a nesting deeper than `CYB_MAX_DEPTH` (8) of the dispatcher;
 * a wrong component (see The Components of a Diagram).
@@ -1493,6 +1505,13 @@ A warning about a diagram element names it by the state names
 (`choice in 'Setup' [time_mode == 1] -> '1 minute'`) and gives its identifier
 as `element` of the diagnostics, so the editor selects it on a click.
 
+## Changes from 0.20
+
+| 0.20 | 0.21 |
+|---|---|
+| `sensors.random(min, max)` | `rng.range(min, max)`; `tools/hal-objects.py` rewrites a diagram |
+| `radio.group(7)` of the first `entry/` | `CGML_COMPONENT radio`, `group/ 7`; the call works as before |
+
 ## Changes from 0.14
 
 The modules are objects as the parts are; the `hal_` functions stay the C of their methods
@@ -1507,7 +1526,7 @@ hsm-box are rewritten:
 | `hal_print()`, `hal_print_int()`, `hal_println()` | `serial.print()`, `serial.print_int()`, `serial.println()` |
 | `hal_pin_<f>()`, `hal_analog_reference()` | `pins.<f>()`, `pins.analog_reference()` |
 | `hal_display_<f>()`; `hal_image()`, `hal_image_symbol()`, `hal_image_shift()` | `display.<f>()`; `display.image_of()`, `display.image_symbol()`, `display.image_shift()` |
-| `hal_temperature()`, `hal_random()` | `sensors.temperature()`, `sensors.random()` |
+| `hal_temperature()`, `hal_random()` | `sensors.temperature()`, `rng.range()` |
 | `hal_accel_<f>()`, `hal_pitch()`, `hal_roll()`, `hal_compass_<f>()`, `hal_motion_chip()` | `motion.accel_<f>()`, `motion.pitch()`, `motion.roll()`, `motion.compass_<f>()`, `motion.chip()` |
 | `hal_radio_<f>()` | `radio.<f>()` |
 | `methods` of a component: the functions by their names | the methods of its object with `call`; one without `call` a function as before |
