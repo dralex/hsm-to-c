@@ -822,6 +822,39 @@ in15.read()                   motor.write(512)  50 %        door.FALL, door.read
 * The driver `pin` stays: every method on one pin, with no use told. The pins module keeps the use by
   number.
 
+#### The Pad, the Tone and the Servo (a draft for review, not implemented)
+
+Three more uses of a pin of the micro:bit, so that an architecture shows which pin is touched, sounds or
+turns a servo. Today they are `pins` calls and events with the number in the code.
+
+```
+ bit · BBC micro:bit v1                       the program
+ P0 · pad     touch-in   (P0-P2)              pad.DOWN, pad.UP, pad.touched()
+ P1 · horn    tone-out   (any digital pin)    horn.play(440, 200), horn.stop(), horn.DONE
+ P2 · arm     servo-out  (any PWM pin)        arm.angle(90)
+                  |
+                  v   the C of today: hal_pin_tone(), hal_pin_servo(), the scan of the pads
+```
+
+| Driver | Parameters | Events | Methods | The C below |
+|---|---|---|---|---|
+| `touch-in` | `pin` (`touch`), `stableMs` (20) | `DOWN`, `UP` | `touched()` | the scan of the pads, by instance |
+| `tone-out` | `pin` (`digital`) | `DONE` | `play(hz, ms)`, `stop()` | `hal_pin_tone(pin, hz, ms)` |
+| `servo-out` | `pin` (`pwm`) | | `angle(degrees)` | `hal_pin_servo(pin, degrees)` |
+
+* The capability `touch` is new: P0, P1 and P2 of the element `bbc-microbit-v1` of CyberiadaPro.
+* `pwm-out` and `servo-out` share the 3 channels of the board, while `limit` counts one driver: it
+  has to count a group of drivers.
+* The board has one tone generator: `tone-out` has the `limit` 1. The PWM and the servos pause while it
+  sounds.
+
+To decide:
+
+1. The events `PIN0_DOWN` ... `PIN2_UP`, `TONE_DONE`: they stay for the programs that name no part, and a
+   pad that is a part raises its own events only (proposed); or they go, the diagrams rewritten.
+2. The platforms: the micro:bit, with the console for the tests (proposed); or the Uno as well, over
+   `tone()` and the library Servo, which takes the PWM from the pins 9 and 10.
+
 A button is wired to the ground with the internal pull-up, or with `activeHigh/ 1` to the
 supply with an external pull-down (hsm-box); a level counts when it has held `stableMs`, so a
 button held at the start is down after that time; on a release `UP` comes first, then
