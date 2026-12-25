@@ -1,6 +1,7 @@
 # The HSM-to-C Framework Interface Specification
 
-Document version: 0.21 (2026-12-24), the settings `group` and `power` of the micro:bit radio, the module `rng`
+Document version: 0.22 (2026-12-25), the ports `touch-in`, `tone-out`, `servo-out` of the micro:bit and the
+console, `limitGroup`, the `pin` of a signal (D43); 0.21 (2026-12-24), the settings `group` and `power` of the micro:bit radio, the module `rng`
 with the random numbers of `sensors` (D42); 0.20 (2026-12-20), `names` of a platform, the identifiers of its HAL the code may use, for the checks of CyberiadaPro; 0.19 (2026-12-20), the aliases of the events specified: `CGML_COMPONENT aliases` (D41);
 0.18 (2026-12-20), the HAL in two levels, the devices over the ports: one code of
 `button`, `led` and `timer` for every platform (`platforms/common`), a device and a port on one pin a
@@ -479,7 +480,8 @@ The fields of a component, all optional:
 * `initializationFunction` - called once, before `sm_init()`;
 * `loopActions` - called in every pass of the loop, in this order;
 * `signals` - the events the component dispatches, C identifiers, unique
-  among all components; the value may carry a `description`;
+  among all components; the value may carry a `description` and a `pin`, the number of the pin the
+  event is of: a trigger refuses the diagram when the pin is a port of the board;
 * `methods` - the methods of the object of the component, by their names: `returns`,
   `parameters` and `call` as of a driver (see The Part Drivers), without placeholders; the
   diagram calls `<component>.<method>(...)`, `alarm.seconds()` is `alarm_seconds()`. A method
@@ -714,10 +716,13 @@ own.
 * `software` - `true` for a part that is no element of the architecture (`timer`, the ports of the
   board): CyberiadaPro shows its instances on the board and syncs them both ways;
 * `capability` of a parameter - the parameter is a pin of the board itself, one with the
-  capability (`digital`, `analog`, `pwm`): the driver is a port of the board (see The Ports of the
+  capability (`digital`, `analog`, `pwm`, `touch`): the driver is a port of the board (see The Ports of the
   Board); hsmc reads the number of the pin as of any parameter;
 * `limit` - the most instances a program may have (the 3 PWM channels of the micro:bit), one more is
   refused: `'<type>' has at most <n> instances on <target>: <ids>`;
+* `limitGroup` - a name: the instances of all the drivers of the group count together, against the `limit`
+  of each (the PWM outputs and the servos): `'<type>', '<type>' have at most <n> instances together on
+  <target>: <ids>`;
 * `settings` - the parameters of the modules that hold for every instance (`["pins.pwmPeriodUs"]`),
   shown by CyberiadaPro with an instance;
 * `methods` - the functions of an instance: `returns` (`void` by default), `parameters` (as
@@ -786,6 +791,9 @@ The drivers of the platforms:
 | `digital-out` (`software`) | `pin` (`digital`) | | `high()`, `low()`, `toggle()`, `write(value)` | all |
 | `analog-in` (`software`) | `pin` (`analog`) | | `read()`: 0..1023 of the reference | all |
 | `pwm-out` (`software`) | `pin` (`pwm`) | | `write(value)`: the duty, 0..1023 | all |
+| `touch-in` (`software`) | `pin` (`touch`), `stableMs` (20) | `DOWN`, `UP` | `touched()` | MicrobitV1, LinuxConsole |
+| `tone-out` (`software`) | `pin` (`digital`) | `DONE` | `play(hz, ms)`, `stop()` | MicrobitV1, LinuxConsole |
+| `servo-out` (`software`) | `pin` (`pwm`) | | `angle(degrees)`, 0..180 | MicrobitV1, LinuxConsole |
 
 ### The Ports of the Board
 
@@ -822,38 +830,31 @@ in15.read()                   motor.write(512)  50 %        door.FALL, door.read
 * The driver `pin` stays: every method on one pin, with no use told. The pins module keeps the use by
   number.
 
-#### The Pad, the Tone and the Servo (a draft for review, not implemented)
+#### The Pad, the Tone and the Servo
 
-Three more uses of a pin of the micro:bit, so that an architecture shows which pin is touched, sounds or
-turns a servo. Today they are `pins` calls and events with the number in the code.
+Three more ports, of the micro:bit and the console:
 
 ```
  bit · BBC micro:bit v1                       the program
  P0 · pad     touch-in   (P0-P2)              pad.DOWN, pad.UP, pad.touched()
- P1 · horn    tone-out   (any digital pin)    horn.play(440, 200), horn.stop(), horn.DONE
+ P1 · sound   tone-out   (any digital pin)    sound.play(440, 200), sound.stop(), sound.DONE
  P2 · arm     servo-out  (any PWM pin)        arm.angle(90)
                   |
-                  v   the C of today: hal_pin_tone(), hal_pin_servo(), the scan of the pads
+                  v   the C of the HAL: hal_pin_touched(), cyb_pins_tone(), hal_pin_servo()
 ```
 
-| Driver | Parameters | Events | Methods | The C below |
-|---|---|---|---|---|
-| `touch-in` | `pin` (`touch`), `stableMs` (20) | `DOWN`, `UP` | `touched()` | the scan of the pads, by instance |
-| `tone-out` | `pin` (`digital`) | `DONE` | `play(hz, ms)`, `stop()` | `hal_pin_tone(pin, hz, ms)` |
-| `servo-out` | `pin` (`pwm`) | | `angle(degrees)` | `hal_pin_servo(pin, degrees)` |
-
-* The capability `touch` is new: P0, P1 and P2 of the element `bbc-microbit-v1` of CyberiadaPro.
-* `pwm-out` and `servo-out` share the 3 channels of the board, while `limit` counts one driver: it
-  has to count a group of drivers.
-* The board has one tone generator: `tone-out` has the `limit` 1. The PWM and the servos pause while it
-  sounds.
-
-To decide:
-
-1. The events `PIN0_DOWN` ... `PIN2_UP`, `TONE_DONE`: they stay for the programs that name no part, and a
-   pad that is a part raises its own events only (proposed); or they go, the diagrams rewritten.
-2. The platforms: the micro:bit, with the console for the tests (proposed); or the Uno as well, over
-   `tone()` and the library Servo, which takes the PWM from the pins 9 and 10.
+* `touch-in` raises `DOWN` when the pad has been touched together with GND for `stableMs`, `UP` when released;
+  `touched()` is that state. The capability `touch` is of P0, P1 and P2.
+* `tone-out` plays a square wave, one at a time (`limit` 1): `DONE` after `ms`, none for `ms` 0 (until
+  stopped), after `stop()` or a tone started before the end. `play(0, ms)` stops. The PWM and the servos
+  of the micro:bit pause while it sounds.
+* `servo-out` holds a pulse of 0.5-2.5 ms for 0-180 degrees. It takes a PWM channel: `pwm-out` and
+  `servo-out` of the micro:bit have one `limitGroup`, 3 parts together.
+* The events of the pins module stay for a program that names no part: `TONE_DONE` ends a tone of
+  `pins.tone()`, `sound.DONE` one of the part. `PIN0_DOWN` of a pad that is a port refuses the diagram,
+  naming the events of the port: it would never come.
+* The input: `@pad 1`, `@pad 0` or `@TOUCH <pin> 1`; the output: the lines `TONE`, `SERVO` of The Emulator
+  Build, on the console too. The console ends a tone at the pass after its time, as it reads the levels.
 
 A button is wired to the ground with the internal pull-up, or with `activeHigh/ 1` to the
 supply with an external pull-down (hsm-box); a level counts when it has held `stableMs`, so a
@@ -1511,6 +1512,8 @@ Refused, with the element named:
   `<transition>: no component raises the event[: <nearest>?][; one typed in is listed in
   events/ of <module>]`, the nearest being an event of the program of a close spelling
   (`TIMER_TICK_1S`: `TIME_TICK_1S?`), the module one with `inputEvents` of the target;
+* an event of the pins module whose pin is a port: `<transition>: PIN0_DOWN is not raised: the pin 0 is of
+  'pad'[: pad.DOWN, pad.UP]`;
 * a trigger with an alias whose event is refused: `<transition>: the alias <alias> of <event>: <message>`;
 * a name of 0.14 that is gone, with what replaces it: `<element>: <name> is gone: <use>` for
   `TIMER_ELAPSED` of a trigger, `hal_timer_start`, `hal_timer_stop`, `hal_timer_left` of the code
