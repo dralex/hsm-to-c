@@ -1,0 +1,30 @@
+ENTER Idle
+SERVO 8 90
+> @pad 1
+> +19
+> +1
+down at 20, 1
+TONE 1 440 200
+> +200
+TONE 1 off
+done at 220
+> @pad 0
+> +10
+> @pad 1
+> +20
+> @pad 0
+> +20
+up at 270, 0
+SERVO 8 180
+> @TOUCH 0 1
+> +20
+down at 290, 1
+TONE 1 440 200
+> @TOUCH 2 1
+> +1
+TONE 1 880 0
+> +300
+> @quick 0
+> +1
+TONE 1 off
+> +300

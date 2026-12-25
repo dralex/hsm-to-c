@@ -49,6 +49,10 @@ packages = ["hsmc"]
     "platforms/common/cyb_led.h",
     "platforms/common/cyb_timer.c",
     "platforms/common/cyb_timer.h",
+    "platforms/common/cyb_tone_out.c",
+    "platforms/common/cyb_tone_out.h",
+    "platforms/common/cyb_touch_in.c",
+    "platforms/common/cyb_touch_in.h",
 ]
 "share/hsm-to-c/platforms/ArduinoUno" = [
     "platforms/ArduinoUno/Makefile.in",

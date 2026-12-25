@@ -40,8 +40,8 @@ DRIVER_PARAMETER_FIELDS = ('type', 'default', 'optional', 'port', 'wiring', 'sha
 WIRING_CONDITIONS = ('pin', 'power', 'ground')
 WIRING_FIELDS = ('value',) + WIRING_CONDITIONS
 DRIVER_FIELDS = LIST_FIELDS + (FUNCTION_FIELD, PARAMETERS_FIELD, 'config', 'state', 'input',
-                               'events', 'methods', 'software', 'limit', 'settings', 'name',
-                               'description')
+                               'events', 'methods', 'software', 'limit', 'limitGroup', 'settings',
+                               'name', 'description')
 METHOD_FIELDS = ('returns', 'parameters', 'call', 'description')
 # the C functions a call names
 CALLED = re.compile(r'([A-Za-z_][A-Za-z0-9_]*)\s*\(')
@@ -116,6 +116,24 @@ def _names(value, where):
         if not NAME_PATTERN.match(name):
             raise ManifestError("{}: '{}' is no identifier, prefix* or *suffix".format(where, name))
     return names
+
+
+def _limit(data, where):
+    """The most instances of a program, None for any number."""
+    limit = data.get('limit')
+    if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int) or limit < 1):
+        raise ManifestError("{}, limit: a positive number expected".format(where))
+    return limit
+
+
+def _signal_pins(signals, where):
+    """The pins of the signals that have one, as the values of a parameter."""
+    pins = {name: data['pin'] for name, data in signals.items()
+            if isinstance(data, dict) and 'pin' in data}
+    for name, pin in pins.items():
+        if isinstance(pin, bool) or not isinstance(pin, int):
+            raise ManifestError("{}, {}, pin: a number expected".format(where, name))
+    return {name: str(pin) for name, pin in pins.items()}
 
 
 def _hint(data, key, where, system=None):
@@ -277,6 +295,8 @@ class Component:
         self.loop = values['loopActions']
         self.libraries = values['libraries']
         self.signals = list(values['signals'])
+        # the events of one pin: raised while the pin is no port
+        self.signal_pins = _signal_pins(values['signals'], where)
         self.methods, self.functions = _module_methods(values['methods'], where, warnings)
         self.init = data.get(FUNCTION_FIELD)
         # in a program only when it is used
@@ -351,10 +371,11 @@ class Driver:
         # no element of an architecture (a timer): for the editors
         self.software = _flag(data, 'software', where)
         # the most instances of a program, the parameters of the modules common to all of them
-        self.limit = data.get('limit')
-        if self.limit is not None and (isinstance(self.limit, bool) or
-                                       not isinstance(self.limit, int) or self.limit < 1):
-            raise ManifestError("{}, limit: a positive number expected".format(where))
+        self.limit = _limit(data, where)
+        # the drivers of one group count together against their limits
+        self.limit_group = data.get('limitGroup', name)
+        if not isinstance(self.limit_group, str) or not self.limit_group:
+            raise ManifestError("{}, limitGroup: a name expected".format(where))
         self.settings = _strings(data.get('settings', []), where + ', settings')
         for function in self.loop + [f for f in (self.init, self.config, self.state, self.input)
                                      if f is not None]:

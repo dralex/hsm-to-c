@@ -24,6 +24,8 @@
 #ifndef CYB_PINS_H
 #define CYB_PINS_H
 
+#include "hsm.h"
+
 #include "cyb_config.h"
 
 #ifdef __cplusplus
@@ -61,6 +63,12 @@ int hal_pin_servo(int pin, int degrees);
 /* A square wave; TONE_DONE after ms (0: until stopped); the PWM pauses */
 void hal_pin_tone(int pin, unsigned long hz, unsigned long ms);
 void hal_pin_tone_stop(void);
+/* The pad P0-P2 touched together with GND now, 0 or 1 */
+int hal_pin_touched(int pin);
+/* hal_pin_tone() raising done after ms: a part has its own event */
+void cyb_pins_tone(int pin, unsigned long hz, unsigned long ms, CybSignal done);
+/* 1 while the tone of the pin plays */
+int cyb_pins_sounding(int pin);
 
 #ifdef CYB_EMULATOR
 /* the parts are simulated */

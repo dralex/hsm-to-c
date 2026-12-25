@@ -81,7 +81,7 @@ void cyb_console_args(int argc, char **argv)
             printf("usage: %s [--realtime] [--session]\n"
                    "The input: an event name a line, +N to advance the clock by N ms, "
                    "@<id> 1, @<id> 0 to press and release the button <id>, "
-                   "@PIN <pin> <level>, @ANALOG <pin> <value> for the inputs, "
+                   "@PIN <pin> <level>, @TOUCH <pin> 1, @ANALOG <pin> <value> for the inputs, "
                    "? for the build line, # comment.\n", argv[0]);
             exit(0);
         } else {
@@ -113,6 +113,9 @@ static int simulate(const char *text)
     }
     if (sscanf(text, "PIN %d %d%n", &pin, &value, &used) == 2 && text[used] == '\0') {
         return cyb_pins_simulate_level(pin, value);
+    }
+    if (sscanf(text, "TOUCH %d %d%n", &pin, &value, &used) == 2 && text[used] == '\0') {
+        return cyb_pins_simulate_touch(pin, value);
     }
     if (sscanf(text, "%" WIDTH(NAME_CHARS) "s %d%n", name, &value, &used) == 2 && text[used] == '\0') {
         return cyb_parts_input(name, value);

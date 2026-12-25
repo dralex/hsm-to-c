@@ -68,7 +68,8 @@ static struct {
     unsigned long hz;
     unsigned long ms;
     unsigned long start;
-} tone = {-1, 0, 0, 0};
+    CybSignal done;             /* raised when ms has passed */
+} tone = {-1, 0, 0, 0, CYB_EMPTY_SIG};
 
 static const CybSignal pad_down[PADS] = {PIN0_DOWN_SIG, PIN1_DOWN_SIG, PIN2_DOWN_SIG};
 static const CybSignal pad_up[PADS] = {PIN0_UP_SIG, PIN1_UP_SIG, PIN2_UP_SIG};
@@ -367,7 +368,7 @@ int hal_pin_servo(int pin, int degrees)
     return result;
 }
 
-void hal_pin_tone(int pin, unsigned long hz, unsigned long ms)
+void cyb_pins_tone(int pin, unsigned long hz, unsigned long ms, CybSignal done)
 {
     if (!valid(pin)) {
         return;
@@ -385,6 +386,7 @@ void hal_pin_tone(int pin, unsigned long hz, unsigned long ms)
     tone.hz = hz;
     tone.ms = ms;
     tone.start = hal_time();
+    tone.done = done;
     use[pin] = TONE;
     level(pin, 0);
     output(pin);
@@ -398,6 +400,16 @@ void hal_pin_tone(int pin, unsigned long hz, unsigned long ms)
     hal_print_int((long)ms);
     hal_println("");
 #endif
+}
+
+void hal_pin_tone(int pin, unsigned long hz, unsigned long ms)
+{
+    cyb_pins_tone(pin, hz, ms, TONE_DONE_SIG);
+}
+
+int cyb_pins_sounding(int pin)
+{
+    return tone.pin >= 0 && tone.pin == pin;
 }
 
 static void end_tone(void)
@@ -428,20 +440,38 @@ static int touched(int pad)
 #endif
 }
 
+/* The pad an input with no pull but the one of the board */
+static void listen(int pad)
+{
+    use[pad] = TOUCH;
+    NRF_GPIO->PIN_CNF[gpio[pad]] = 0;
+}
+
+int hal_pin_touched(int pin)
+{
+    if (pin < 0 || pin >= PADS) {
+        return 0;
+    }
+    if (use[pin] != TOUCH) {
+        release(pin);
+        listen(pin);
+    }
+    return touched(pin);
+}
+
 void cyb_pins_update(void)
 {
     unsigned long now = hal_time();
     if (tone.pin >= 0 && tone.ms > 0 && now - tone.start >= tone.ms) {
         end_tone();
-        cyb_board_dispatch(TONE_DONE_SIG);
+        cyb_board_dispatch(tone.done);
     }
     for (int pad = 0; pad < PADS; pad++) {
         if (!sm_signal_used(pad_down[pad]) && !sm_signal_used(pad_up[pad])) {
             continue;
         }
         if (use[pad] == FREE) {
-            use[pad] = TOUCH;
-            NRF_GPIO->PIN_CNF[gpio[pad]] = 0;
+            listen(pad);
         }
         if (use[pad] != TOUCH) {
             continue;

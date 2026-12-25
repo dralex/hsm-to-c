@@ -22,12 +22,22 @@
 
 #include <stdio.h>
 
+#include "cyb_clock.h"
 #include "cyb_pins.h"
+#include "sm.h"
 
 #define ANALOG_MAX 1023
+#define SERVO_DEGREES 180
 
 static int levels[CYB_PINS];
 static int values[CYB_PINS];
+static int touches[CYB_PINS];
+static struct {
+    int pin;
+    unsigned long ms;
+    unsigned long start;
+    CybSignal done;
+} tone = {-1, 0, 0, CYB_EMPTY_SIG};
 
 static int valid(int pin)
 {
@@ -71,6 +81,59 @@ void hal_analog_reference(int ref)
     printf("REF %s\n", ref == CYB_REF_INTERNAL ? "INTERNAL" : "DEFAULT");
 }
 
+int hal_pin_servo(int pin, int degrees)
+{
+    if (!valid(pin)) {
+        return -1;
+    }
+    printf("SERVO %d %d\n", pin, degrees < 0 ? 0 : degrees > SERVO_DEGREES ? SERVO_DEGREES : degrees);
+    return 0;
+}
+
+void cyb_pins_tone(int pin, unsigned long hz, unsigned long ms, CybSignal done)
+{
+    if (!valid(pin)) {
+        return;
+    }
+    if (hz == 0) {
+        hal_pin_tone_stop();
+        return;
+    }
+    tone.pin = pin;
+    tone.ms = ms;
+    tone.start = hal_time();
+    tone.done = done;
+    printf("TONE %d %lu %lu\n", pin, hz, ms);
+}
+
+int cyb_pins_sounding(int pin)
+{
+    return tone.pin >= 0 && tone.pin == pin;
+}
+
+void hal_pin_tone_stop(void)
+{
+    if (tone.pin >= 0) {
+        printf("TONE %d off\n", tone.pin);
+        tone.pin = -1;
+    }
+}
+
+int hal_pin_touched(int pin)
+{
+    return valid(pin) ? touches[pin] : 0;
+}
+
+void cyb_pins_update(void)
+{
+    if (tone.pin >= 0 && tone.ms > 0 && hal_time() - tone.start >= tone.ms) {
+        hal_pin_tone_stop();
+        if (!the_sm_finished) {
+            SIGNAL_DISPATCH(&the_sm, tone.done);
+        }
+    }
+}
+
 void cyb_pins_report(const char *what, const char *id, long value)
 {
     printf("%s %s %ld\n", what, id, value);
@@ -91,5 +154,14 @@ int cyb_pins_simulate_analog(int pin, int value)
         return 0;
     }
     values[pin] = value;
+    return 1;
+}
+
+int cyb_pins_simulate_touch(int pin, int touched)
+{
+    if (!valid(pin)) {
+        return 0;
+    }
+    touches[pin] = touched != 0;
     return 1;
 }

@@ -163,12 +163,12 @@
                         "description": "the period of the PWM and the servos, us"}
       },
       "signals": {
-        "PIN0_DOWN": {"description": "the pad P0 is touched together with GND"},
-        "PIN0_UP": {"description": "the pad P0 is released"},
-        "PIN1_DOWN": {"description": "the pad P1 is touched together with GND"},
-        "PIN1_UP": {"description": "the pad P1 is released"},
-        "PIN2_DOWN": {"description": "the pad P2 is touched together with GND"},
-        "PIN2_UP": {"description": "the pad P2 is released"},
+        "PIN0_DOWN": {"pin": 0, "description": "the pad P0 is touched together with GND"},
+        "PIN0_UP": {"pin": 0, "description": "the pad P0 is released"},
+        "PIN1_DOWN": {"pin": 1, "description": "the pad P1 is touched together with GND"},
+        "PIN1_UP": {"pin": 1, "description": "the pad P1 is released"},
+        "PIN2_DOWN": {"pin": 2, "description": "the pad P2 is touched together with GND"},
+        "PIN2_UP": {"pin": 2, "description": "the pad P2 is released"},
         "TONE_DONE": {"description": "the tone of hal_pin_tone() has played its time"}
       },
       "methods": {
@@ -456,6 +456,7 @@
       "software": true,
       "importFiles": ["cyb_pins.h"],
       "limit": 3,
+      "limitGroup": "pwm",
       "settings": ["pins.pwmPeriodUs"],
       "parameters": {
         "pin": {"type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20], "capability": "pwm", "description": "the pin"}
@@ -463,6 +464,58 @@
       "methods": {
         "write": {"parameters": [{"name": "value", "type": "int"}],
                   "call": "hal_pin_analog_write(${pin}, value)", "description": "the duty, 0..1023"}
+      }
+    },
+    "touch-in": {
+      "description": "a pad of the board touched together with GND",
+      "software": true,
+      "importFiles": ["cyb_touch_in.h"],
+      "buildFiles": ["../common/cyb_touch_in.h", "../common/cyb_touch_in.c"],
+      "config": "CybTouchInConfig",
+      "state": "CybTouchInState",
+      "initializationFunction": "cyb_touch_in_init",
+      "loopActions": ["cyb_touch_in_scan"],
+      "input": "cyb_touch_in_input",
+      "parameters": {
+        "pin": {"type": [0, 1, 2], "capability": "touch", "description": "the pad"},
+        "stableMs": {"type": "unsigned long", "default": 20,
+                     "description": "a touch counts when it has held this long, ms"}
+      },
+      "events": {"DOWN": {"description": "touched"},
+                 "UP": {"description": "released"}},
+      "methods": {
+        "touched": {"returns": "int", "call": "cyb_touch_in_touched(${index})", "description": "1 while touched"}
+      }
+    },
+    "tone-out": {
+      "description": "a tone on a pin of the board: a square wave, one at a time",
+      "software": true,
+      "importFiles": ["cyb_tone_out.h"],
+      "buildFiles": ["../common/cyb_tone_out.h", "../common/cyb_tone_out.c"],
+      "config": "CybToneOutConfig",
+      "limit": 1,
+      "parameters": {
+        "pin": {"type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20], "capability": "digital", "description": "the pin"}
+      },
+      "events": {"DONE": {"description": "the tone has played its time"}},
+      "methods": {
+        "play": {"parameters": [{"name": "hz", "type": "unsigned long"}, {"name": "ms", "type": "unsigned long"}],
+                 "call": "cyb_tone_out_play(${index}, hz, ms)", "description": "DONE after ms, 0: until stopped"},
+        "stop": {"call": "cyb_tone_out_stop(${index})", "description": "end the tone, no DONE"}
+      }
+    },
+    "servo-out": {
+      "description": "a servo on a pin of the board, a channel of the PWM: 3 with the PWM outputs at most",
+      "software": true,
+      "importFiles": ["cyb_pins.h"],
+      "limit": 3,
+      "limitGroup": "pwm",
+      "parameters": {
+        "pin": {"type": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19, 20], "capability": "pwm", "description": "the pin"}
+      },
+      "methods": {
+        "angle": {"parameters": [{"name": "degrees", "type": "int"}],
+                  "call": "hal_pin_servo(${pin}, degrees)", "description": "0..180 degrees"}
       }
     }
   },

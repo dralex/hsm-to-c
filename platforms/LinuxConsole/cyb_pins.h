@@ -23,6 +23,8 @@
 #ifndef CYB_PINS_H
 #define CYB_PINS_H
 
+#include "hsm.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -53,12 +55,25 @@ int hal_pin_analog_write(int pin, int value);
 /* REF DEFAULT, REF INTERNAL */
 void hal_analog_reference(int ref);
 
+/* SERVO <pin> <degrees>, 0..180; -1 outside 0..CYB_PINS - 1 */
+int hal_pin_servo(int pin, int degrees);
+/* TONE <pin> <hz> <ms>, then TONE <pin> off; one tone at a time, ms 0: until stopped */
+void cyb_pins_tone(int pin, unsigned long hz, unsigned long ms, CybSignal done);
+/* 1 while the tone of the pin plays */
+int cyb_pins_sounding(int pin);
+void hal_pin_tone_stop(void);
+/* the level of @TOUCH, 0 at the start */
+int hal_pin_touched(int pin);
+/* The end of a tone */
+void cyb_pins_update(void);
+
 /* <what> <id> <value>: a line of a device */
 void cyb_pins_report(const char *what, const char *id, long value);
 
 /* The input: 0 for a pin or a value out of range */
 int cyb_pins_simulate_level(int pin, int level);
 int cyb_pins_simulate_analog(int pin, int value);
+int cyb_pins_simulate_touch(int pin, int touched);
 
 #ifdef __cplusplus
 }

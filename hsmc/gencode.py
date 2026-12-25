@@ -580,13 +580,17 @@ class Generator:
                 ports[(value, parameter.capability)] = (instance.id, parameter.shared)
 
     def __check_limits(self, where):
-        """No more instances of a driver than its limit."""
+        """No more instances of a driver, or of its group, than its limit."""
         for driver in {i.driver.name: i.driver for i in self.instances}.values():
-            named = [i for i in self.instances if i.driver is driver]
-            if driver.limit is not None and len(named) > driver.limit:
-                raise GeneratorError("{}: '{}' has at most {} instances on {}: {}".format(
-                    where, driver.name, driver.limit, self.target,
-                    ', '.join(i.id for i in named)), named[driver.limit].element)
+            named = [i for i in self.instances if i.driver.limit_group == driver.limit_group]
+            if driver.limit is None or len(named) <= driver.limit:
+                continue
+            types = list(dict.fromkeys(i.driver.name for i in named))
+            raise GeneratorError("{}: {} at most {} instances {}on {}: {}".format(
+                where, ', '.join("'{}'".format(t) for t in types) +
+                (' has' if len(types) == 1 else ' have'), driver.limit,
+                '' if len(types) == 1 else 'together ', self.target,
+                ', '.join(i.id for i in named)), named[driver.limit].element)
 
     def __config(self, declared):
         """The lines of cyb_config.h: every parameter of the components of the
@@ -797,7 +801,21 @@ class Generator:
                 if reaction.trigger and reaction.trigger not in names:
                     raise GeneratorError(self.__unraised(reaction, names),
                                          self.__element(reaction))
+                self.__check_pin(reaction)
         return names
+
+    def __check_pin(self, reaction):
+        """An event of a pin that is a port of the board never comes: refused."""
+        for component in self.components:
+            pin = component.signal_pins.get(reaction.trigger)
+            for port in self.instances if pin is not None else []:
+                if not any(p.capability is not None and port.value(name) == pin
+                           for name, p in port.driver.parameters.items()):
+                    continue
+                own = ', '.join('{}.{}'.format(port.id, e) for e in port.driver.events)
+                raise GeneratorError("{}: {}{} is not raised: the pin {} is of '{}'{}".format(
+                    transition_text(reaction), self.__of_alias(reaction), reaction.trigger, pin,
+                    port.id, ': ' + own if own else ''), self.__element(reaction))
 
     def __check_gone(self):
         """The names of the earlier versions in the code, unless a component has them."""

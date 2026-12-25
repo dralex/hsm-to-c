@@ -928,6 +928,27 @@ def test_components(work):
                                    project=project), GeneratorError, 'CYB_TICK_MS is defined by')
 
 
+def test_pad_events(work):
+    """An event of the pins module whose pin is a port of the board: refused (D43)."""
+    text = read(BASIC).replace('TICK [', 'PIN0_DOWN [')
+
+    def generate(name, *components):
+        path = os.path.join(work, name + '.graphml')
+        write(path, with_components(text, *components))
+        return Generator(path, platform='MicrobitV1')
+
+    if 'PIN0_DOWN' not in generate('pads', ('pad', 'type/ touch-in\n\npin/ 1')).triggers:
+        return 'the event of a free pad'
+    for name, body, words in (
+            ('pad', 'type/ touch-in\n\npin/ 0', "the pin 0 is of 'pad': pad.DOWN, pad.UP"),
+            ('relay', 'type/ digital-out\n\npin/ 0', "the pin 0 is of 'relay'")):
+        problem = raises(lambda n=name, b=body: generate(n, (n, b)), GeneratorError,
+                         'PIN0_DOWN is not raised: ' + words)
+        if problem:
+            return '{}: {}'.format(name, problem)
+    return None
+
+
 def test_ports(work):
     """The ports of the board: the pins of their capability, one a pin, beside a
     device with a warning, the limit of the driver; the fields of a description."""
@@ -959,7 +980,14 @@ def test_ports(work):
              ('pull', [('glow', 'type/ digital-in\n\npin/ 9\n\npull/ CYB_PULL_DOWN')], {},
               "pull is 'CYB_PULL_DOWN', not one of CYB_PULL_NONE, CYB_PULL_UP"),
              ('limit', pwm, {'platform': 'MicrobitV1'},
-              "'pwm-out' has at most 3 instances on MicrobitV1: p0, p1, p2, p3")]
+              "'pwm-out' has at most 3 instances on MicrobitV1: p0, p1, p2, p3"),
+             ('group', pwm[:3] + [('arm', 'type/ servo-out\n\npin/ 8')], {'platform': 'MicrobitV1'},
+              "'pwm-out', 'servo-out' have at most 3 instances together on MicrobitV1: p0, p1, "
+              "p2, arm"),
+             ('touch', [('pad', 'type/ touch-in\n\npin/ 3')], {'platform': 'MicrobitV1'},
+              "pin is '3', not one of 0, 1, 2"),
+             ('tones', [('a', 'type/ tone-out\n\npin/ 0'), ('b', 'type/ tone-out\n\npin/ 1')],
+              {'platform': 'MicrobitV1'}, "'tone-out' has at most 1 instances on MicrobitV1: a, b")]
     for name, declared, options, words in cases:
         try:
             generate(name, *declared, **options)
@@ -972,6 +1000,7 @@ def test_ports(work):
     hal = os.path.join(work, 'ports.json')
     for fields, words in (({'limit': 0}, 'a positive number expected'),
                           ({'limit': True}, 'a positive number expected'),
+                          ({'limitGroup': 3}, 'a name expected'),
                           ({'settings': 'pins.x'}, 'a list of strings expected'),
                           ({'parameters': {'pin': {'capability': 1}}}, 'a name expected')):
         write(hal, json.dumps({'drivers': {'port': fields}}))
@@ -1079,6 +1108,7 @@ def main():
                            ('parameter defaults', test_parameter_defaults),
                            ('components', lambda: test_components(work)),
                            ('ports', lambda: test_ports(work)),
+                           ('pad events', lambda: test_pad_events(work)),
                            ('new project', lambda: test_new_project(work))]:
             problem = case()
             if problem:
