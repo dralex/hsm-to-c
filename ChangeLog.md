@@ -1,6 +1,6 @@
 # hsm-to-c project changelog
 
-## Version 0.3.0 (unreleased)
+## Version 0.3.0
 
 Added:
 - the ports `touch-in`, `tone-out`, `servo-out` of the micro:bit and the console (`pad.DOWN`,
