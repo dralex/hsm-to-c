@@ -1,13 +1,17 @@
 # hsm-to-c project changelog
 
-## Version 0.2.0
+## Version 0.3.0 (unreleased)
 
 Added:
 - the ports `touch-in`, `tone-out`, `servo-out` of the micro:bit and the console (`pad.DOWN`,
   `sound.play(440, 200)`, `sound.DONE`, `arm.angle(90)`); the driver field `limitGroup`, the `pin` of a
   signal: `PIN0_DOWN` of a pad that is a port is refused;
 - the settings `group` and `power` of the micro:bit radio; the module `rng` (`rng.range()`), the
-  random numbers of `sensors.random()`, rewritten by `tools/hal-objects.py`;
+  random numbers of `sensors.random()`, rewritten by `tools/hal-objects.py`.
+
+## Version 0.2.0
+
+Added:
 - `names` of a platform: the identifiers of its HAL the code may use (`CYB_*`), for the checks of
   CyberiadaPro;
 - `CGML_COMPONENT aliases`: the program's own names of the events (`START/ ok.CLICK`) in the

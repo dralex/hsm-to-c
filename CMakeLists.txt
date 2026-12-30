@@ -24,7 +24,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 # nothing is compiled: the package is Python and the platform sources
-project(hsm-to-c VERSION 0.2.0 LANGUAGES NONE)
+project(hsm-to-c VERSION 0.3.0 LANGUAGES NONE)
 
 # the place of the pure Python modules on Debian
 set(PYTHON_INSTALL_DIR "lib/python3/dist-packages" CACHE STRING
