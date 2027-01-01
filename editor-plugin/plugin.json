@@ -162,6 +162,7 @@
     },
     {
       "id": "build",
+      "hand_over": "Builds the program of the diagram for its platform and tells the output of the compiler. Use it to see that the code of the diagram compiles.",
       "label": "Build the program...",
       "result": "log",
       "save": true,
@@ -316,6 +317,7 @@
     },
     {
       "id": "scenario",
+      "hand_over": "Runs the program of the diagram on this computer by a scenario and prints its states and calls. The user gives the scenario file: a text file .in with an event name a line, +N to advance the clock by N ms. Make one first when there is none.",
       "label": "Run a scenario...",
       "result": "log",
       "save": true,

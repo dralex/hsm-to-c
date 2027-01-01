@@ -1,5 +1,11 @@
 # hsm-to-c project changelog
 
+## Version 0.3.1 (unreleased)
+
+Added:
+- the actions Build the program and Run a scenario of the editor plugin may be prepared by the
+  assistant of the editor (`hand_over`): the user starts them.
+
 ## Version 0.3.0
 
 Added:
